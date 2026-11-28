@@ -280,7 +280,7 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
             ExitSelectionMode(clearSelection: true);
         }
 
-        foreach (VacancyItemViewModel item in _allCards)
+        foreach (VacancyItemViewModel item in _vacancies)
         {
             item.CanMarkViewed = canTrack;
             item.CanSave = canTrack;
@@ -322,7 +322,7 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         }
 
         IsSelectionMode = true;
-        foreach (VacancyItemViewModel item in _allCards)
+        foreach (VacancyItemViewModel item in _vacancies)
         {
             item.IsSelectionModeActive = true;
         }
@@ -357,7 +357,7 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         }
 
         IsSelectionMode = false;
-        foreach (VacancyItemViewModel item in _allCards)
+        foreach (VacancyItemViewModel item in _vacancies)
         {
             item.IsSelectionModeActive = false;
         }
