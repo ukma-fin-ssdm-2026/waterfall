@@ -6,7 +6,7 @@ namespace waterfall.UI.Controls;
 
 /// <summary>
 /// Спільна панель навігації по сторінках списку вакансій для «Каталогу» та «Бази вакансій» (FR-011 / US-001 AC-2).
-/// Відображає кнопки «Перша / Назад / Сторінка X з Y / Далі / Остання» та вибір розміру сторінки (20 / 50 / 100).
+/// Компактна однорядкова панель: «Перша / Назад / Сторінка X з Y / На сторінці (20 | 50 | 100) / Далі / Остання».
 /// </summary>
 public sealed class VacancyPagerBar : ContentView
 {
@@ -31,23 +31,26 @@ public sealed class VacancyPagerBar : ContentView
     private readonly Button _lastBtn;
     private readonly Label _pageLabel;
     private readonly Label _summaryLabel;
-    private readonly FilterChipControl _size20Chip;
-    private readonly FilterChipControl _size50Chip;
-    private readonly FilterChipControl _size100Chip;
+    private readonly Picker _pageSizePicker;
+    private bool _isSyncingPageSize;
 
     public VacancyPagerBar()
     {
-        IsVisible = false;
+        bool isPhone = DeviceInfo.Idiom == DeviceIdiom.Phone;
 
-        _firstBtn = CreateNavButton("«", "Перша сторінка", static p => p?.FirstPageCommand.Execute(null));
-        _prevBtn = CreateNavButton("‹", "Попередня сторінка", static p => p?.PrevPageCommand.Execute(null));
-        _nextBtn = CreateNavButton("›", "Наступна сторінка", static p => p?.NextPageCommand.Execute(null));
-        _lastBtn = CreateNavButton("»", "Остання сторінка", static p => p?.LastPageCommand.Execute(null));
+        IsVisible = false;
+        Padding = new Thickness(12, 4, 12, 12);
+
+        _firstBtn = CreateNavButton("«", "Перша сторінка", isPhone, static p => p?.FirstPageCommand.Execute(null));
+        _prevBtn = CreateNavButton("‹", "Попередня сторінка", isPhone, static p => p?.PrevPageCommand.Execute(null));
+        _nextBtn = CreateNavButton("›", "Наступна сторінка", isPhone, static p => p?.NextPageCommand.Execute(null));
+        _lastBtn = CreateNavButton("»", "Остання сторінка", isPhone, static p => p?.LastPageCommand.Execute(null));
 
         _pageLabel = new Label
         {
             HorizontalOptions = LayoutOptions.Center,
             HorizontalTextAlignment = TextAlignment.Center,
+            LineBreakMode = LineBreakMode.TailTruncation,
             FontFamily = "OpenSansSemibold",
             FontSize = 12
         };
@@ -57,6 +60,7 @@ public sealed class VacancyPagerBar : ContentView
         {
             HorizontalOptions = LayoutOptions.Center,
             HorizontalTextAlignment = TextAlignment.Center,
+            LineBreakMode = LineBreakMode.TailTruncation,
             FontSize = 10.5,
             IsVisible = false
         };
@@ -76,6 +80,39 @@ public sealed class VacancyPagerBar : ContentView
             Children = { _firstBtn, _prevBtn }
         };
 
+        List<string> pageSizeLabels = VacancyPager.AllowedPageSizes
+            .Select(size => isPhone ? size.ToString() : $"{size} / стор.")
+            .ToList();
+
+        _pageSizePicker = new Picker
+        {
+            ItemsSource = pageSizeLabels,
+            SelectedIndex = 0,
+            FontFamily = "OpenSansSemibold",
+            FontSize = 12,
+            HeightRequest = 34,
+            MinimumHeightRequest = 34,
+            WidthRequest = isPhone ? 64 : 106,
+            VerticalTextAlignment = TextAlignment.Center,
+            VerticalOptions = LayoutOptions.Center,
+            BackgroundColor = Colors.Transparent
+        };
+        _pageSizePicker.SetDynamicResource(Picker.TextColorProperty, "White");
+        SemanticProperties.SetDescription(_pageSizePicker, "Вакансій на сторінці");
+        _pageSizePicker.SelectedIndexChanged += OnPageSizeSelectedIndexChanged;
+
+        Border pageSizeBorder = new()
+        {
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            StrokeThickness = 1,
+            HeightRequest = 34,
+            Padding = new Thickness(6, 0),
+            VerticalOptions = LayoutOptions.Center,
+            Content = _pageSizePicker
+        };
+        pageSizeBorder.SetDynamicResource(Border.StrokeProperty, "SecondaryBrush");
+        pageSizeBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, "DarkBg2");
+
         HorizontalStackLayout nextGroup = new()
         {
             Spacing = 4,
@@ -89,51 +126,28 @@ public sealed class VacancyPagerBar : ContentView
             [
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Auto)
             ],
-            ColumnSpacing = 8,
+            ColumnSpacing = isPhone ? 6 : 8,
             VerticalOptions = LayoutOptions.Center
         };
         Grid.SetColumn(prevGroup, 0);
         Grid.SetColumn(centerStack, 1);
-        Grid.SetColumn(nextGroup, 2);
+        Grid.SetColumn(pageSizeBorder, 2);
+        Grid.SetColumn(nextGroup, 3);
         navRow.Children.Add(prevGroup);
         navRow.Children.Add(centerStack);
+        navRow.Children.Add(pageSizeBorder);
         navRow.Children.Add(nextGroup);
-
-        Label sizeTitle = new()
-        {
-            Text = "На сторінці:",
-            FontSize = 11,
-            VerticalOptions = LayoutOptions.Center
-        };
-        sizeTitle.SetDynamicResource(Label.TextColorProperty, "TextMuted");
-
-        _size20Chip = CreateSizeChip(20);
-        _size50Chip = CreateSizeChip(50);
-        _size100Chip = CreateSizeChip(100);
-
-        HorizontalStackLayout sizeRow = new()
-        {
-            Spacing = 6,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-            Children = { sizeTitle, _size20Chip, _size50Chip, _size100Chip }
-        };
-
-        VerticalStackLayout root = new()
-        {
-            Spacing = 6,
-            Children = { navRow, sizeRow }
-        };
 
         Border container = new()
         {
             StrokeShape = new RoundRectangle { CornerRadius = 10 },
             StrokeThickness = 1,
-            Margin = new Thickness(12, 4, 12, 8),
-            Padding = new Thickness(8, 7),
-            Content = root
+            Margin = Thickness.Zero,
+            Padding = new Thickness(8, 6),
+            Content = navRow
         };
         container.SetDynamicResource(Border.StrokeProperty, "CardBorderBrush");
         container.SetDynamicResource(VisualElement.BackgroundColorProperty, "DarkBg1");
@@ -153,8 +167,11 @@ public sealed class VacancyPagerBar : ContentView
         set => SetValue(SummaryTextProperty, value);
     }
 
-    private Button CreateNavButton(string text, string accessibleDescription, Action<VacancyPager?> action)
+    private Button CreateNavButton(string text, string accessibleDescription, bool isPhone, Action<VacancyPager?> action)
     {
+        Thickness padding = isPhone ? new Thickness(6, 0) : new Thickness(9, 2);
+        double minWidth = isPhone ? 30 : 34;
+
         Button button = new()
         {
             Text = text,
@@ -162,19 +179,19 @@ public sealed class VacancyPagerBar : ContentView
             FontFamily = "OpenSansSemibold",
             CornerRadius = 8,
             BorderWidth = 1,
-            Padding = new Thickness(9, 2),
-            HeightRequest = 32,
-            MinimumHeightRequest = 32,
-            MinimumWidthRequest = 34
+            Padding = padding,
+            HeightRequest = 34,
+            MinimumHeightRequest = 34,
+            MinimumWidthRequest = minWidth
         };
         if (Application.Current?.Resources.TryGetValue("CardAction", out object? styleObj) == true && styleObj is Style cardAction)
         {
             button.Style = cardAction;
             button.FontSize = 13;
-            button.Padding = new Thickness(9, 2);
-            button.HeightRequest = 32;
-            button.MinimumHeightRequest = 32;
-            button.MinimumWidthRequest = 34;
+            button.Padding = padding;
+            button.HeightRequest = 34;
+            button.MinimumHeightRequest = 34;
+            button.MinimumWidthRequest = minWidth;
         }
         else
         {
@@ -188,17 +205,20 @@ public sealed class VacancyPagerBar : ContentView
         return button;
     }
 
-    private FilterChipControl CreateSizeChip(int size)
+    private void OnPageSizeSelectedIndexChanged(object? sender, EventArgs e)
     {
-        FilterChipControl chip = new()
+        if (_isSyncingPageSize)
         {
-            Text = size.ToString(),
-            HeightRequest = 26,
-            MinimumHeightRequest = 26,
-            Command = new Command(() => Pager?.SetPageSizeCommand.Execute(size))
-        };
-        SemanticProperties.SetDescription(chip, $"Показувати по {size} вакансій на сторінці");
-        return chip;
+            return;
+        }
+
+        int index = _pageSizePicker.SelectedIndex;
+        if (index < 0 || index >= VacancyPager.AllowedPageSizes.Count)
+        {
+            return;
+        }
+
+        Pager?.SetPageSizeCommand.Execute(VacancyPager.AllowedPageSizes[index]);
     }
 
     private void OnPagerChanged(VacancyPager? oldPager, VacancyPager? newPager)
@@ -243,9 +263,28 @@ public sealed class VacancyPagerBar : ContentView
         _lastBtn.IsEnabled = pager.HasNextPage;
         _pageLabel.Text = pager.PageText;
 
-        _size20Chip.IsActive = pager.IsPageSize20;
-        _size50Chip.IsActive = pager.IsPageSize50;
-        _size100Chip.IsActive = pager.IsPageSize100;
+        _isSyncingPageSize = true;
+        try
+        {
+            int targetIndex = -1;
+            for (int i = 0; i < VacancyPager.AllowedPageSizes.Count; i++)
+            {
+                if (VacancyPager.AllowedPageSizes[i] == pager.PageSize)
+                {
+                    targetIndex = i;
+                    break;
+                }
+            }
+
+            if (targetIndex >= 0 && _pageSizePicker.SelectedIndex != targetIndex)
+            {
+                _pageSizePicker.SelectedIndex = targetIndex;
+            }
+        }
+        finally
+        {
+            _isSyncingPageSize = false;
+        }
 
         SyncSummary();
     }
