@@ -191,14 +191,10 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     private void ApplyCanTrackViews(bool canTrack)
     {
         CanTrackViews = canTrack;
+        bool needsReapply = false;
         if (!canTrack)
         {
             _viewedIds.Clear();
-            if (HideViewed)
-            {
-                HideViewed = false;
-            }
-
             Selection.Reset();
 
             for (int i = 0; i < _allVacancies.Count; i++)
@@ -209,6 +205,26 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
             for (int i = 0; i < _filteredDtos.Count; i++)
             {
                 _filteredDtos[i] = _filteredDtos[i] with { IsViewed = false, IsSaved = false };
+            }
+
+            _suppressAutoFilter = true;
+            try
+            {
+                if (HideViewed)
+                {
+                    HideViewed = false;
+                    needsReapply = true;
+                }
+
+                if (OnlySaved)
+                {
+                    OnlySaved = false;
+                    needsReapply = true;
+                }
+            }
+            finally
+            {
+                _suppressAutoFilter = false;
             }
         }
 
@@ -223,6 +239,11 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
                 item.IsViewed = false;
                 item.IsSaved = false;
             }
+        }
+
+        if (needsReapply && _hasLoadedOnce)
+        {
+            ApplyFiltersAndSort();
         }
     }
 

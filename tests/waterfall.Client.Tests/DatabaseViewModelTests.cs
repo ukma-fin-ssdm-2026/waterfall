@@ -948,6 +948,31 @@ public sealed class DatabaseViewModelTests : IDisposable
         });
     }
 
+    [Fact]
+    public async Task AuthStateLoss_ResetsOnlySavedAndRestoresUnfilteredList()
+    {
+        List<VacancyDto> items =
+        [
+            new() { Id = Guid.NewGuid(), Title = "Saved Job", IsSaved = true, PublishedAt = _time.GetUtcNow() },
+            new() { Id = Guid.NewGuid(), Title = "Unsaved Job", IsSaved = false, PublishedAt = _time.GetUtcNow().AddMinutes(-1) }
+        ];
+        SetupPagedServer(items, pageSize: 10);
+
+        InMemoryTokenStore tokens = await CreateJobSeekerTokenStoreAsync();
+        using DatabaseViewModel vm = new(_gateway, _messenger, _time, tokenStore: tokens);
+        await vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        vm.OnlySaved = true;
+        Assert.Single(vm.Vacancies);
+
+        await tokens.ClearAsync();
+        _messenger.Send(new UserAuthStateChangedMessage(false, null));
+
+        Assert.False(vm.CanTrackViews);
+        Assert.False(vm.OnlySaved);
+        Assert.Equal(2, vm.Vacancies.Count);
+    }
+
     private async Task<InMemoryTokenStore> CreateJobSeekerTokenStoreAsync()
     {
         static string B64(string v) =>

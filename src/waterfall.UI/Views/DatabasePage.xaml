@@ -28,7 +28,7 @@
                                     <FlexLayout Wrap="Wrap">
                                         <controls:FilterChipControl Text="З ЗП" Command="{Binding ToggleOnlyWithSalaryCommand}" IsActive="{Binding OnlyWithSalary}" Margin="0,0,6,6" />
                                         <controls:FilterChipControl Text="Включно без ЗП" Command="{Binding ToggleIncludeNoSalaryCommand}" IsActive="{Binding IncludeNoSalary}" Margin="0,0,6,6" />
-                                        <controls:FilterChipControl Text="Лише обрані" Command="{Binding ToggleOnlySavedCommand}" IsActive="{Binding OnlySaved}" Margin="0,0,6,6" />
+                                        <controls:FilterChipControl Text="Лише обрані" Command="{Binding ToggleOnlySavedCommand}" IsActive="{Binding OnlySaved}" IsVisible="{Binding CanTrackViews}" Margin="0,0,6,6" />
                                         <controls:FilterChipControl Text="Без переглянутих" Command="{Binding ToggleHideViewedCommand}" IsActive="{Binding HideViewed}" IsVisible="{Binding CanTrackViews}" Margin="0,0,6,6" />
                                         <controls:FilterChipControl Text="Лише в назві" Command="{Binding ToggleTitleOnlyCommand}" IsActive="{Binding TitleOnly}" Margin="0,0,6,6" />
                                     </FlexLayout>
@@ -171,7 +171,7 @@
                     <BoxView WidthRequest="1" HeightRequest="18" Color="{DynamicResource DividerColor}" Margin="2,0" VerticalOptions="Center" />
 
                     <controls:FilterChipControl Text="З ЗП" Command="{Binding ToggleOnlyWithSalaryCommand}" IsActive="{Binding OnlyWithSalary}" />
-                    <controls:FilterChipControl Text="Обрані" Command="{Binding ToggleOnlySavedCommand}" IsActive="{Binding OnlySaved}" />
+                    <controls:FilterChipControl Text="Обрані" Command="{Binding ToggleOnlySavedCommand}" IsActive="{Binding OnlySaved}" IsVisible="{Binding CanTrackViews}" />
                     <controls:FilterChipControl Text="Без переглянутих" Command="{Binding ToggleHideViewedCommand}" IsActive="{Binding HideViewed}" IsVisible="{Binding CanTrackViews}" />
                     <controls:FilterChipControl Text="Обрати для ШІ" Command="{Binding Selection.ToggleSelectionModeCommand}" IsActive="{Binding Selection.IsSelectionMode}" IsVisible="{Binding CanTrackViews}" IsAccentText="True" />
                     <controls:FilterChipControl Text="Скинути" Command="{Binding ResetFiltersCommand}" IsAccentText="True" />
