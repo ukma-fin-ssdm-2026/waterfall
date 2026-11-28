@@ -750,7 +750,7 @@ public sealed class DatabaseViewModelTests : IDisposable
         vm.NewWhiteListWord = "Rust";
         vm.AddWhiteListWordCommand.Execute(null);
 
-        for (int i = 0; i < 100 && vm.FilteredCount != 15; i++)
+        for (int i = 0; i < 200 && (vm.FilteredCount != 15 || vm.Vacancies.Count != 15); i++)
         {
             await Task.Delay(10);
         }
