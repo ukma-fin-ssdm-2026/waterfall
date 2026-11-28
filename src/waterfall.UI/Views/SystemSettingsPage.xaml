@@ -36,7 +36,7 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="16,12" Spacing="12" MaximumWidthRequest="920" HorizontalOptions="Center">
+        <VerticalStackLayout Padding="16,12" Spacing="12" MaximumWidthRequest="920" HorizontalOptions="Fill">
 
                 <!-- Автозникаючий банер повідомлення про збереження / синхронізацію -->
                 <controls:ToastBanner Text="{Binding StatusMessage}"
@@ -137,20 +137,6 @@
                                                           VerticalOptions="Center" />
                         </Grid>
                     </VerticalStackLayout>
-                </Border>
-
-                <!-- Не адміністратору: фоновий збір — налаштування сервера, їх змінює лише адміністратор -->
-                <Border Style="{StaticResource SettingsCard}" IsVisible="{Binding IsNotAdmin}">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
-                        <Label Text="{x:Static res:Icons.Lock}" FontFamily="Lucide" FontSize="15" TextColor="{DynamicResource TextSecondary}" VerticalOptions="Start" Margin="0,1,0,0" />
-                        <VerticalStackLayout Grid.Column="1" Spacing="3">
-                            <Label Text="Збір вакансій у фоні" Style="{StaticResource SettingsSectionTitle}" />
-                            <Label Text="Фоновий збір на сервері вмикає й налаштовує лише адміністратор."
-                                   FontSize="12.5"
-                                   TextColor="{DynamicResource TextSecondary}"
-                                   LineBreakMode="WordWrap" />
-                        </VerticalStackLayout>
-                    </Grid>
                 </Border>
 
                 <!-- Налаштування сервера: лише для ролі Admin (сервер теж перевіряє роль) -->
