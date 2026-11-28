@@ -566,6 +566,7 @@ public partial class LoginViewModel : ObservableObject
     {
         await _gateway.LogoutAsync();
         Session = null;
+        Email = string.Empty;
         Password = string.Empty;
         ErrorMessage = null;
         UserAddress = string.Empty;

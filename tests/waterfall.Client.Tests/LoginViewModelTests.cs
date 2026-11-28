@@ -193,6 +193,8 @@ public class LoginViewModelTests
 
         Assert.Equal(1, _gateway.LogoutCalls);
         Assert.True(_vm.IsLoggedOut);
+        Assert.Equal(string.Empty, _vm.Email);
+        Assert.Equal(string.Empty, _vm.Password);
     }
 
     [Fact]
