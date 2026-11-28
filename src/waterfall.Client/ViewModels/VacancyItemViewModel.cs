@@ -165,14 +165,18 @@ public partial class VacancyItemViewModel : ObservableObject
     public bool HasExperience => !string.IsNullOrWhiteSpace(Experience);
     public bool HasFullAddress => !string.IsNullOrWhiteSpace(FullAddress);
 
+    private bool HasKnownLocation =>
+        !string.IsNullOrWhiteSpace(Vacancy.Location) &&
+        !string.Equals(Vacancy.Location.Trim(), "Не вказано", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
-    /// Відображення повної адреси або локації вакансії під блоком компанії.
+    /// Відображення повної адреси або відомої локації вакансії під блоком компанії.
     /// </summary>
     public string AddressDisplay => !string.IsNullOrWhiteSpace(FullAddress)
         ? FullAddress
-        : (!string.IsNullOrWhiteSpace(Vacancy.Location) ? $"{Vacancy.Location}, не вказано точну адресу" : "Не вказано точну адресу");
+        : (HasKnownLocation ? Vacancy.Location.Trim() : string.Empty);
 
-    public bool HasAddress => !string.IsNullOrWhiteSpace(FullAddress) || !string.IsNullOrWhiteSpace(Vacancy.Location);
+    public bool HasAddress => !string.IsNullOrWhiteSpace(FullAddress) || HasKnownLocation;
 
     /// <summary>
     /// Відстань від поточної адреси користувача до офісу (наприклад, «1.5 км від вас»).

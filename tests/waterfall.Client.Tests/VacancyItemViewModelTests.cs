@@ -214,24 +214,27 @@ public class VacancyItemViewModelTests
             FullAddress = null
         }, _gateway, _messenger, _errors.Add);
 
-        Assert.Equal("Дніпро, не вказано точну адресу", item.AddressDisplay);
+        Assert.Equal("Дніпро", item.AddressDisplay);
         Assert.False(item.HasFullAddress);
         Assert.True(item.HasAddress);
     }
 
-    [Fact]
-    public void AddressDisplay_ShowsGenericFallback_WhenLocationAndFullAddressEmpty()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Не вказано")]
+    public void AddressDisplay_HidesRow_WhenLocationMissingOrPlaceholderAndFullAddressEmpty(string location)
     {
         VacancyItemViewModel item = new(new VacancyDto
         {
             Id = Guid.NewGuid(),
             Title = "Backend Dev",
             Description = "Desc",
-            Location = "",
+            Location = location,
             FullAddress = null
         }, _gateway, _messenger, _errors.Add);
 
-        Assert.Equal("Не вказано точну адресу", item.AddressDisplay);
+        Assert.Equal(string.Empty, item.AddressDisplay);
         Assert.False(item.HasFullAddress);
         Assert.False(item.HasAddress);
     }
