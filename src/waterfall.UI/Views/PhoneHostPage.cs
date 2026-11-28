@@ -57,7 +57,7 @@ public sealed class PhoneHostPage : ContentPage, IAppNavigationHost
 
         _tabBarGrid = new Grid
         {
-            Padding = new Thickness(4, 7, 4, 7),
+            Padding = new Thickness(4, 7, 4, 12),
             ColumnSpacing = 0
         };
 

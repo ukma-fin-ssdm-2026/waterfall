@@ -455,12 +455,12 @@
                             <Label Text="{x:Static res:Icons.Globe}" FontFamily="Lucide" FontSize="24" TextColor="{DynamicResource Primary}" HorizontalOptions="Center" VerticalOptions="Center" />
                         </Border>
                         <Label Text="Оберіть сайти та запустіть парсинг" HorizontalOptions="Center" HorizontalTextAlignment="Center" Style="{StaticResource CardTitle}" FontSize="16" />
-                        <Label Text="Свіжі вакансії з DOU, Work.ua, Djinni та Robota.ua з'являться тут одразу після збору." HorizontalOptions="Center" HorizontalTextAlignment="Center" Style="{StaticResource MutedLabel}" MaximumWidthRequest="330" />
+                        <Label Text="Тут збираються свіжі вакансії напряму із сайтів. Усі вже зібрані вакансії доступні у вкладці «База вакансій»." HorizontalOptions="Center" HorizontalTextAlignment="Center" Style="{StaticResource MutedLabel}" MaximumWidthRequest="330" />
                         <VerticalStackLayout Spacing="8" MaximumWidthRequest="260" HorizontalOptions="Center" Margin="0,6,0,0">
                             <Button Text="{Binding FetchButtonText}" Command="{Binding FetchFromSitesCommand}" Style="{StaticResource CardActionPrimary}" HeightRequest="42" FontSize="13" />
                             <Button Text="Налаштувати сайти і фільтри" Command="{Binding ToggleParsePanelCommand}" Style="{StaticResource CardAction}" HeightRequest="40" FontSize="12.5" />
+                            <Button Text="Відкрити Базу вакансій" Clicked="OnGoToDatabaseClicked" Style="{StaticResource CardAction}" HeightRequest="38" FontSize="12.5" />
                         </VerticalStackLayout>
-                        <Button Text="Відкрити Базу вакансій" Clicked="OnGoToDatabaseClicked" Style="{StaticResource LinkButton}" FontSize="12" HorizontalOptions="Center" Margin="0,4,0,0" />
                     </VerticalStackLayout>
 
                     <VerticalStackLayout Padding="28,36" Spacing="10" VerticalOptions="Center" IsVisible="{Binding IsEmpty}">
