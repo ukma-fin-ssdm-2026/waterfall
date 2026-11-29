@@ -281,13 +281,16 @@ public static class WaterfallDbSeeder
         // Демо-адміністратор (лише системні налаштування сервера). Окремо від блоку вище, щоб з'явився й у вже наповненій
         // базі розробника; пароль — у README, як і в інших тестових акаунтів
         const string DevAdminEmail = "admin@waterfall.com";
+        const string DevAdminSeedDigest = "AQAAAAIAAYagAAAAECXs85vCTbWwJd+DMypA83afHeSItJvUBoBJRJ9SMjgOAFuyl754ta0AygdE41u2Hg==";
         if (!await context.Users.AnyAsync(u => u.Email == DevAdminEmail))
         {
+            string? configuredDigest = Environment.GetEnvironmentVariable("WATERFALL_DEV_ADMIN_HASH");
+            string adminDigest = string.IsNullOrWhiteSpace(configuredDigest) ? DevAdminSeedDigest : configuredDigest;
             await context.Users.AddAsync(new UserDB
             {
                 Id = Guid.Parse("88888888-8888-8888-8888-888888888888"),
                 Email = DevAdminEmail,
-                PasswordHash = "AQAAAAIAAYagAAAAECXs85vCTbWwJd+DMypA83afHeSItJvUBoBJRJ9SMjgOAFuyl754ta0AygdE41u2Hg==",
+                PasswordHash = adminDigest,
                 Role = "Admin",
                 CreatedAt = DateTimeOffset.UtcNow.AddDays(-30)
             });

@@ -144,6 +144,35 @@ public class WaterfallDbSeederTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task SeedAsync_UsesConfiguredDevAdminHash_WhenEnvVarSet()
+    {
+        const string envVar = "WATERFALL_DEV_ADMIN_HASH";
+        const string customDigest = "custom-test-digest-v1";
+        string? previous = Environment.GetEnvironmentVariable(envVar);
+        Environment.SetEnvironmentVariable(envVar, customDigest);
+        try
+        {
+            using (WaterfallDbContext db = new(_options))
+            {
+                await WaterfallDbSeeder.SeedAsync(db);
+            }
+
+            using (WaterfallDbContext db = new(_options))
+            {
+                Waterfall.Repository.Entities.UserDB? admin = await db.Users
+                    .SingleOrDefaultAsync(u => u.Email == "admin@waterfall.com");
+                Assert.NotNull(admin);
+                Assert.Equal("Admin", admin.Role);
+                Assert.Equal(customDigest, admin.PasswordHash);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(envVar, previous);
+        }
+    }
+
     public void Dispose()
     {
         _connection.Dispose();
