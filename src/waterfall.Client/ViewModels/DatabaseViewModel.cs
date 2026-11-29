@@ -22,7 +22,7 @@ namespace Waterfall.Client.ViewModels;
 /// DOU, Work.ua, Djinni, Robota.ua), підтримує максимально глибокий пошук, крос-сайтову фільтрацію,
 /// офлайн-роботу через локальну SQLite БД та двосторонню синхронізацію із сервером.
 /// </summary>
-public partial class DatabaseViewModel : ObservableObject, IDisposable
+public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 {
     public static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(300);
     public const int PageSize = VacancyPager.DefaultPageSize;
@@ -74,8 +74,6 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         _fileDialog = fileDialog;
         _tokenStore = tokenStore;
         CanTrackViews = tokenStore is null;
-        Pager = new VacancyPager(ShowCurrentPage);
-        Pager.PropertyChanged += OnPagerPropertyChanged;
 
         CategoryGroupOptions = ["Усі групи", .. VacancyCategoryMap.All];
         AvailableCategories.Add("Усі категорії");
@@ -218,70 +216,6 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
             {
                 item.IsViewed = false;
             }
-        }
-    }
-
-    public VacancyPager Pager { get; }
-
-    public int CurrentPage
-    {
-        get => Pager.CurrentPage;
-        set => Pager.CurrentPage = value;
-    }
-
-    public int TotalPages => Pager.TotalPages;
-    public bool HasPreviousPage => Pager.HasPreviousPage;
-    public bool HasNextPage => Pager.HasNextPage;
-    public bool IsPagerVisible => Pager.IsPagerVisible;
-    public string PageText => Pager.PageText;
-
-    private bool CanGoPrevPage() => HasPreviousPage;
-    private bool CanGoNextPage() => HasNextPage;
-
-    [RelayCommand(CanExecute = nameof(CanGoPrevPage))]
-    private void FirstPage() => Pager.FirstPageCommand.Execute(null);
-
-    [RelayCommand(CanExecute = nameof(CanGoPrevPage))]
-    private void PrevPage() => Pager.PrevPageCommand.Execute(null);
-
-    [RelayCommand(CanExecute = nameof(CanGoNextPage))]
-    private void NextPage() => Pager.NextPageCommand.Execute(null);
-
-    [RelayCommand(CanExecute = nameof(CanGoNextPage))]
-    private void LastPage() => Pager.LastPageCommand.Execute(null);
-
-    [RelayCommand]
-    private void SetPageSize(int size) => Pager.SetPageSizeCommand.Execute(size);
-
-    private void OnPagerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        switch (e.PropertyName)
-        {
-            case nameof(VacancyPager.CurrentPage):
-                OnPropertyChanged(nameof(CurrentPage));
-                break;
-            case nameof(VacancyPager.TotalPages):
-                OnPropertyChanged(nameof(TotalPages));
-                break;
-            case nameof(VacancyPager.PageSize):
-                OnPropertyChanged(nameof(PageText));
-                break;
-            case nameof(VacancyPager.HasPreviousPage):
-                OnPropertyChanged(nameof(HasPreviousPage));
-                FirstPageCommand.NotifyCanExecuteChanged();
-                PrevPageCommand.NotifyCanExecuteChanged();
-                break;
-            case nameof(VacancyPager.HasNextPage):
-                OnPropertyChanged(nameof(HasNextPage));
-                NextPageCommand.NotifyCanExecuteChanged();
-                LastPageCommand.NotifyCanExecuteChanged();
-                break;
-            case nameof(VacancyPager.IsPagerVisible):
-                OnPropertyChanged(nameof(IsPagerVisible));
-                break;
-            case nameof(VacancyPager.PageText):
-                OnPropertyChanged(nameof(PageText));
-                break;
         }
     }
 
@@ -1506,41 +1440,8 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Виводить на екран лише поточну сторінку; решта результату лишається в <see cref="_filteredDtos"/>.</summary>
-    private void ShowCurrentPage()
-    {
-        (int skip, int take) = Pager.GetSlice(_filteredDtos.Count);
-        if (Pager.TotalPages == 0)
-        {
-            _distancePrefetchCts?.Cancel();
-            foreach (VacancyItemViewModel previous in _vacancies)
-            {
-                previous.Detach();
-            }
-
-            _vacancies.ReplaceAll([]);
-            OnPropertyChanged(nameof(IsEmpty));
-            return;
-        }
-
-        List<VacancyItemViewModel> page = new(take);
-        for (int i = 0; i < take; i++)
-        {
-            page.Add(CreateCard(_filteredDtos[skip + i]));
-        }
-
-        foreach (VacancyItemViewModel previous in _vacancies)
-        {
-            previous.Detach();
-        }
-
-        _vacancies.ReplaceAll(page);
-        OnPropertyChanged(nameof(IsEmpty));
-
-        _distancePrefetchCts?.Cancel();
-        CancellationTokenSource prefetchCts = new();
-        _distancePrefetchCts = prefetchCts;
-        _ = VacancyFilterEngine.PrefetchDistancesAsync(page, _distanceService, prefetchCts.Token);
-    }
+    protected override void ShowCurrentPage() =>
+        MaterializeCurrentPage(_filteredDtos, _vacancies, CreateCard, _distanceService, ref _distancePrefetchCts, nameof(IsEmpty));
 
     private void UpdateDtos(Guid id, Func<VacancyDto, VacancyDto> update)
     {
@@ -1888,7 +1789,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        Pager.PropertyChanged -= OnPagerPropertyChanged;
+        DetachPager();
         foreach (VacancyItemViewModel item in _vacancies)
         {
             item.Detach();

@@ -33,7 +33,7 @@ namespace Waterfall.Client.ViewModels;
 /// <remarks>
 /// Команди викликаються з UI-потоку, а await повертається на нього ж — колекцію змінюємо без маршалінгу.
 /// </remarks>
-public partial class CatalogViewModel : ObservableObject
+public partial class CatalogViewModel : PagedVacancyListViewModel
 {
     public static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(400);
 
@@ -98,8 +98,6 @@ public partial class CatalogViewModel : ObservableObject
         _offlineCollector = offlineCollector;
         _fileDialog = fileDialog;
         CanTrackViews = tokenStore is null;
-        Pager = new VacancyPager(ShowCurrentPage);
-        Pager.PropertyChanged += OnPagerPropertyChanged;
 
         // Зміна «Обраного» з іншої вкладки: оновлюємо DTO та видиму картку, без перезавантаження списку.
         messenger.Register<CatalogViewModel, VacancySaveChangedMessage>(this, static (vm, message) =>
@@ -183,61 +181,9 @@ public partial class CatalogViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowTotal))]
     public partial string? ErrorMessage { get; set; }
 
-    public VacancyPager Pager { get; }
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalText))]
     public partial int TotalCount { get; set; }
-
-    /// <summary>Поточна сторінка каталогу (нумерація з 1).</summary>
-    public int CurrentPage
-    {
-        get => Pager.CurrentPage;
-        set => Pager.CurrentPage = value;
-    }
-
-    public int TotalPages => Pager.TotalPages;
-
-    public bool HasPreviousPage => Pager.HasPreviousPage;
-
-    public bool HasNextPage => Pager.HasNextPage;
-
-    /// <summary>Пейджер показуємо лише коли є що гортати.</summary>
-    public bool IsPagerVisible => Pager.IsPagerVisible;
-
-    public string PageText => Pager.PageText;
-
-    private void OnPagerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        switch (e.PropertyName)
-        {
-            case nameof(VacancyPager.CurrentPage):
-                OnPropertyChanged(nameof(CurrentPage));
-                break;
-            case nameof(VacancyPager.TotalPages):
-                OnPropertyChanged(nameof(TotalPages));
-                break;
-            case nameof(VacancyPager.PageSize):
-                OnPropertyChanged(nameof(PageText));
-                break;
-            case nameof(VacancyPager.HasPreviousPage):
-                OnPropertyChanged(nameof(HasPreviousPage));
-                FirstPageCommand.NotifyCanExecuteChanged();
-                PrevPageCommand.NotifyCanExecuteChanged();
-                break;
-            case nameof(VacancyPager.HasNextPage):
-                OnPropertyChanged(nameof(HasNextPage));
-                NextPageCommand.NotifyCanExecuteChanged();
-                LastPageCommand.NotifyCanExecuteChanged();
-                break;
-            case nameof(VacancyPager.IsPagerVisible):
-                OnPropertyChanged(nameof(IsPagerVisible));
-                break;
-            case nameof(VacancyPager.PageText):
-                OnPropertyChanged(nameof(PageText));
-                break;
-        }
-    }
 
     /// <summary>
     /// Дія для переходу на екран входу/профілю з плашки неавторизованого користувача.
@@ -1494,26 +1440,6 @@ public partial class CatalogViewModel : ObservableObject
 
     partial void OnHasLoadedChanged(bool value) => Pager.IsEnabled = value;
 
-    private bool CanGoNextPage() => HasNextPage;
-    private bool CanGoPrevPage() => HasPreviousPage;
-
-    [RelayCommand(CanExecute = nameof(CanGoPrevPage))]
-    private void FirstPage() => Pager.FirstPageCommand.Execute(null);
-
-    /// <summary>Повернення на попередню сторінку.</summary>
-    [RelayCommand(CanExecute = nameof(CanGoPrevPage))]
-    private void PrevPage() => Pager.PrevPageCommand.Execute(null);
-
-    /// <summary>Перехід на наступну сторінку вже завантаженого результату.</summary>
-    [RelayCommand(CanExecute = nameof(CanGoNextPage))]
-    private void NextPage() => Pager.NextPageCommand.Execute(null);
-
-    [RelayCommand(CanExecute = nameof(CanGoNextPage))]
-    private void LastPage() => Pager.LastPageCommand.Execute(null);
-
-    [RelayCommand]
-    private void SetPageSize(int size) => Pager.SetPageSizeCommand.Execute(size);
-
     public bool HasError => ErrorMessage is not null;
 
     /// <summary>
@@ -2143,42 +2069,8 @@ public partial class CatalogViewModel : ObservableObject
     }
 
     /// <summary>Виводить на екран лише поточну сторінку; решта результату лишається в <see cref="_filteredDtos"/>.</summary>
-    private void ShowCurrentPage()
-    {
-        (int skip, int take) = Pager.GetSlice(_filteredDtos.Count);
-        if (Pager.TotalPages == 0)
-        {
-            _distancePrefetchCts?.Cancel();
-            foreach (VacancyItemViewModel previous in _vacancies)
-            {
-                previous.Detach();
-            }
-
-            _vacancies.ReplaceAll([]);
-            OnPropertyChanged(nameof(IsEmpty));
-            return;
-        }
-
-        List<VacancyItemViewModel> page = new(take);
-        for (int i = 0; i < take; i++)
-        {
-            page.Add(CreateVacancyItemViewModel(_filteredDtos[skip + i]));
-        }
-
-        // Картки попередньої сторінки відпускаємо, щоб не тримати тисячі VM у памʼяті.
-        foreach (VacancyItemViewModel previous in _vacancies)
-        {
-            previous.Detach();
-        }
-
-        _vacancies.ReplaceAll(page);
-        OnPropertyChanged(nameof(IsEmpty));
-
-        _distancePrefetchCts?.Cancel();
-        CancellationTokenSource prefetchCts = new();
-        _distancePrefetchCts = prefetchCts;
-        _ = VacancyFilterEngine.PrefetchDistancesAsync(page, _distanceService, prefetchCts.Token);
-    }
+    protected override void ShowCurrentPage() =>
+        MaterializeCurrentPage(_filteredDtos, _vacancies, CreateVacancyItemViewModel, _distanceService, ref _distancePrefetchCts, nameof(IsEmpty));
 
     /// <summary>З якої сторінки списку почати пошук на активному сайті (синхронізується з індивідуальною сторінкою платформи).</summary>
     [ObservableProperty]
