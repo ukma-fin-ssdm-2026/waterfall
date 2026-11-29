@@ -191,6 +191,8 @@ public sealed class DatabaseViewModelBehaviorTests : IDisposable
     {
         public bool IsSyncing => false;
 
+        public bool? ClientVacanciesAccepted => null;
+
         public Task<VacancySyncResult> SyncWithServerAsync(bool fullSync = false, CancellationToken ct = default) =>
             Task.FromResult(result);
     }
