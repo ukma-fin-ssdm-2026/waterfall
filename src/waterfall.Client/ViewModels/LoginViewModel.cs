@@ -474,7 +474,7 @@ public partial class LoginViewModel : ObservableObject
         string? token;
         try
         {
-            token = await _tokens.GetTokenAsync();
+            token = await _tokens.GetTokenAsync(CancellationToken.None);
         }
         catch
         {
