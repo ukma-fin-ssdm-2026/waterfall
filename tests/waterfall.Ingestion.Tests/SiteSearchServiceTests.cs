@@ -29,7 +29,8 @@ public sealed class SiteSearchServiceTests : IDisposable
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
     private static readonly Guid User = Guid.NewGuid();
 
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly string _connectionString = $"DataSource=site-search-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private readonly SqliteConnection _keepAliveConnection;
     private readonly SitesStub _sites = new();
     private readonly BrowserStub _browser = new();
     private readonly ServiceProvider _services;
@@ -37,10 +38,11 @@ public sealed class SiteSearchServiceTests : IDisposable
 
     public SiteSearchServiceTests()
     {
-        _connection.Open();
+        _keepAliveConnection = new SqliteConnection(_connectionString);
+        _keepAliveConnection.Open();
         _services = new ServiceCollection()
             .AddLogging()
-            .AddDbContext<WaterfallDbContext>(options => options.UseSqlite(_connection))
+            .AddDbContext<WaterfallDbContext>(options => options.UseSqlite(_connectionString))
             .AddScoped<IVacancyRepository, EfVacancyRepository>()
             .AddScoped<ISavedVacancyRepository, EfSavedVacancyRepository>()
             .AddScoped<IVacancyViewRepository, EfVacancyViewRepository>()
@@ -63,7 +65,7 @@ public sealed class SiteSearchServiceTests : IDisposable
     public void Dispose()
     {
         _services.Dispose();
-        _connection.Dispose();
+        _keepAliveConnection.Dispose();
     }
 
     [Fact]

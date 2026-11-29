@@ -17,7 +17,7 @@ jobs:
   sonar:
     name: Build and analyze
     # Separate from ci.yml, so the 5-minute MAINT-001 limit of the build and test jobs is unaffected
-    timeout-minutes: 15
+    timeout-minutes: 25
     runs-on: [self-hosted, linux]
 
     steps:
@@ -39,18 +39,16 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
-          dotnet tool install --global dotnet-sonarscanner || true
           export PATH="$PATH:$HOME/.dotnet/tools"
+          command -v dotnet-sonarscanner >/dev/null 2>&1 || dotnet tool install --global dotnet-sonarscanner
           dotnet-sonarscanner begin /k:"ukma-fin-ssdm-2026_waterfall" /o:"ukma-fin-ssdm-2026" \
             /d:sonar.token="$SONAR_TOKEN" /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.scanner.scanAll=true \
             /d:sonar.exclusions="**/coverage-report/**,**/TestResults/**" \
             /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
-          dotnet build src/api/Waterfall.Api.csproj -c Release --nologo
-          for p in tests/*/*.csproj; do
-            dotnet test "$p" -c Release --nologo \
-              --collect:"XPlat Code Coverage" \
-              --results-directory ./TestResults \
-              -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
-          done
+          dotnet build waterfall.ci.slnx -c Release --nologo
+          dotnet test waterfall.ci.slnx -c Release --no-build --nologo \
+            --collect:"XPlat Code Coverage" \
+            --results-directory ./TestResults \
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
           dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
