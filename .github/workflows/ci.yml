@@ -68,27 +68,47 @@ jobs:
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Setup .NET
+      - name: Check installed .NET SDK
+        id: dotnet_check
         if: steps.changes.outputs.docs_only != 'true'
+        run: |
+          dotnet_bin="$(command -v dotnet || true)"
+          if [ -z "$dotnet_bin" ] && [ -x /usr/share/dotnet/dotnet ]; then
+            dotnet_bin="/usr/share/dotnet/dotnet"
+          fi
+          if [ -n "$dotnet_bin" ] && "$dotnet_bin" --list-sdks | grep -q '^10\.0\.403 '; then
+            dotnet_root="$(dirname "$(readlink -f "$dotnet_bin")")"
+            echo "DOTNET_ROOT=$dotnet_root" >> "$GITHUB_ENV"
+            echo "$dotnet_root" >> "$GITHUB_PATH"
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+            echo "Using pre-installed .NET SDK 10.0.403 at $dotnet_root"
+          else
+            echo "installed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup .NET
+        if: steps.changes.outputs.docs_only != 'true' && steps.dotnet_check.outputs.installed != 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.403
+          skip-lts-prepass: true
 
       - name: Restore and build
         if: steps.changes.outputs.docs_only != 'true'
-        run: dotnet build waterfall.ci.slnx -c Release --nologo
+        run: dotnet build waterfall.ci.slnx -c Release --nologo -m:2 -p:RunAnalyzers=false
 
       # On Linux the libraries target net10.0 only, so waterfall.ci.slnx builds all non-MAUI projects once
       # and runs all 7 test suites with --no-build (including CWE-532 sensitive logging tests in Api tests)
       - name: Run tests with coverage
         if: steps.changes.outputs.docs_only != 'true'
-        run: dotnet test waterfall.ci.slnx -c Release --no-build --nologo --collect:"XPlat Code Coverage" --results-directory ./TestResults
+        run: dotnet test waterfall.ci.slnx -c Release --no-build --nologo -m:2 --collect:"XPlat Code Coverage" --results-directory ./TestResults -- RunConfiguration.MaxCpuCount=2
 
       - name: Restore tools & Generate coverage report
         if: steps.changes.outputs.docs_only != 'true'
         run: |
-          dotnet tool restore
-          dotnet tool run reportgenerator \
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          command -v reportgenerator >/dev/null 2>&1 || dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
+          reportgenerator \
             -reports:"TestResults/**/coverage.cobertura.xml" \
             -targetdir:"coverage-report" \
             -reporttypes:"TextSummary;MarkdownSummaryGithub" \

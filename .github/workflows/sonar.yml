@@ -26,11 +26,30 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check installed .NET SDK
+        id: dotnet_check
+        run: |
+          dotnet_bin="$(command -v dotnet || true)"
+          if [ -z "$dotnet_bin" ] && [ -x /usr/share/dotnet/dotnet ]; then
+            dotnet_bin="/usr/share/dotnet/dotnet"
+          fi
+          if [ -n "$dotnet_bin" ] && "$dotnet_bin" --list-sdks | grep -q '^10\.0\.403 '; then
+            dotnet_root="$(dirname "$(readlink -f "$dotnet_bin")")"
+            echo "DOTNET_ROOT=$dotnet_root" >> "$GITHUB_ENV"
+            echo "$dotnet_root" >> "$GITHUB_PATH"
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+            echo "Using pre-installed .NET SDK 10.0.403 at $dotnet_root"
+          else
+            echo "installed=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # Exact version: the 10.0.x lookup goes through an aka.ms link that returned HTTP 409 on 2026-10-25
       - name: Setup .NET
+        if: steps.dotnet_check.outputs.installed != 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.403
+          skip-lts-prepass: true
 
       # The build and tests run between "begin" and "end"; as in ci.yml, MAUI projects are left out on Linux.
       # scanAll keeps the web and TypeScript files in the analysis next to the C# code.
@@ -46,9 +65,9 @@ jobs:
             /d:sonar.scanner.scanAll=true \
             /d:sonar.exclusions="**/coverage-report/**,**/TestResults/**" \
             /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
-          dotnet build waterfall.ci.slnx -c Release --nologo
-          dotnet test waterfall.ci.slnx -c Release --no-build --nologo \
+          dotnet build waterfall.ci.slnx -c Release --nologo -m:2
+          dotnet test waterfall.ci.slnx -c Release --no-build --nologo -m:2 \
             --collect:"XPlat Code Coverage" \
             --results-directory ./TestResults \
-            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover RunConfiguration.MaxCpuCount=2
           dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
