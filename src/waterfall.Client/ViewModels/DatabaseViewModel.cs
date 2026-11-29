@@ -641,7 +641,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task EnsureLoadedAsync()
     {
-        await RefreshAuthStatusAsync();
+        await RefreshAuthStatusAsync(CancellationToken.None);
         if (_hasLoadedOnce && _allVacancies.Count > 0)
         {
             return;
@@ -1593,7 +1593,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         }
 
         item.IsDismissing = true;
-        await Task.Delay(300);
+        await Task.Delay(300, CancellationToken.None);
 
         if (HideViewed && item.IsViewed && Vacancies.Remove(item))
         {

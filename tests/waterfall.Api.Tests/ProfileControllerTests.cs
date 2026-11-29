@@ -330,6 +330,40 @@ public class ProfileControllerTests
         Assert.Empty(_statsService.RecordViewCalls);
     }
 
+    [Fact]
+    public async Task UnmarkVacancyView_WhenAuthorized_Returns204AndDelegates()
+    {
+        Authenticate();
+
+        IActionResult result = await _controller.UnmarkVacancyView(_vacancyId, CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal([(_userId, _vacancyId)], _statsService.UnmarkViewCalls);
+    }
+
+    [Fact]
+    public async Task UnmarkVacancyView_WhenNonJobSeeker_Returns403()
+    {
+        Authenticate();
+        _statsService.ViewResult = UserStatsRecordResult.Forbidden;
+
+        IActionResult result = await _controller.UnmarkVacancyView(_vacancyId, CancellationToken.None);
+
+        ObjectResult forbidden = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status403Forbidden, forbidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnmarkVacancyView_WhenUnauthorized_Returns401()
+    {
+        _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        IActionResult result = await _controller.UnmarkVacancyView(_vacancyId, CancellationToken.None);
+
+        Assert.IsType<UnauthorizedObjectResult>(result);
+        Assert.Empty(_statsService.UnmarkViewCalls);
+    }
+
     private sealed class FakeProfileService : IUserProfileService
     {
         public string? StoredAddress { get; set; }

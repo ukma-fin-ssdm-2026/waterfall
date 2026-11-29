@@ -3056,7 +3056,7 @@ public partial class CatalogViewModel : ObservableObject
         }
 
         item.IsDismissing = true;
-        await Task.Delay(300);
+        await Task.Delay(300, CancellationToken.None);
 
         if (UnifiedHideViewed && item.IsViewed && Vacancies.Remove(item))
         {

@@ -549,6 +549,39 @@ public class HttpGatewayServiceTests
         Assert.Equal(1, sync.CreatedOnServer);
     }
 
+    [Fact]
+    public async Task UnmarkVacancyViewAsync_WithEmptyGuid_ReturnsFalseWithoutSendingRequest()
+    {
+        bool ok = await _gateway.UnmarkVacancyViewAsync(Guid.Empty);
+
+        Assert.False(ok);
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
+    public async Task UnmarkVacancyViewAsync_WhenServerReturnsNoContent_SendsDeleteAndReturnsTrue()
+    {
+        Guid id = Guid.NewGuid();
+        _server.Respond(HttpStatusCode.NoContent, string.Empty);
+
+        bool ok = await _gateway.UnmarkVacancyViewAsync(id);
+
+        Assert.True(ok);
+        Assert.Single(_server.Requests);
+        Assert.Equal(HttpMethod.Delete, _server.Requests[0].Method);
+        Assert.EndsWith($"/api/v1/profile/views/{id}", _server.Requests[0].Uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnmarkVacancyViewAsync_WhenServerReturnsError_ReturnsFalse()
+    {
+        _server.Respond(HttpStatusCode.InternalServerError, """{"error":{"code":"ERR","message":"fail"}}""");
+
+        bool ok = await _gateway.UnmarkVacancyViewAsync(Guid.NewGuid());
+
+        Assert.False(ok);
+    }
+
     /// <summary>
     /// Мережевий обробник-заглушка: записує запити й повертає заздалегідь задану відповідь.
     /// </summary>
