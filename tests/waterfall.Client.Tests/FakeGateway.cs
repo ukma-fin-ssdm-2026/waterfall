@@ -9,6 +9,7 @@ using Waterfall.Client.Models.Auth;
 using Waterfall.Client.Models.Common;
 using Waterfall.Client.Models.SavedVacancies;
 using Waterfall.Client.Models.SiteSearch;
+using Waterfall.Client.Models.SystemSettings;
 using Waterfall.Client.Models.Vacancies;
 
 namespace Waterfall.Client.Tests;
@@ -57,6 +58,22 @@ internal sealed class FakeGateway : IHttpGatewayService
 
     public List<AnalyticsCall> AnalyticsCalls { get; } = [];
 
+    /// <summary>Системні налаштування сервера, які віддає GET /admin/settings.</summary>
+    public SystemSettingsDto SystemSettings { get; set; } = new()
+    {
+        Interval = TimeSpan.FromMinutes(30),
+        DjinniPages = 3,
+        WorkUaPages = 3,
+        RobotaUaPages = 1,
+        DouPages = 1,
+        RequestDelay = TimeSpan.FromSeconds(2)
+    };
+
+    /// <summary>Помилка для запитів системних налаштувань (наприклад, 403 для не-адміна).</summary>
+    public Exception? SystemSettingsError { get; set; }
+
+    public List<UpdateSystemSettingsRequest> SystemSettingsUpdates { get; } = [];
+
     /// <summary>
     /// Відповідь на SaveVacancyAsync / UnsaveVacancyAsync; null — успіх.
     /// </summary>
@@ -83,7 +100,11 @@ internal sealed class FakeGateway : IHttpGatewayService
 
     public Task<PagedResult<VacancyDto>> GetVacanciesAsync(VacancyQueryOptions options, CancellationToken ct = default)
     {
-        VacancyQueries.Add(options);
+        lock (VacancyQueries)
+        {
+            VacancyQueries.Add(options);
+        }
+
         if (VacanciesQueryHandler is not null)
         {
             return VacanciesQueryHandler(options, ct);
@@ -95,6 +116,9 @@ internal sealed class FakeGateway : IHttpGatewayService
     public List<VacancySyncRequestDto> VacancySyncRequests { get; } = [];
     public Func<VacancySyncRequestDto, VacancySyncResponseDto>? VacancySyncHandler { get; set; }
     public Exception? VacancySyncError { get; set; }
+
+    /// <summary>Чи «сервер» приймає вакансії клієнта (VacancySync:AcceptClientVacancies) у типовій відповіді.</summary>
+    public bool VacanciesAcceptedByServer { get; set; } = true;
 
     public Task<VacancySyncResponseDto> SyncVacanciesAsync(VacancySyncRequestDto request, CancellationToken ct = default)
     {
@@ -108,7 +132,8 @@ internal sealed class FakeGateway : IHttpGatewayService
             ? VacancySyncHandler(request)
             : new VacancySyncResponseDto
             {
-                ReceivedFromClient = request.ClientVacancies.Count,
+                ReceivedFromClient = VacanciesAcceptedByServer ? request.ClientVacancies.Count : 0,
+                ClientVacanciesAccepted = VacanciesAcceptedByServer,
                 ServerTime = DateTimeOffset.UtcNow
             });
     }
@@ -137,6 +162,21 @@ internal sealed class FakeGateway : IHttpGatewayService
         }
 
         return RecommendationCalls[count - 1];
+    }
+
+    public Task<SystemSettingsDto> GetSystemSettingsAsync(CancellationToken ct = default) =>
+        SystemSettingsError is null ? Task.FromResult(SystemSettings) : Task.FromException<SystemSettingsDto>(SystemSettingsError);
+
+    public Task<SystemSettingsDto> UpdateSystemSettingsAsync(UpdateSystemSettingsRequest request, CancellationToken ct = default)
+    {
+        if (SystemSettingsError is not null)
+        {
+            return Task.FromException<SystemSettingsDto>(SystemSettingsError);
+        }
+
+        SystemSettingsUpdates.Add(request);
+        SystemSettings = SystemSettings with { BackgroundParsingEnabled = request.BackgroundParsingEnabled, Interval = request.Interval };
+        return Task.FromResult(SystemSettings);
     }
 
     public Task<MarketAnalyticsDto> GetMarketAnalyticsAsync(string? category = null, int months = 3, CancellationToken ct = default)
@@ -394,10 +434,15 @@ internal sealed class FakeGateway : IHttpGatewayService
 
     public List<string> RecordedSearches { get; } = [];
     public List<Guid> RecordedVacancyViews { get; } = [];
+    public List<Guid> UnmarkedVacancyViews { get; } = [];
     public int ClearSearchHistoryCalls { get; private set; }
+    public int PersonalStatsCalls { get; private set; }
 
-    public Task<Waterfall.Client.Models.Profile.UserStatsDto?> GetPersonalStatsAsync(CancellationToken ct = default) =>
-        Task.FromResult(PersonalStats);
+    public Task<Waterfall.Client.Models.Profile.UserStatsDto?> GetPersonalStatsAsync(CancellationToken ct = default)
+    {
+        PersonalStatsCalls++;
+        return Task.FromResult(PersonalStats);
+    }
 
     public Task<bool> RecordSearchAsync(string query, CancellationToken ct = default)
     {
@@ -419,6 +464,12 @@ internal sealed class FakeGateway : IHttpGatewayService
     public Task<bool> RecordVacancyViewAsync(Guid vacancyId, CancellationToken ct = default)
     {
         RecordedVacancyViews.Add(vacancyId);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> UnmarkVacancyViewAsync(Guid vacancyId, CancellationToken ct = default)
+    {
+        UnmarkedVacancyViews.Add(vacancyId);
         return Task.FromResult(true);
     }
     /// <summary>

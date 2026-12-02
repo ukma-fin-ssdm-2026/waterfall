@@ -4,6 +4,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Waterfall.Repository.Entities;
 using Waterfall.Repository.Normalization;
 
@@ -31,7 +33,7 @@ public class WaterfallDbContext : DbContext
     public DbSet<ChatMessageDB> ChatMessages => Set<ChatMessageDB>();
     public DbSet<ChatMessageVacancyDB> ChatMessageVacancies => Set<ChatMessageVacancyDB>();
 
-    // AI: похідні поля вакансії (SearchText, WorkFormat, CategoryGroup) обчислюються на кожному записі; перевірено: тести репозиторію та нормалізатора
+    // AI: похідні поля вакансії (WorkFormat, CategoryGroup) обчислюються на кожному записі; перевірено: тести репозиторію та нормалізатора
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         NormalizeVacancies();
@@ -48,10 +50,15 @@ public class WaterfallDbContext : DbContext
     {
         // У SQLite lower() без цього не працює з кирилицею, і пошук каталогу був би чутливим до регістру
         optionsBuilder.AddInterceptors(SqliteUnicodeLowerInterceptor.Instance);
+        optionsBuilder.ReplaceService<IMigrationsAssembly, WaterfallMigrationsAssembly>();
+        if (optionsBuilder.Options.Extensions.Any(e => e.GetType().Name.Contains("Sqlite", StringComparison.Ordinal)))
+        {
+            optionsBuilder.ReplaceService<IMigrationsSqlGenerator, WaterfallSqliteMigrationsSqlGenerator>();
+        }
     }
 
     /// <summary>
-    /// Перераховує похідні атрибути вакансій перед записом: пошук, формат роботи й широку категорію.
+    /// Перераховує похідні атрибути вакансій перед записом: формат роботи й широку категорію.
     /// Так парсери, POST/PUT каталогу та сідування дають однакові дані без окремих викликів у кожному місці.
     /// </summary>
     private void NormalizeVacancies()
@@ -68,6 +75,28 @@ public class WaterfallDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        // Складений ключ (UserId, VacancyId) не дає зберегти ту саму вакансію двічі для одного користувача
+        modelBuilder.Entity<SavedVacancyDB>()
+            .HasKey(s => new { s.UserId, s.VacancyId });
+
+        modelBuilder.Entity<SavedVacancyDB>()
+            .HasOne(s => s.User)
+            .WithMany()
+            .HasForeignKey(s => s.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<SavedVacancyDB>()
+            .HasOne(s => s.Vacancy)
+            .WithMany()
+            .HasForeignKey(s => s.VacancyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<UserPersonalDataDB>()
+            .HasOne(p => p.User)
+            .WithMany()
+            .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         // Складений ключ (message_id, vacancy_id) не дає зберегти ту саму вакансію в одній відповіді двічі
         modelBuilder.Entity<ChatMessageVacancyDB>()
@@ -86,6 +115,22 @@ public class WaterfallDbContext : DbContext
             .Property(message => message.Author)
             .HasConversion<string>()
             .HasMaxLength(20);
+
+        IndexBuilder<VacancyDB> externalIdIndex = modelBuilder.Entity<VacancyDB>()
+            .HasIndex(v => new { v.Source, v.ExternalId })
+            .IsUnique();
+
+        if (Database.IsSqlite())
+        {
+            externalIdIndex.HasFilter("\"ExternalId\" IS NOT NULL");
+        }
+        else if (Database.IsSqlServer())
+        {
+            externalIdIndex.HasFilter("[ExternalId] IS NOT NULL");
+        }
+
+        modelBuilder.Entity<VacancyDB>()
+            .HasIndex(v => v.SourceUrl);
 
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
         {

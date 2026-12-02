@@ -1,11 +1,12 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 // AI: метод BulkUpsertAsync для фонового збору вакансій (issue #62); перевірено: юніт-тести tests/waterfall.Ingestion.Tests на SQLite, самоперевірка автора (§8)
-// AI: пошук по SearchText і фільтри формату роботи, досвіду в місяцях, широкої категорії та навичок; перевірено: тести EfVacancyRepositoryTests на SQLite
+// AI: пошук по полях вакансії і фільтри формату роботи, досвіду в місяцях, широкої категорії та навичок; перевірено: тести EfVacancyRepositoryTests на SQLite
 // AI: метод GetBySourceIdsAsync для пошуку на сайтах на запит (issue #62); перевірено: тест EfVacancyRepositoryTests на SQLite, самоперевірка автора (§8)
 
 using Microsoft.EntityFrameworkCore;
 using Waterfall.Repository.Data;
 using Waterfall.Repository.Entities;
+using Waterfall.Repository.Helpers;
 using Waterfall.Repository.Interfaces;
 
 namespace Waterfall.Repository.Repositories;
@@ -47,10 +48,9 @@ public class EfVacancyRepository : IVacancyRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            // SearchText уже в нижньому регістрі (VacancyNormalizer), тож пошук не залежить від регістру
-            // навіть для кирилиці: SQLite LIKE/lower() знають лише латиницю
+            // SqliteUnicodeLowerInterceptor підміняє lower() на SQLite, тож ToLower() без урахування регістру працює і для кирилиці
             string term = search.Trim().ToLowerInvariant();
-            query = query.Where(v => v.SearchText.Contains(term));
+            query = query.Where(v => v.Title.ToLower().Contains(term) || v.Company.ToLower().Contains(term) || v.Description.ToLower().Contains(term) || v.SkillsJson.ToLower().Contains(term));
         }
 
         if (!string.IsNullOrWhiteSpace(category))
@@ -96,13 +96,17 @@ public class EfVacancyRepository : IVacancyRepository
             query = query.Where(v => v.CategoryGroup == group);
         }
 
-        if (skills is { Count: > 0 })
+        List<string> skillTerms = skills is { Count: > 0 }
+            ? skills.Where(skill => !string.IsNullOrWhiteSpace(skill)).Select(skill => skill.Trim()).ToList()
+            : [];
+
+        if (skillTerms.Count > 0)
         {
-            // Кожен термін має знайтися або в тегах (SkillsJson), або в решті тексту (SearchText); терміни — через AND
-            foreach (string skill in skills.Where(skill => !string.IsNullOrWhiteSpace(skill)))
+            // Попередній SQL-фільтр звужує вибірку, а точні межі слів і теги перевіряються нижче через VacancyWordMatcher
+            foreach (string skill in skillTerms)
             {
-                string term = skill.Trim().ToLowerInvariant();
-                query = query.Where(v => v.SkillsJson.ToLower().Contains(term) || v.SearchText.Contains(term));
+                string term = skill.ToLowerInvariant();
+                query = query.Where(v => v.SkillsJson.ToLower().Contains(term) || v.Title.ToLower().Contains(term) || v.Company.ToLower().Contains(term) || v.Description.ToLower().Contains(term));
             }
         }
 
@@ -136,8 +140,6 @@ public class EfVacancyRepository : IVacancyRepository
             query = activeQuery.Concat(archiveQuery);
         }
 
-        int totalCount = await query.CountAsync(ct);
-
         bool desc = !string.Equals(sortOrder, "asc", StringComparison.OrdinalIgnoreCase);
         query = (sortBy?.ToLower()) switch
         {
@@ -149,6 +151,17 @@ public class EfVacancyRepository : IVacancyRepository
         };
 
         int offset = (page - 1) * pageSize;
+        if (skillTerms.Count > 0)
+        {
+            List<VacancyDB> candidates = await query.ToListAsync(ct);
+            List<VacancyDB> matched = candidates
+                .Where(v => skillTerms.All(term =>
+                    VacancyWordMatcher.MatchesVacancySkill(v.SkillsJson, v.Title, v.Company, v.Description, term)))
+                .ToList();
+            return (matched.Skip(offset).Take(pageSize).ToList(), matched.Count);
+        }
+
+        int totalCount = await query.CountAsync(ct);
         List<VacancyDB> items = await query
             .Skip(offset)
             .Take(pageSize)
@@ -171,29 +184,50 @@ public class EfVacancyRepository : IVacancyRepository
             return [];
         }
 
-        return await _context.Vacancies
-            .AsNoTracking()
-            .Where(v => v.Source == source && v.ExternalId != null && externalIds.Contains(v.ExternalId))
-            .ToListAsync(ct);
+        if (externalIds.Count <= VacancyCandidateLookup.CandidateChunkSize)
+        {
+            return await _context.Vacancies
+                .AsNoTracking()
+                .Where(v => v.Source == source && v.ExternalId != null && externalIds.Contains(v.ExternalId))
+                .ToListAsync(ct);
+        }
+
+        List<VacancyDB> results = [];
+        foreach (string[] chunk in externalIds.Distinct(StringComparer.Ordinal).Chunk(VacancyCandidateLookup.CandidateChunkSize))
+        {
+            List<VacancyDB> rows = await _context.Vacancies
+                .AsNoTracking()
+                .Where(v => v.Source == source && v.ExternalId != null && chunk.Contains(v.ExternalId))
+                .ToListAsync(ct);
+            results.AddRange(rows);
+        }
+
+        return results;
     }
 
     public async Task<(int Created, int Updated)> BulkUpsertAsync(IReadOnlyList<VacancyDB> vacancies, CancellationToken ct = default)
     {
-        // Уже збережені вакансії шукаємо одним запитом, а не по одній
-        List<string?> externalIds = vacancies.Select(v => v.ExternalId).ToList();
-        List<VacancyDB> existing = await _context.Vacancies
-            .Where(v => externalIds.Contains(v.ExternalId))
-            .ToListAsync(ct);
+        if (vacancies.Count == 0)
+        {
+            return (0, 0);
+        }
+
+        // Уже збережені вакансії шукаємо чанкованими індексними запитами лише за (Source, ExternalId)
+        List<VacancyDB> candidates = await VacancyCandidateLookup.LoadByExternalKeysAsync(
+            _context.Vacancies,
+            vacancies.Where(v => !string.IsNullOrWhiteSpace(v.ExternalId)).Select(v => (v.Source, v.ExternalId!)),
+            ct);
+        VacancyMatchIndex<VacancyDB> index = new(candidates);
 
         int created = 0;
         int updated = 0;
         foreach (VacancyDB vacancy in vacancies)
         {
-            VacancyDB? current = existing.FirstOrDefault(v => v.Source == vacancy.Source && v.ExternalId == vacancy.ExternalId);
+            VacancyDB? current = index.FindByExternalId(vacancy.Source, vacancy.ExternalId);
             if (current == null)
             {
                 _context.Vacancies.Add(vacancy);
-                existing.Add(vacancy);
+                index.Add(vacancy);
                 created++;
                 continue;
             }
@@ -298,24 +332,14 @@ public class EfVacancyRepository : IVacancyRepository
             return new VacancySyncMergeResult(0, 0, []);
         }
 
-        List<Guid> incomingIds = vacancies.Where(v => v.Id != Guid.Empty).Select(v => v.Id).Distinct().ToList();
-        List<string> incomingExternalIds = vacancies
-            .Where(v => !string.IsNullOrWhiteSpace(v.ExternalId))
-            .Select(v => v.ExternalId!)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        List<string> incomingUrls = vacancies
-            .Where(v => !string.IsNullOrWhiteSpace(v.SourceUrl))
-            .Select(v => v.SourceUrl)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        List<VacancyDB> candidates = await VacancyCandidateLookup.LoadAsync(
+            _context.Vacancies,
+            vacancies.Select(v => v.Id),
+            vacancies.Where(v => !string.IsNullOrWhiteSpace(v.ExternalId)).Select(v => (v.Source, v.ExternalId!)),
+            vacancies.Select(v => v.SourceUrl),
+            ct);
 
-        List<VacancyDB> existing = await _context.Vacancies
-            .Where(v =>
-                incomingIds.Contains(v.Id)
-                || (v.ExternalId != null && incomingExternalIds.Contains(v.ExternalId))
-                || incomingUrls.Contains(v.SourceUrl))
-            .ToListAsync(ct);
+        VacancyMatchIndex<VacancyDB> index = new(candidates);
 
         int created = 0;
         int updated = 0;
@@ -323,7 +347,7 @@ public class EfVacancyRepository : IVacancyRepository
 
         foreach (VacancyDB incoming in vacancies)
         {
-            VacancyDB? current = FindMatchingVacancy(existing, incoming);
+            VacancyDB? current = index.FindMatch(incoming.Id, incoming.Source, incoming.ExternalId, incoming.SourceUrl);
             if (current is null)
             {
                 if (incoming.Id == Guid.Empty)
@@ -332,15 +356,21 @@ public class EfVacancyRepository : IVacancyRepository
                 }
 
                 _context.Vacancies.Add(incoming);
-                existing.Add(incoming);
+                index.Add(incoming);
                 canonicalIds.Add(incoming.Id);
                 created++;
                 continue;
             }
 
             canonicalIds.Add(current.Id);
+            string? previousExternalId = current.ExternalId;
             if (MergeIntoExisting(current, incoming))
             {
+                if (string.IsNullOrWhiteSpace(previousExternalId) && !string.IsNullOrWhiteSpace(current.ExternalId))
+                {
+                    index.IndexExternalId(current);
+                }
+
                 updated++;
             }
         }
@@ -351,41 +381,6 @@ public class EfVacancyRepository : IVacancyRepository
         }
 
         return new VacancySyncMergeResult(created, updated, canonicalIds.ToList());
-    }
-
-    private static VacancyDB? FindMatchingVacancy(List<VacancyDB> existing, VacancyDB incoming)
-    {
-        if (!string.IsNullOrWhiteSpace(incoming.ExternalId))
-        {
-            VacancyDB? byExternal = existing.FirstOrDefault(v =>
-                string.Equals(v.Source, incoming.Source, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(v.ExternalId, incoming.ExternalId, StringComparison.Ordinal));
-            if (byExternal is not null)
-            {
-                return byExternal;
-            }
-        }
-
-        if (incoming.Id != Guid.Empty)
-        {
-            VacancyDB? byId = existing.FirstOrDefault(v => v.Id == incoming.Id);
-            if (byId is not null)
-            {
-                return byId;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(incoming.SourceUrl))
-        {
-            return existing.FirstOrDefault(v =>
-                string.Equals(v.SourceUrl, incoming.SourceUrl, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(v.Source, incoming.Source, StringComparison.OrdinalIgnoreCase)
-                && (string.IsNullOrWhiteSpace(incoming.ExternalId)
-                    || string.IsNullOrWhiteSpace(v.ExternalId)
-                    || string.Equals(v.ExternalId, incoming.ExternalId, StringComparison.Ordinal)));
-        }
-
-        return null;
     }
 
     private static bool MergeIntoExisting(VacancyDB current, VacancyDB incoming)

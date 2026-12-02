@@ -20,7 +20,7 @@ graph LR
 
 | Модуль | Шлях | Відповідальність |
 | :--- | :--- | :--- |
-| API | `src/api` | контролери `api/v1/vacancies` (CRUD, пошук, рекомендації, `POST /sync`), `api/v1/site-searches` (одиночний і `/batch` для 1–4 сайтів), `api/v1/saved-vacancies`, `api/v1/auth`, `api/v1/profile` (адреса, статистика, пошуки, перегляди), `api/v1/geo` (геокодування, `/sync`), `api/v1/analytics`, `api/v1/ai-consultant` (SSE `/messages`, `/analyze`, `/sessions/{id}`); Health Checks `/health`, `/health/live`; воркери `JobParserService`, `SiteSearchService`, `SiteCrawler`, `BrowserFetcher` (`PuppeteerSharp`); Swagger на `/api-docs` |
+| API | `src/api` | контролери `api/v1/vacancies` (читання, пошук, рекомендації, `POST /sync`), `api/v1/admin/settings` (роль `Admin`), `api/v1/site-searches` (одиночний і `/batch` для 1–4 сайтів), `api/v1/saved-vacancies`, `api/v1/auth`, `api/v1/profile` (адреса, статистика, пошуки, перегляди), `api/v1/geo` (геокодування, `/sync`), `api/v1/analytics`, `api/v1/ai-consultant` (SSE `/messages`, `/analyze`, `/sessions/{id}`); Health Checks `/health`, `/health/live`; воркери `JobParserService`, `SiteSearchService`, `SiteCrawler`, `BrowserFetcher` (`PuppeteerSharp`); Swagger на `/api-docs` |
 | Services | `src/waterfall.Services` | бізнес-логіка, DTO, `VacancyService` (+ sync), `VacancyCacheService` (In-Memory Cache-Aside + Stale-Cache), `VacancyIngestionService`, `RecommendationService`, `AnalyticsService`, `UserStatsService`, `UserProfileService`, `GeoLocationService`, `AIConsultantService`, `VacancyAnalysisService`, `FallbackChatClient` |
 | Repository | `src/waterfall.Repository` | EF Core-сутності (`VacancyDB`, `SavedVacancyDB`, `UserDB`, `UserPersonalDataDB`, `GeoLocationCacheDB`, `SiteSearchCacheDB`, `SearchQueryDB`, `VacancyViewDB`, `ChatSessionDB`, `ChatMessageDB`), репозиторії, `VacancyNormalizer`, `SqliteUnicodeLowerInterceptor`, сідування |
 | Client | `src/waterfall.Client` | клієнтська бібліотека (`net10.0`): `HttpGatewayService`, source-generated `ClientJsonContext`, локальна офлайн-БД SQLite (`ClientWaterfallDbContext`, `ClientVacancyDB`, `ClientSyncStateDB`, `EfLocalVacancyStore`, `VacancySyncService`, `OfflineSiteCollector`, `EfLocalGeoCacheService`), `GeoDistanceService`, viewmodels (CommunityToolkit.Mvvm) |
@@ -69,8 +69,8 @@ graph LR
 ```bash
 # 1. API: http://localhost:3000, Swagger UI — http://localhost:3000/api-docs
 # Потрібен Jwt:Key (мінімум 32 символи): dotnet user-secrets set "Jwt:Key" "<ключ>" --project src/api
-# Перший запуск створює src/api/waterfall.db із сід-даними (seeker1@waterfall.com,
-# seeker2@waterfall.com / DevSeeker1234, analyst@waterfall.com / DevAnalyst1234).
+# Перший запуск створює src/api/waterfall.db із сід-даними (seeker1@waterfall.com /
+# DevSeeker1234, 123@123 / 123@123123@123, analyst@waterfall.com / DevAnalyst1234).
 dotnet run --project src/api
 
 # 2. Застосунок (Windows) — в іншому терміналі

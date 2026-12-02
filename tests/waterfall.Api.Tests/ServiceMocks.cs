@@ -5,6 +5,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Waterfall.Services.Exceptions;
 using Waterfall.Services.Interfaces;
 using Waterfall.Services.Models.Common;
 using Waterfall.Services.Models.Profile;
@@ -40,9 +41,6 @@ public sealed class FakeVacancyService : IVacancyService
     public List<VacancyDto> Vacancies { get; } = [];
     public List<(VacancyFilterParameters Filter, Guid? UserId)> GetAllCalls { get; } = [];
     public List<(Guid Id, Guid? UserId)> GetByIdCalls { get; } = [];
-    public List<CreateVacancyRequest> CreateCalls { get; } = [];
-    public List<(Guid Id, UpdateVacancyRequest Request)> UpdateCalls { get; } = [];
-    public List<Guid> DeleteCalls { get; } = [];
 
     public Task<PagedResult<VacancyDto>> GetAllAsync(VacancyFilterParameters filter, CancellationToken ct = default, Guid? userId = null)
     {
@@ -69,63 +67,8 @@ public sealed class FakeVacancyService : IVacancyService
         return Task.FromResult(match);
     }
 
-    public Task<VacancyDto> CreateAsync(CreateVacancyRequest request, CancellationToken ct = default)
-    {
-        CreateCalls.Add(request);
-        VacancyDto created = new()
-        {
-            Id = Guid.NewGuid(),
-            Title = request.Title,
-            Company = request.Company,
-            Description = request.Description,
-            Category = request.Category,
-            Location = request.Location,
-            Currency = request.Currency,
-            Source = request.Source,
-            SourceUrl = request.SourceUrl,
-            Skills = request.Skills ?? [],
-            PublishedAt = DateTimeOffset.UtcNow,
-            IsActive = true
-        };
-        Vacancies.Add(created);
-        return Task.FromResult(created);
-    }
-
-    public Task<VacancyDto?> UpdateAsync(Guid id, UpdateVacancyRequest request, CancellationToken ct = default)
-    {
-        UpdateCalls.Add((id, request));
-        int index = Vacancies.FindIndex(v => v.Id == id);
-        if (index == -1) return Task.FromResult<VacancyDto?>(null);
-
-        VacancyDto existing = Vacancies[index];
-        VacancyDto updated = new()
-        {
-            Id = existing.Id,
-            Title = request.Title ?? existing.Title,
-            Company = request.Company ?? existing.Company,
-            Description = request.Description ?? existing.Description,
-            Category = request.Category ?? existing.Category,
-            Location = request.Location ?? existing.Location,
-            Currency = request.Currency ?? existing.Currency,
-            Source = request.Source ?? existing.Source,
-            SourceUrl = request.SourceUrl ?? existing.SourceUrl,
-            Skills = request.Skills ?? existing.Skills,
-            PublishedAt = existing.PublishedAt,
-            IsActive = request.IsActive ?? existing.IsActive
-        };
-        Vacancies[index] = updated;
-        return Task.FromResult<VacancyDto?>(updated);
-    }
-
     public List<VacancySyncRequestDto> SyncCalls { get; } = [];
     public VacancySyncResponseDto? NextSyncResponse { get; set; }
-
-    public Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
-    {
-        DeleteCalls.Add(id);
-        int removed = Vacancies.RemoveAll(v => v.Id == id);
-        return Task.FromResult(removed > 0);
-    }
 
     public Task<VacancySyncResponseDto> SyncVacanciesAsync(VacancySyncRequestDto request, CancellationToken ct = default)
     {
@@ -156,16 +99,21 @@ public sealed class FakeSavedVacancyService : ISavedVacancyService
     public Task<SavedVacancyDto?> GetByIdAsync(Guid id, Guid userId, CancellationToken ct = default)
     {
         GetByIdCalls.Add((id, userId));
-        SavedVacancyDto? match = SavedVacancies.FirstOrDefault(s => s.Id == id || s.VacancyId == id);
+        SavedVacancyDto? match = SavedVacancies.FirstOrDefault(s => s.VacancyId == id || s.Id == id);
         return Task.FromResult(match);
     }
 
     public Task<SavedVacancyDto> SaveAsync(SaveVacancyRequest request, Guid userId, CancellationToken ct = default)
     {
         SaveCalls.Add((request, userId));
+        if (SavedVacancies.Any(s => s.VacancyId == request.VacancyId))
+        {
+            throw new DuplicateSavedVacancyException(request.VacancyId);
+        }
+
         SavedVacancyDto saved = new()
         {
-            Id = Guid.NewGuid(),
+            Id = request.VacancyId,
             VacancyId = request.VacancyId,
             Notes = request.Notes,
             SavedAt = DateTimeOffset.UtcNow
@@ -177,7 +125,7 @@ public sealed class FakeSavedVacancyService : ISavedVacancyService
     public Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken ct = default)
     {
         DeleteCalls.Add((id, userId));
-        int removed = SavedVacancies.RemoveAll(s => s.Id == id || s.VacancyId == id);
+        int removed = SavedVacancies.RemoveAll(s => s.VacancyId == id || s.Id == id);
         return Task.FromResult(removed > 0);
     }
 }
@@ -187,6 +135,7 @@ public sealed class FakeUserStatsService : IUserStatsService
     public List<Guid> GetStatsCalls { get; } = [];
     public List<(Guid UserId, string Query)> RecordSearchCalls { get; } = [];
     public List<(Guid UserId, Guid VacancyId)> RecordViewCalls { get; } = [];
+    public List<(Guid UserId, Guid VacancyId)> UnmarkViewCalls { get; } = [];
     public List<Guid> ClearSearchHistoryCalls { get; } = [];
 
     public UserStatsDto StatsToReturn { get; set; } = new();
@@ -208,6 +157,12 @@ public sealed class FakeUserStatsService : IUserStatsService
     public Task<UserStatsRecordResult> RecordVacancyViewAsync(Guid userId, Guid vacancyId, CancellationToken ct = default)
     {
         RecordViewCalls.Add((userId, vacancyId));
+        return Task.FromResult(ViewResult);
+    }
+
+    public Task<UserStatsRecordResult> UnmarkVacancyViewAsync(Guid userId, Guid vacancyId, CancellationToken ct = default)
+    {
+        UnmarkViewCalls.Add((userId, vacancyId));
         return Task.FromResult(ViewResult);
     }
 

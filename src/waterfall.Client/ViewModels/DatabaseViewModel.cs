@@ -7,6 +7,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
+using Waterfall.Client.Collections;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Common;
 using Waterfall.Client.Models.Vacancies;
@@ -21,11 +22,14 @@ namespace Waterfall.Client.ViewModels;
 /// DOU, Work.ua, Djinni, Robota.ua), підтримує максимально глибокий пошук, крос-сайтову фільтрацію,
 /// офлайн-роботу через локальну SQLite БД та двосторонню синхронізацію із сервером.
 /// </summary>
-public partial class DatabaseViewModel : ObservableObject, IDisposable
+public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 {
     public static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(300);
+    public const int PageSize = VacancyPager.DefaultPageSize;
     private const int ServerPageSize = 100;
     private const int MaxServerPages = 200;
+    private const int AsyncFilterThreshold = 500;
+    private const int MaxConcurrentPageFetches = 4;
 
     private readonly IHttpGatewayService _gateway;
     private readonly IMessenger _messenger;
@@ -35,14 +39,19 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     private readonly ILocalVacancyStore? _localStore;
     private readonly IVacancySyncService? _syncService;
     private readonly IFileDialogService? _fileDialog;
+    private readonly IAuthTokenStore? _tokenStore;
 
     private readonly List<VacancyDto> _allVacancies = [];
+    private List<VacancyDto> _filteredDtos = [];
     private readonly HashSet<Guid> _viewedIds = [];
     private readonly ConcurrentDictionary<Guid, double?> _distanceCache = new();
     private CancellationTokenSource? _debounceCts;
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _distancePrefetchCts;
     private bool _suppressAutoFilter;
     private bool _hasLoadedOnce;
+    private int _openGeneration;
+    private int _filterGeneration;
 
     public DatabaseViewModel(
         IHttpGatewayService gateway,
@@ -52,7 +61,8 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         IDistanceCalculatorService? distanceService = null,
         ILocalVacancyStore? localStore = null,
         IVacancySyncService? syncService = null,
-        IFileDialogService? fileDialog = null)
+        IFileDialogService? fileDialog = null,
+        IAuthTokenStore? tokenStore = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -62,6 +72,9 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         _localStore = localStore;
         _syncService = syncService;
         _fileDialog = fileDialog;
+        _tokenStore = tokenStore;
+        CanTrackViews = tokenStore is null;
+        Selection = new VacancySelectionCoordinator(messenger, () => CanTrackViews, () => _vacancies);
 
         CategoryGroupOptions = ["Усі групи", .. VacancyCategoryMap.All];
         AvailableCategories.Add("Усі категорії");
@@ -69,13 +82,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
         messenger.Register<DatabaseViewModel, VacancySaveChangedMessage>(this, static (vm, message) =>
         {
-            for (int i = 0; i < vm._allVacancies.Count; i++)
-            {
-                if (vm._allVacancies[i].Id == message.VacancyId)
-                {
-                    vm._allVacancies[i] = vm._allVacancies[i] with { IsSaved = message.IsSaved };
-                }
-            }
+            vm.UpdateDtos(message.VacancyId, dto => dto with { IsSaved = message.IsSaved });
 
             foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId))
             {
@@ -90,7 +97,26 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
         messenger.Register<DatabaseViewModel, VacancyViewedMessage>(this, static (vm, message) =>
         {
-            vm._viewedIds.Add(message.VacancyId);
+            if (message.IsViewed)
+            {
+                vm._viewedIds.Add(message.VacancyId);
+            }
+            else
+            {
+                vm._viewedIds.Remove(message.VacancyId);
+            }
+
+            vm.UpdateDtos(message.VacancyId, dto => dto with { IsViewed = message.IsViewed });
+
+            foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId))
+            {
+                item.IsViewed = message.IsViewed;
+            }
+
+            if (vm.HideViewed && message.IsViewed && message.Explicit)
+            {
+                _ = vm.DismissViewedItemAsync(message.VacancyId);
+            }
         });
 
         messenger.Register<DatabaseViewModel, VacanciesUpdatedMessage>(this, static (vm, message) =>
@@ -119,9 +145,112 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
                 _ = vm.ApplyFiltersWithDistanceAsync();
             }
         });
+
+        messenger.Register<DatabaseViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
+        {
+            if (!message.IsLoggedIn)
+            {
+                vm.ApplyCanTrackViews(false);
+            }
+            else if (vm._tokenStore is not null)
+            {
+                _ = vm.RefreshAuthStatusAsync(CancellationToken.None);
+            }
+        });
     }
 
-    public ObservableCollection<VacancyItemViewModel> Vacancies { get; } = [];
+    /// <summary>
+    /// Чи дозволено відстежувати та фільтрувати переглянуті вакансії (лише JobSeeker за data-model.md §6).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool CanTrackViews { get; set; } = true;
+
+    public async Task RefreshAuthStatusAsync(CancellationToken ct = default)
+    {
+        if (_tokenStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string? token = await _tokenStore.GetTokenAsync(ct);
+            Waterfall.Client.Models.Auth.AuthSession? session = token is null
+                ? null
+                : Waterfall.Client.Models.Auth.AuthSession.FromToken(token);
+            bool isJobSeeker = session is { Role: Waterfall.Client.Models.Auth.UserRole.JobSeeker }
+                && !session.IsExpired(_time.GetUtcNow());
+            ApplyCanTrackViews(isJobSeeker);
+        }
+        catch
+        {
+            ApplyCanTrackViews(false);
+        }
+    }
+
+    private void ApplyCanTrackViews(bool canTrack)
+    {
+        CanTrackViews = canTrack;
+        bool needsReapply = false;
+        if (!canTrack)
+        {
+            _viewedIds.Clear();
+            Selection.Reset();
+
+            for (int i = 0; i < _allVacancies.Count; i++)
+            {
+                _allVacancies[i] = _allVacancies[i] with { IsViewed = false, IsSaved = false };
+            }
+
+            for (int i = 0; i < _filteredDtos.Count; i++)
+            {
+                _filteredDtos[i] = _filteredDtos[i] with { IsViewed = false, IsSaved = false };
+            }
+
+            _suppressAutoFilter = true;
+            try
+            {
+                if (HideViewed)
+                {
+                    HideViewed = false;
+                    needsReapply = true;
+                }
+
+                if (OnlySaved)
+                {
+                    OnlySaved = false;
+                    needsReapply = true;
+                }
+            }
+            finally
+            {
+                _suppressAutoFilter = false;
+            }
+        }
+
+        foreach (VacancyItemViewModel item in Vacancies)
+        {
+            item.CanMarkViewed = canTrack;
+            item.CanSave = canTrack;
+            item.CanUseAi = canTrack;
+            item.IsSelectionModeActive = Selection.IsSelectionMode;
+            if (!canTrack)
+            {
+                item.IsViewed = false;
+                item.IsSaved = false;
+            }
+        }
+
+        if (needsReapply && _hasLoadedOnce)
+        {
+            ApplyFiltersAndSort();
+        }
+    }
+
+    public VacancySelectionCoordinator Selection { get; }
+
+    private readonly BulkObservableCollection<VacancyItemViewModel> _vacancies = new();
+    public ObservableCollection<VacancyItemViewModel> Vacancies => _vacancies;
     public ObservableCollection<string> AvailableCategories { get; } = [];
     public ObservableCollection<string> AvailableLocations { get; } = [];
     public ObservableCollection<string> WhiteListWords { get; } = [];
@@ -213,11 +342,13 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalSummaryText))]
+    [NotifyPropertyChangedFor(nameof(PagerSummaryText))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial int TotalInDatabase { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalSummaryText))]
+    [NotifyPropertyChangedFor(nameof(PagerSummaryText))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial int FilteredCount { get; set; }
 
@@ -239,25 +370,71 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SyncBadgeText))]
+    [NotifyPropertyChangedFor(nameof(SyncButtonText))]
     [NotifyPropertyChangedFor(nameof(HasUnsyncedChanges))]
     public partial int UnsyncedCount { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SyncBadgeText))]
+    [NotifyPropertyChangedFor(nameof(LastSyncedMenuText))]
     public partial DateTimeOffset? LastSyncedAt { get; set; }
+
+    /// <summary>
+    /// Чи сервер приймає вакансії клієнта (VacancySync:AcceptClientVacancies) за останньою відповіддю.
+    /// false — кнопка синхронізації лише оновлює каталог, а локальні вакансії лишаються на пристрої.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SyncBadgeText))]
+    [NotifyPropertyChangedFor(nameof(SyncButtonText))]
+    [NotifyPropertyChangedFor(nameof(HasUnsyncedChanges))]
+    [NotifyPropertyChangedFor(nameof(CanUploadLocalChanges))]
+    public partial bool ClientUploadsAccepted { get; set; } = true;
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatusBanner => !string.IsNullOrWhiteSpace(StatusBannerText);
-    public bool HasUnsyncedChanges => UnsyncedCount > 0;
+    public bool CanUploadLocalChanges => ClientUploadsAccepted;
+    public bool HasUnsyncedChanges => UnsyncedCount > 0 && ClientUploadsAccepted;
     public bool IsEmpty => !IsLoading && FilteredCount == 0;
+    public string SyncButtonText => !ClientUploadsAccepted
+        ? "Оновити каталог"
+        : UnsyncedCount > 0 ? $"Синхронізувати ({UnsyncedCount})" : "Синхронізувати";
+    public string LastSyncedMenuText => LastSyncedAt.HasValue
+        ? $"Оновлено о {LastSyncedAt.Value.ToLocalTime():HH:mm}"
+        : "Ще не синхронізовано";
+    public bool IsCustomSortActive => !string.Equals(SelectedSortOption, SortOptions[0], StringComparison.Ordinal);
+    public bool IsFilterHighlightActive => IsFilterPanelVisible || HasActiveFilters;
 
-    public string ConnectionBadgeText => IsOfflineMode ? "📡 Офлайн (локальна БД)" : "🟢 Онлайн (БД сервера)";
+    public bool HasActiveFilters =>
+        !IncludeDou || !IncludeWorkUa || !IncludeDjinni || !IncludeRobotaUa
+        || !string.Equals(SelectedCategoryGroup, CategoryGroupOptions[0], StringComparison.Ordinal)
+        || !string.Equals(SelectedCategory, "Усі категорії", StringComparison.Ordinal)
+        || !string.Equals(SelectedLocation, "Усі міста", StringComparison.Ordinal)
+        || !string.Equals(SelectedWorkFormat, WorkFormatOptions[0], StringComparison.Ordinal)
+        || !string.Equals(SelectedExperience, ExperienceOptions[0], StringComparison.Ordinal)
+        || !string.Equals(SelectedFreshness, FreshnessOptions[0], StringComparison.Ordinal)
+        || !string.Equals(SelectedStatus, StatusOptions[0], StringComparison.Ordinal)
+        || !string.IsNullOrWhiteSpace(LocationFilter)
+        || !string.IsNullOrWhiteSpace(CompanyFilter)
+        || !string.IsNullOrWhiteSpace(SkillsFilter)
+        || !string.IsNullOrWhiteSpace(MinSalaryFilter)
+        || !string.IsNullOrWhiteSpace(MaxSalaryFilter)
+        || OnlyWithSalary
+        || IncludeNoSalary
+        || OnlySaved
+        || HideViewed
+        || TitleOnly
+        || WhiteListWords.Count > 0
+        || BanListWords.Count > 0;
+
+    public string ConnectionBadgeText => IsOfflineMode ? "Офлайн (локальна БД)" : "Онлайн (БД сервера)";
 
     public string SyncBadgeText
     {
         get
         {
-            string pending = UnsyncedCount > 0 ? $"⏳ Офлайн-змін: {UnsyncedCount}" : "✓ Синхронізовано";
+            string pending = !ClientUploadsAccepted && UnsyncedCount > 0
+                ? $"Лише на пристрої: {UnsyncedCount}"
+                : UnsyncedCount > 0 ? $"Офлайн-змін: {UnsyncedCount}" : "Синхронізовано";
             if (LastSyncedAt.HasValue)
             {
                 return $"{pending} · {LastSyncedAt.Value.ToLocalTime():HH:mm}";
@@ -270,15 +447,18 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     public string TotalSummaryText =>
         $"Показано {FilteredCount} із {TotalInDatabase} вакансій у базі (DOU: {DouCount} · Work.ua: {WorkUaCount} · Djinni: {DjinniCount} · Robota.ua: {RobotaUaCount})";
 
-    public string DouFilterLabel => $"🔵 DOU ({DouCount})";
-    public string WorkUaFilterLabel => $"🟠 Work.ua ({WorkUaCount})";
-    public string DjinniFilterLabel => $"🟣 Djinni ({DjinniCount})";
-    public string RobotaUaFilterLabel => $"🔴 Robota.ua ({RobotaUaCount})";
+    public string PagerSummaryText => $"Показано {FilteredCount} із {TotalInDatabase}";
+
+    public string DouFilterLabel => $"DOU ({DouCount})";
+    public string WorkUaFilterLabel => $"Work.ua ({WorkUaCount})";
+    public string DjinniFilterLabel => $"Djinni ({DjinniCount})";
+    public string RobotaUaFilterLabel => $"Robota.ua ({RobotaUaCount})";
 
     // ==================== ПАНЕЛЬ ФІЛЬТРІВ (МАКСИМУМ ПО 4 САЙТАХ) ====================
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FilterToggleText))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial bool IsFilterPanelVisible { get; set; }
 
     public string FilterToggleText => IsFilterPanelVisible ? "Сховати фільтри ▲" : "Усі фільтри ⚙";
@@ -287,72 +467,131 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     public partial string SearchText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
+    [NotifyPropertyChangedFor(nameof(SelectedSourcesCount))]
+    [NotifyPropertyChangedFor(nameof(SourcesChipText))]
     public partial bool IncludeDou { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
+    [NotifyPropertyChangedFor(nameof(SelectedSourcesCount))]
+    [NotifyPropertyChangedFor(nameof(SourcesChipText))]
     public partial bool IncludeWorkUa { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
+    [NotifyPropertyChangedFor(nameof(SelectedSourcesCount))]
+    [NotifyPropertyChangedFor(nameof(SourcesChipText))]
     public partial bool IncludeDjinni { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
+    [NotifyPropertyChangedFor(nameof(SelectedSourcesCount))]
+    [NotifyPropertyChangedFor(nameof(SourcesChipText))]
     public partial bool IncludeRobotaUa { get; set; } = true;
 
+    public int SelectedSourcesCount =>
+        (IncludeDou ? 1 : 0)
+        + (IncludeWorkUa ? 1 : 0)
+        + (IncludeDjinni ? 1 : 0)
+        + (IncludeRobotaUa ? 1 : 0);
+
+    public string SourcesChipText => $"Сайти ({SelectedSourcesCount})";
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SelectedCategoryGroup { get; set; } = "Усі групи";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SelectedCategory { get; set; } = "Усі категорії";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SelectedWorkFormat { get; set; } = "Усі формати";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SelectedExperience { get; set; } = "Будь-який досвід";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SelectedLocation { get; set; } = "Усі міста";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string LocationFilter { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string CompanyFilter { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SkillsFilter { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string MinSalaryFilter { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string MaxSalaryFilter { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string SelectedSalaryCurrency { get; set; } = "$ USD";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SelectedFreshness { get; set; } = "За весь час";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial string SelectedStatus { get; set; } = "Усі статуси";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomSortActive))]
     public partial string SelectedSortOption { get; set; } = "За датою публікації (спочатку нові)";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial bool OnlyWithSalary { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial bool IncludeNoSalary { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial bool OnlySaved { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial bool HideViewed { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsFilterHighlightActive))]
     public partial bool TitleOnly { get; set; }
 
     [ObservableProperty]
@@ -451,10 +690,16 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
     // ==================== КОМАНДИ ЗАВАНТАЖЕННЯ ТА СИНХРОНІЗАЦІЇ ====================
 
-    /// <summary>Викликається при перемиканні на вкладку: завантажує всю базу вакансій.</summary>
+    /// <summary>Викликається при перемиканні на вкладку: завантажує базу при першому відкритті (повторні переходи миттєві з RAM).</summary>
     [RelayCommand]
     public async Task EnsureLoadedAsync()
     {
+        await RefreshAuthStatusAsync(CancellationToken.None);
+        if (_hasLoadedOnce && _allVacancies.Count > 0)
+        {
+            return;
+        }
+
         await LoadDatabaseAsync();
     }
 
@@ -476,21 +721,57 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
         try
         {
-            // Якщо є несинхронізовані офлайн-вакансії і сервер доступний — спочатку обмінюємося даними
+            // Локальний кеш показуємо одразу (без зміни статусу офлайн/банера), доки триває мережеве оновлення.
+            if (_localStore is not null && _allVacancies.Count == 0)
+            {
+                IReadOnlyList<VacancyDto> cachedLocal = await _localStore.GetAllAsync(cts.Token);
+                if (cachedLocal.Count > 0 && !cts.IsCancellationRequested)
+                {
+                    await SetDatabaseVacanciesAsync(cachedLocal.ToList());
+                }
+            }
+
+            // Якщо є несинхронізовані офлайн-вакансії і сервер доступний — спочатку обмінюємося даними.
+            // Коли сервер не приймає вакансії клієнта або користувач у гостьовому режимі, вивантаження пропускаємо.
             if (_syncService is not null && _localStore is not null)
             {
+                bool hasAuthToken = _tokenStore is null
+                    || !string.IsNullOrWhiteSpace(await _tokenStore.GetTokenAsync(cts.Token));
                 LocalVacancyStats preStats = await _localStore.GetStatsAsync(cts.Token);
-                if (preStats.UnsyncedCount > 0)
+                if (hasAuthToken && preStats.UnsyncedCount > 0 && ClientUploadsAccepted)
                 {
                     VacancySyncResult autoSync = await _syncService.SyncWithServerAsync(fullSync: false, cts.Token);
                     if (autoSync.Succeeded)
                     {
-                        StatusBannerText = $"🔄 Автоматична синхронізація: надіслано {autoSync.UploadedToServer} офлайн-записів, отримано {autoSync.DownloadedFromServer} із сервера.";
+                        if (autoSync.ClientVacanciesAccepted is bool autoAccepted)
+                        {
+                            ClientUploadsAccepted = autoAccepted;
+                        }
+
+                        StatusBannerText = ClientUploadsAccepted
+                            ? $"Синхронізовано: надіслано {autoSync.UploadedToServer}, отримано {autoSync.DownloadedFromServer}"
+                            : $"Каталог оновлено: отримано {autoSync.DownloadedFromServer}; локальні вакансії лишилися на пристрої";
                     }
                 }
             }
 
-            List<VacancyDto> loaded = await FetchAllServerVacanciesAsync(cts.Token);
+            Func<List<VacancyDto>, Task>? onFirstPage = _allVacancies.Count == 0
+                ? async firstPage =>
+                {
+                    if (!cts.IsCancellationRequested)
+                    {
+                        IsOfflineMode = false;
+                        await SetDatabaseVacanciesAsync(firstPage);
+                    }
+                }
+                : null;
+
+            List<VacancyDto> loaded = await FetchAllServerVacanciesAsync(cts.Token, onFirstPage);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
             IsOfflineMode = false;
 
             if (_localStore is not null && loaded.Count > 0)
@@ -498,21 +779,24 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
                 await _localStore.SaveVacanciesAsync(loaded, isSynced: true, cts.Token);
             }
 
-            SetDatabaseVacancies(loaded);
+            await SetDatabaseVacanciesAsync(loaded);
             await RefreshLocalStatsAsync(cts.Token);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             // Скасовано новим оновленням
         }
-        catch (ApiException ex) when (ex.StatusCode is null && _localStore is not null)
+        catch (ApiException ex) when (ex.StatusCode is (null or System.Net.HttpStatusCode.Unauthorized) && _localStore is not null)
         {
-            // Офлайн-режим: завантажуємо повну локальну базу SQLite клієнта
+            // Офлайн або гостьовий режим: завантажуємо повну локальну базу SQLite клієнта без помилкового банера
             IReadOnlyList<VacancyDto> local = await _localStore.GetAllAsync(CancellationToken.None);
-            IsOfflineMode = true;
-            SetDatabaseVacancies(local.ToList());
+            IsOfflineMode = ex.StatusCode is null;
+            await SetDatabaseVacanciesAsync(local.ToList());
             await RefreshLocalStatsAsync(CancellationToken.None);
-            StatusBannerText = $"📡 Сервер недоступний — відкрито локальну офлайн-базу ({local.Count} вакансій). Усі офлайн-вакансії та імпорт синхронізуються при підключенні.";
+            if (ex.StatusCode is null)
+            {
+                StatusBannerText = $"Офлайн-режим: відкрито локальну базу ({local.Count} вакансій)";
+            }
         }
         catch (ApiException ex)
         {
@@ -522,7 +806,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
                 IReadOnlyList<VacancyDto> local = await _localStore.GetAllAsync(CancellationToken.None);
                 if (local.Count > 0)
                 {
-                    SetDatabaseVacancies(local.ToList());
+                    await SetDatabaseVacanciesAsync(local.ToList());
                 }
             }
         }
@@ -536,31 +820,75 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task<List<VacancyDto>> FetchAllServerVacanciesAsync(CancellationToken ct)
+    private async Task<List<VacancyDto>> FetchAllServerVacanciesAsync(
+        CancellationToken ct,
+        Func<List<VacancyDto>, Task>? onFirstPage = null)
     {
         List<VacancyDto> all = [];
         HashSet<Guid> seen = [];
 
-        for (int page = 1; page <= MaxServerPages; page++)
-        {
-            PagedResult<VacancyDto> pageResult = await _gateway.GetVacanciesAsync(
-                new VacancyQueryOptions
-                {
-                    Page = page,
-                    PageSize = ServerPageSize,
-                    OnlyActive = false,
-                    SortBy = "publishedAt",
-                    SortOrder = "desc"
-                },
-                ct);
+        PagedResult<VacancyDto> firstPage = await FetchServerPageAsync(1, ct);
+        AppendUnique(firstPage.Items, all, seen);
 
-            foreach (VacancyDto dto in pageResult.Items)
+        bool hasMorePages = firstPage.HasNextPage
+            && firstPage.Items.Count > 0
+            && (firstPage.TotalCount <= 0 || all.Count < firstPage.TotalCount);
+        if (!hasMorePages)
+        {
+            return all;
+        }
+
+        if (all.Count > 0 && onFirstPage is not null)
+        {
+            await onFirstPage([.. all]);
+        }
+
+        int effectivePageSize = firstPage.PageSize > 0 ? firstPage.PageSize : firstPage.Items.Count;
+        if (firstPage.TotalCount > all.Count && effectivePageSize > 0)
+        {
+            int totalPages = Math.Min(MaxServerPages, (int)Math.Ceiling(firstPage.TotalCount / (double)effectivePageSize));
+            if (totalPages >= 2)
             {
-                if (seen.Add(dto.Id))
+                IReadOnlyList<VacancyDto>?[] pageBuffers = new IReadOnlyList<VacancyDto>?[totalPages - 1];
+                using SemaphoreSlim gate = new(MaxConcurrentPageFetches, MaxConcurrentPageFetches);
+                Task[] tasks = new Task[totalPages - 1];
+                for (int i = 0; i < tasks.Length; i++)
                 {
-                    all.Add(dto);
+                    int page = i + 2;
+                    int slot = i;
+                    tasks[i] = Task.Run(async () =>
+                    {
+                        await gate.WaitAsync(ct);
+                        try
+                        {
+                            PagedResult<VacancyDto> result = await FetchServerPageAsync(page, ct);
+                            pageBuffers[slot] = result.Items;
+                        }
+                        finally
+                        {
+                            gate.Release();
+                        }
+                    }, ct);
+                }
+
+                await Task.WhenAll(tasks);
+
+                foreach (IReadOnlyList<VacancyDto>? items in pageBuffers)
+                {
+                    if (items is not null)
+                    {
+                        AppendUnique(items, all, seen);
+                    }
                 }
             }
+
+            return all;
+        }
+
+        for (int page = 2; page <= MaxServerPages; page++)
+        {
+            PagedResult<VacancyDto> pageResult = await FetchServerPageAsync(page, ct);
+            AppendUnique(pageResult.Items, all, seen);
 
             if (!pageResult.HasNextPage || pageResult.Items.Count == 0 || (pageResult.TotalCount > 0 && all.Count >= pageResult.TotalCount))
             {
@@ -569,6 +897,29 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         }
 
         return all;
+    }
+
+    private Task<PagedResult<VacancyDto>> FetchServerPageAsync(int page, CancellationToken ct) =>
+        _gateway.GetVacanciesAsync(
+            new VacancyQueryOptions
+            {
+                Page = page,
+                PageSize = ServerPageSize,
+                OnlyActive = false,
+                SortBy = "publishedAt",
+                SortOrder = "desc"
+            },
+            ct);
+
+    private static void AppendUnique(IEnumerable<VacancyDto> items, List<VacancyDto> destination, HashSet<Guid> seen)
+    {
+        foreach (VacancyDto dto in items)
+        {
+            if (seen.Add(dto.Id))
+            {
+                destination.Add(dto);
+            }
+        }
     }
 
     [RelayCommand]
@@ -584,7 +935,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     {
         if (_syncService is null)
         {
-            StatusBannerText = "⚠️ Сервіс синхронізації не підключено.";
+            StatusBannerText = "Сервіс синхронізації не підключено.";
             return;
         }
 
@@ -596,13 +947,26 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
             if (result.Succeeded)
             {
                 IsOfflineMode = false;
-                StatusBannerText = $"🔄 Синхронізація завершена: надіслано {result.UploadedToServer} (нових на сервері: {result.CreatedOnServer}, оновлено: {result.UpdatedOnServer}), отримано з сервера {result.DownloadedFromServer} (нових локально: {result.AddedLocally}).";
+                if (result.ClientVacanciesAccepted is bool accepted)
+                {
+                    ClientUploadsAccepted = accepted;
+                }
+
+                StatusBannerText = ClientUploadsAccepted
+                    ? $"Синхронізація завершена: надіслано {result.UploadedToServer}, отримано {result.DownloadedFromServer} (нових: {result.AddedLocally})"
+                    : $"Каталог оновлено: отримано {result.DownloadedFromServer} (нових: {result.AddedLocally}); локальні вакансії лишилися на пристрої";
                 await LoadDatabaseAsync();
+            }
+            else if (result.IsUnauthorized)
+            {
+                // Гостьовий / неавтентифікований режим: локальна база лишається доступною без банера помилки
+                ErrorMessage = null;
+                StatusBannerText = null;
             }
             else
             {
                 IsOfflineMode = true;
-                StatusBannerText = $"📡 Синхронізація не вдалася: {result.ErrorMessage}";
+                StatusBannerText = $"Помилка синхронізації: {result.ErrorMessage}";
             }
         }
         finally
@@ -626,6 +990,10 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
             LocalVacancyStats stats = await _localStore.GetStatsAsync(ct);
             UnsyncedCount = stats.UnsyncedCount;
             LastSyncedAt = stats.LastSyncedAt;
+            if (_syncService?.ClientVacanciesAccepted is bool knownAccepted)
+            {
+                ClientUploadsAccepted = knownAccepted;
+            }
         }
         catch
         {
@@ -687,19 +1055,33 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ToggleWhiteListMatchAll() => WhiteListMatchAll = !WhiteListMatchAll;
 
+    private void NotifyWordListChanged()
+    {
+        OnPropertyChanged(nameof(HasWhiteListWords));
+        OnPropertyChanged(nameof(HasBanListWords));
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(IsFilterHighlightActive));
+    }
+
     [RelayCommand]
     private void ApplyFilters()
     {
+        bool wordsChanged = false;
         if (VacancyFilterEngine.TryAddWords(NewWhiteListWord, WhiteListWords))
         {
             NewWhiteListWord = string.Empty;
-            OnPropertyChanged(nameof(HasWhiteListWords));
+            wordsChanged = true;
         }
 
         if (VacancyFilterEngine.TryAddWords(NewBanListWord, BanListWords))
         {
             NewBanListWord = string.Empty;
-            OnPropertyChanged(nameof(HasBanListWords));
+            wordsChanged = true;
+        }
+
+        if (wordsChanged)
+        {
+            NotifyWordListChanged();
         }
 
         if (VacancyFilterEngine.IsDistanceSort(SelectedSortOption))
@@ -718,7 +1100,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         if (VacancyFilterEngine.TryAddWords(NewWhiteListWord, WhiteListWords))
         {
             NewWhiteListWord = string.Empty;
-            OnPropertyChanged(nameof(HasWhiteListWords));
+            NotifyWordListChanged();
             ReapplyIfReady();
         }
     }
@@ -728,7 +1110,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     {
         if (!string.IsNullOrWhiteSpace(word) && WhiteListWords.Remove(word))
         {
-            OnPropertyChanged(nameof(HasWhiteListWords));
+            NotifyWordListChanged();
             ReapplyIfReady();
         }
     }
@@ -739,7 +1121,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         if (WhiteListWords.Count > 0)
         {
             WhiteListWords.Clear();
-            OnPropertyChanged(nameof(HasWhiteListWords));
+            NotifyWordListChanged();
             ReapplyIfReady();
         }
     }
@@ -750,7 +1132,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         if (VacancyFilterEngine.TryAddWords(NewBanListWord, BanListWords))
         {
             NewBanListWord = string.Empty;
-            OnPropertyChanged(nameof(HasBanListWords));
+            NotifyWordListChanged();
             ReapplyIfReady();
         }
     }
@@ -760,7 +1142,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
     {
         if (!string.IsNullOrWhiteSpace(word) && BanListWords.Remove(word))
         {
-            OnPropertyChanged(nameof(HasBanListWords));
+            NotifyWordListChanged();
             ReapplyIfReady();
         }
     }
@@ -771,7 +1153,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         if (BanListWords.Count > 0)
         {
             BanListWords.Clear();
-            OnPropertyChanged(nameof(HasBanListWords));
+            NotifyWordListChanged();
             ReapplyIfReady();
         }
     }
@@ -811,8 +1193,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
             BanListWords.Clear();
             NewWhiteListWord = string.Empty;
             NewBanListWord = string.Empty;
-            OnPropertyChanged(nameof(HasWhiteListWords));
-            OnPropertyChanged(nameof(HasBanListWords));
+            NotifyWordListChanged();
         }
         finally
         {
@@ -859,10 +1240,10 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
                 Directory.CreateDirectory(directory);
             }
 
-            List<VacancyDto> toExport = Vacancies.Select(v => v.Vacancy).ToList();
+            List<VacancyDto> toExport = _filteredDtos.ToList();
             string json = JsonSerializer.Serialize(toExport, ClientJsonContext.Default.ListVacancyDto);
             await File.WriteAllTextAsync(path, json, CancellationToken.None);
-            StatusBannerText = $"📥 Експортовано {toExport.Count} вакансій у {path}";
+            StatusBannerText = $"Експортовано {toExport.Count} вакансій у {path}";
         }
         catch (Exception ex)
         {
@@ -891,7 +1272,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         {
             if (!File.Exists(path))
             {
-                StatusBannerText = $"📤 Файл імпорту не знайдено ({path}). Спочатку виконайте експорт або розмістіть там JSON-файл.";
+                StatusBannerText = $"Файл не знайдено ({path}).";
                 return;
             }
 
@@ -899,7 +1280,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
             List<VacancyDto>? imported = JsonSerializer.Deserialize(json, ClientJsonContext.Default.ListVacancyDto);
             if (imported is null || imported.Count == 0)
             {
-                StatusBannerText = "📤 Файл імпорту порожній.";
+                StatusBannerText = "Файл імпорту порожній.";
                 return;
             }
 
@@ -907,7 +1288,7 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
             {
                 await _localStore.SaveVacanciesAsync(imported, isSynced: false, CancellationToken.None);
                 IReadOnlyList<VacancyDto> merged = await _localStore.GetAllAsync(CancellationToken.None);
-                SetDatabaseVacancies(merged.ToList());
+                await SetDatabaseVacanciesAsync(merged.ToList());
                 await RefreshLocalStatsAsync(CancellationToken.None);
             }
             else
@@ -916,10 +1297,10 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
                     .GroupBy(v => v.Id)
                     .Select(g => g.Last())
                     .ToList();
-                SetDatabaseVacancies(combined);
+                await SetDatabaseVacanciesAsync(combined);
             }
 
-            StatusBannerText = $"📤 Імпортовано {imported.Count} вакансій локально (позначено до синхронізації із сервером).";
+            StatusBannerText = $"Імпортовано {imported.Count} вакансій";
         }
         catch (Exception ex)
         {
@@ -929,11 +1310,10 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
 
     // ==================== ВНУТРІШНЯ ЛОГІКА ФІЛЬТРАЦІЇ ТА СОРТУВАННЯ ====================
 
-    private void SetDatabaseVacancies(List<VacancyDto> vacancies)
+    private async Task SetDatabaseVacanciesAsync(List<VacancyDto> vacancies)
     {
         _allVacancies.Clear();
         _allVacancies.AddRange(vacancies);
-        _hasLoadedOnce = true;
 
         TotalInDatabase = _allVacancies.Count;
         DouCount = _allVacancies.Count(v => v.Source == JobSource.Dou);
@@ -941,8 +1321,56 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         DjinniCount = _allVacancies.Count(v => v.Source == JobSource.Djinni);
         RobotaUaCount = _allVacancies.Count(v => v.Source == JobSource.RobotaUa);
 
-        RefreshDynamicPickers();
-        ApplyFiltersAndSort();
+        int generation = ++_openGeneration;
+        string prevCategory = SelectedCategory;
+        string prevLocation = SelectedLocation;
+        FilterSnapshot filters = CaptureFilterSnapshot(prevCategory, prevLocation);
+
+        // Знімок списку для фонового проходу: новіше завантаження може замінити _allVacancies,
+        // поки цей прохід ще рахує, і тоді фонова гілка не має бачити мутовану колекцію.
+        List<VacancyDto> source = [.. _allVacancies];
+
+        // Усе важке — побудова випадаючих списків (Distinct/OrderBy), фільтрація, сортування
+        // і створення карток — виконується поза UI-потоком над незмінним знімком.
+        // Явна відмова від токена: Task.Run з токеном лише не дає стартувати, а цей прохід
+        // читає незмінний знімок; застарілий результат відсікає generation-guard нижче.
+        OpenResult computed = await Task.Run(() =>
+        {
+            List<string> categories = BuildCategoryOptions(source);
+            List<string> locations = BuildLocationOptions(source);
+            string restoredCategory = categories.Contains(prevCategory, StringComparer.Ordinal) ? prevCategory : categories[0];
+            string restoredLocation = locations.Contains(prevLocation, StringComparer.Ordinal) ? prevLocation : locations[0];
+            FilterSnapshot effective = filters with
+            {
+                SelectedCategory = restoredCategory,
+                SelectedLocation = restoredLocation
+            };
+            List<VacancyDto> filtered = FilterAndSortDtos(source, effective);
+            return new OpenResult(categories, locations, restoredCategory, restoredLocation, filtered);
+        }, CancellationToken.None);
+
+        if (generation != _openGeneration)
+        {
+            // Новіше завантаження вже замінило дані — застарілий результат тихо відкидаємо.
+            return;
+        }
+
+        _suppressAutoFilter = true;
+        try
+        {
+            ReplaceCollection(AvailableCategories, computed.Categories);
+            SelectedCategory = computed.RestoredCategory;
+            ReplaceCollection(AvailableLocations, computed.Locations);
+            SelectedLocation = computed.RestoredLocation;
+        }
+        finally
+        {
+            _suppressAutoFilter = false;
+        }
+
+        _hasLoadedOnce = true;
+        ++_filterGeneration;
+        ApplyFilteredDtosToUi(computed.FilteredDtos);
     }
 
     private void RefreshDynamicPickers()
@@ -951,31 +1379,11 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         try
         {
             string prevCat = SelectedCategory;
-            List<string> categories =
-            [
-                "Усі категорії",
-                .. _allVacancies
-                    .Select(v => v.Category?.Trim())
-                    .Where(c => !string.IsNullOrWhiteSpace(c))
-                    .Cast<string>()
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase)
-            ];
-            ReplaceCollection(AvailableCategories, categories);
+            ReplaceCollection(AvailableCategories, BuildCategoryOptions(_allVacancies));
             SelectedCategory = AvailableCategories.Contains(prevCat) ? prevCat : AvailableCategories[0];
 
             string prevLoc = SelectedLocation;
-            List<string> locations =
-            [
-                "Усі міста",
-                .. _allVacancies
-                    .Select(ExtractCityToken)
-                    .Where(l => !string.IsNullOrWhiteSpace(l))
-                    .Cast<string>()
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(l => l, StringComparer.CurrentCultureIgnoreCase)
-            ];
-            ReplaceCollection(AvailableLocations, locations);
+            ReplaceCollection(AvailableLocations, BuildLocationOptions(_allVacancies));
             SelectedLocation = AvailableLocations.Contains(prevLoc) ? prevLoc : AvailableLocations[0];
         }
         finally
@@ -984,31 +1392,141 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         }
     }
 
+    private static List<string> BuildCategoryOptions(IReadOnlyList<VacancyDto> vacancies)
+    {
+        List<string> categories = ["Усі категорії"];
+        categories.AddRange(
+            vacancies
+                .Select(v => v.Category?.Trim())
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Cast<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase));
+        return categories;
+    }
+
+    private static List<string> BuildLocationOptions(IReadOnlyList<VacancyDto> vacancies)
+    {
+        List<string> locations = ["Усі міста"];
+        locations.AddRange(
+            vacancies
+                .Select(ExtractCityToken)
+                .Where(l => !string.IsNullOrWhiteSpace(l))
+                .Cast<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(l => l, StringComparer.CurrentCultureIgnoreCase));
+        return locations;
+    }
+
     private async Task ApplyFiltersWithDistanceAsync()
     {
+        FilterSnapshot filters = CaptureFilterSnapshot(SelectedCategory, SelectedLocation);
         await VacancyFilterEngine.PrecalculateDistancesAsync(
-            _allVacancies.Where(MatchesAllFilters), _distanceService, _distanceCache, CancellationToken.None);
+            _allVacancies.Where(v => MatchesAllFilters(v, filters)), _distanceService, _distanceCache, CancellationToken.None);
         ApplyFiltersAndSort();
     }
 
     private void ApplyFiltersAndSort()
     {
-        List<VacancyDto> matched = _allVacancies.Where(MatchesAllFilters).ToList();
-        List<VacancyDto> sorted = VacancyFilterEngine.SortVacancies(matched, SelectedSortOption, GetDistanceKm).ToList();
-
-        Vacancies.Clear();
-        foreach (VacancyDto dto in sorted)
+        int filterGen = ++_filterGeneration;
+        FilterSnapshot filters = CaptureFilterSnapshot(SelectedCategory, SelectedLocation);
+        if (_allVacancies.Count < AsyncFilterThreshold)
         {
-            Vacancies.Add(CreateCard(dto));
+            ApplyFilteredDtosToUi(FilterAndSortDtos(_allVacancies, filters));
+            return;
         }
 
-        FilteredCount = Vacancies.Count;
+        List<VacancyDto> source = [.. _allVacancies];
+        _ = ApplyFiltersAndSortAsync(source, filters, filterGen);
     }
+
+    private async Task ApplyFiltersAndSortAsync(List<VacancyDto> source, FilterSnapshot filters, int filterGen)
+    {
+        List<VacancyDto> filtered = await Task.Run(() => FilterAndSortDtos(source, filters), CancellationToken.None);
+        if (filterGen != _filterGeneration)
+        {
+            return;
+        }
+
+        ApplyFilteredDtosToUi(filtered);
+    }
+
+    private List<VacancyDto> FilterAndSortDtos(IReadOnlyList<VacancyDto> source, FilterSnapshot filters)
+    {
+        List<VacancyDto> matched = source.Where(v => MatchesAllFilters(v, filters)).ToList();
+        return VacancyFilterEngine.SortVacancies(matched, filters.SelectedSortOption, GetDistanceKm).ToList();
+    }
+
+    private void ApplyFilteredDtosToUi(List<VacancyDto> dtos)
+    {
+        _filteredDtos = dtos;
+        FilteredCount = dtos.Count;
+        Pager.Reset(dtos.Count, isEnabled: _hasLoadedOnce);
+        ShowCurrentPage();
+
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(IsFilterHighlightActive));
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    /// <summary>Виводить на екран лише поточну сторінку; решта результату лишається в <see cref="_filteredDtos"/>.</summary>
+    protected override void ShowCurrentPage() =>
+        MaterializeCurrentPage(_filteredDtos, _vacancies, CreateCard, _distanceService, ref _distancePrefetchCts, nameof(IsEmpty));
+
+    private void UpdateDtos(Guid id, Func<VacancyDto, VacancyDto> update)
+    {
+        for (int i = 0; i < _allVacancies.Count; i++)
+        {
+            if (_allVacancies[i].Id == id)
+            {
+                _allVacancies[i] = update(_allVacancies[i]);
+            }
+        }
+
+        for (int i = 0; i < _filteredDtos.Count; i++)
+        {
+            if (_filteredDtos[i].Id == id)
+            {
+                _filteredDtos[i] = update(_filteredDtos[i]);
+            }
+        }
+    }
+
+    private FilterSnapshot CaptureFilterSnapshot(string selectedCategory, string selectedLocation) => new(
+        IncludeDou,
+        IncludeWorkUa,
+        IncludeDjinni,
+        IncludeRobotaUa,
+        SelectedCategoryGroup,
+        selectedCategory,
+        SelectedWorkFormat,
+        SelectedExperience,
+        selectedLocation,
+        LocationFilter,
+        CompanyFilter,
+        SkillsFilter,
+        OnlyWithSalary,
+        MinSalaryFilter,
+        MaxSalaryFilter,
+        SelectedSalaryCurrency,
+        IncludeNoSalary,
+        SelectedFreshness,
+        _time.GetUtcNow(),
+        SelectedStatus,
+        OnlySaved,
+        HideViewed,
+        new HashSet<Guid>(_viewedIds),
+        WhiteListWords.ToArray(),
+        WhiteListMatchAll,
+        BanListWords.ToArray(),
+        TitleOnly,
+        SearchText,
+        SelectedSortOption);
 
     private VacancyItemViewModel CreateCard(VacancyDto dto)
     {
         double? cachedKm = _distanceCache.TryGetValue(dto.Id, out double? km) ? km : null;
-        return new VacancyItemViewModel(
+        VacancyItemViewModel item = new(
             dto,
             _gateway,
             _messenger,
@@ -1016,19 +1534,25 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
             _urlLauncher,
             _distanceService,
             onDistanceCalculated: (id, dist) => _distanceCache[id] = dist,
-            initialDistanceKm: cachedKm);
+            initialDistanceKm: cachedKm,
+            canMarkViewed: CanTrackViews,
+            canSave: CanTrackViews,
+            canUseAi: CanTrackViews,
+            selectionState: Selection.State);
+        Selection.ApplyToCard(item);
+        return item;
     }
 
-    private bool MatchesAllFilters(VacancyDto v)
+    private bool MatchesAllFilters(VacancyDto v, FilterSnapshot f)
     {
         // 1. Мультивибір із 4 сайтів-джерел
         bool sourceMatches = v.Source switch
         {
-            JobSource.Dou => IncludeDou,
-            JobSource.WorkUa => IncludeWorkUa,
-            JobSource.Djinni => IncludeDjinni,
-            JobSource.RobotaUa => IncludeRobotaUa,
-            _ => IncludeDou && IncludeWorkUa && IncludeDjinni && IncludeRobotaUa
+            JobSource.Dou => f.IncludeDou,
+            JobSource.WorkUa => f.IncludeWorkUa,
+            JobSource.Djinni => f.IncludeDjinni,
+            JobSource.RobotaUa => f.IncludeRobotaUa,
+            _ => f.IncludeDou && f.IncludeWorkUa && f.IncludeDjinni && f.IncludeRobotaUa
         };
         if (!sourceMatches)
         {
@@ -1036,58 +1560,58 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         }
 
         // 2. Широка канонічна категорія (уніфікована для всіх 4 сайтів)
-        if (SelectedCategoryGroup != CategoryGroupOptions[0])
+        if (f.SelectedCategoryGroup != CategoryGroupOptions[0])
         {
             string group = !string.IsNullOrWhiteSpace(v.CategoryGroup)
                 ? v.CategoryGroup
                 : VacancyCategoryMap.Resolve(v.Category);
-            if (!string.Equals(group, SelectedCategoryGroup, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(group, f.SelectedCategoryGroup, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
         }
 
         // 3. Точна категорія
-        if (SelectedCategory != "Усі категорії" &&
-            !string.Equals(v.Category?.Trim(), SelectedCategory, StringComparison.OrdinalIgnoreCase))
+        if (f.SelectedCategory != "Усі категорії" &&
+            !string.Equals(v.Category?.Trim(), f.SelectedCategory, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
         // 4. Формат роботи (нормалізовані прапорці + текстовий фолбек)
-        if (!MatchesWorkFormat(v, SelectedWorkFormat))
+        if (!MatchesWorkFormat(v, f.SelectedWorkFormat))
         {
             return false;
         }
 
         // 5. Досвід роботи (нормалізовані місяці + текстовий фолбек)
-        if (!MatchesExperience(v, SelectedExperience))
+        if (!MatchesExperience(v, f.SelectedExperience))
         {
             return false;
         }
 
         // 6. Локація / місто (випадаючий список + вільний текст)
-        if (SelectedLocation != "Усі міста" && !MatchesLocation(v, SelectedLocation))
+        if (f.SelectedLocation != "Усі міста" && !MatchesLocation(v, f.SelectedLocation))
         {
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(LocationFilter) && !MatchesLocation(v, LocationFilter.Trim()))
+        if (!string.IsNullOrWhiteSpace(f.LocationFilter) && !MatchesLocation(v, f.LocationFilter.Trim()))
         {
             return false;
         }
 
         // 7. Компанія
-        if (!string.IsNullOrWhiteSpace(CompanyFilter) &&
-            !v.Company.Contains(CompanyFilter.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(f.CompanyFilter) &&
+            !v.Company.Contains(f.CompanyFilter.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
         // 8. Обов'язкові навички (через кому, всі мають бути в навичках/назві/описі)
-        if (!string.IsNullOrWhiteSpace(SkillsFilter))
+        if (!string.IsNullOrWhiteSpace(f.SkillsFilter))
         {
-            string[] requiredSkills = SkillsFilter.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            string[] requiredSkills = f.SkillsFilter.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (requiredSkills.Any(skill => !VacancyFilterEngine.ContainsWord(v, skill, titleOnly: false, includeLocationFields: true)))
             {
                 return false;
@@ -1095,48 +1619,48 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         }
 
         // 9. Зарплата з крос-валютною конвертацією (USD / UAH / EUR)
-        if (!VacancyFilterEngine.MatchesSalary(v, OnlyWithSalary, MinSalaryFilter, MaxSalaryFilter, SelectedSalaryCurrency, IncludeNoSalary))
+        if (!VacancyFilterEngine.MatchesSalary(v, f.OnlyWithSalary, f.MinSalaryFilter, f.MaxSalaryFilter, f.SelectedSalaryCurrency, f.IncludeNoSalary))
         {
             return false;
         }
 
         // 10. Період публікації
-        if (!MatchesFreshness(v, SelectedFreshness, _time.GetUtcNow()))
+        if (!MatchesFreshness(v, f.SelectedFreshness, f.Now))
         {
             return false;
         }
 
         // 11. Статус активності
-        if (SelectedStatus == "Лише активні" && !v.IsActive)
+        if (f.SelectedStatus == "Лише активні" && !v.IsActive)
         {
             return false;
         }
 
-        if (SelectedStatus == "Лише архівні" && v.IsActive)
+        if (f.SelectedStatus == "Лише архівні" && v.IsActive)
         {
             return false;
         }
 
         // 12. Обране та переглянуті
-        if (OnlySaved && !v.IsSaved)
+        if (f.OnlySaved && !v.IsSaved)
         {
             return false;
         }
 
-        if (HideViewed && (v.IsViewed || _viewedIds.Contains(v.Id)))
+        if (f.HideViewed && (v.IsViewed || f.ViewedIds.Contains(v.Id)))
         {
             return false;
         }
 
         // 13–14. Вайт-лист та Бан-лист слів
-        if (!VacancyFilterEngine.MatchesWordLists(v, WhiteListWords, WhiteListMatchAll, BanListWords, TitleOnly, includeLocationFields: true))
+        if (!VacancyFilterEngine.MatchesWordLists(v, f.WhiteListWords, f.WhiteListMatchAll, f.BanListWords, f.TitleOnly, includeLocationFields: true))
         {
             return false;
         }
 
         // 15. Повнотекстовий пошук
-        if (!string.IsNullOrWhiteSpace(SearchText) &&
-            !VacancyFilterEngine.ContainsAllWords(v, SearchText.Trim(), TitleOnly, includeLocationFields: true))
+        if (!string.IsNullOrWhiteSpace(f.SearchText) &&
+            !VacancyFilterEngine.ContainsAllWords(v, f.SearchText.Trim(), f.TitleOnly, includeLocationFields: true))
         {
             return false;
         }
@@ -1226,6 +1750,45 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         return first;
     }
 
+    /// <summary>Незмінний знімок фільтрів: фоновий прохід не читає мутований стан вкладки.</summary>
+    private sealed record FilterSnapshot(
+        bool IncludeDou,
+        bool IncludeWorkUa,
+        bool IncludeDjinni,
+        bool IncludeRobotaUa,
+        string SelectedCategoryGroup,
+        string SelectedCategory,
+        string SelectedWorkFormat,
+        string SelectedExperience,
+        string SelectedLocation,
+        string LocationFilter,
+        string CompanyFilter,
+        string SkillsFilter,
+        bool OnlyWithSalary,
+        string MinSalaryFilter,
+        string MaxSalaryFilter,
+        string SelectedSalaryCurrency,
+        bool IncludeNoSalary,
+        string SelectedFreshness,
+        DateTimeOffset Now,
+        string SelectedStatus,
+        bool OnlySaved,
+        bool HideViewed,
+        HashSet<Guid> ViewedIds,
+        string[] WhiteListWords,
+        bool WhiteListMatchAll,
+        string[] BanListWords,
+        bool TitleOnly,
+        string SearchText,
+        string SelectedSortOption);
+
+    private readonly record struct OpenResult(
+        List<string> Categories,
+        List<string> Locations,
+        string RestoredCategory,
+        string RestoredLocation,
+        List<VacancyDto> FilteredDtos);
+
     private static void ReplaceCollection(ObservableCollection<string> target, IReadOnlyList<string> values)
     {
         target.Clear();
@@ -1235,12 +1798,45 @@ public partial class DatabaseViewModel : ObservableObject, IDisposable
         }
     }
 
+    private async Task DismissViewedItemAsync(Guid vacancyId)
+    {
+        VacancyItemViewModel? item = Vacancies.FirstOrDefault(v => v.Id == vacancyId);
+        if (item is null)
+        {
+            return;
+        }
+
+        item.IsDismissing = true;
+        await Task.Delay(300, CancellationToken.None);
+
+        if (HideViewed && item.IsViewed)
+        {
+            _filteredDtos.RemoveAll(dto => dto.Id == vacancyId);
+            FilteredCount = _filteredDtos.Count;
+            Pager.UpdateTotalCount(_filteredDtos.Count);
+            ShowCurrentPage();
+        }
+        else
+        {
+            item.IsDismissing = false;
+        }
+    }
+
     public void Dispose()
     {
+        DetachPager();
+        Selection.Dispose();
+        foreach (VacancyItemViewModel item in _vacancies)
+        {
+            item.Detach();
+        }
+
         _debounceCts?.Cancel();
         _debounceCts?.Dispose();
         _loadCts?.Cancel();
         _loadCts?.Dispose();
+        _distancePrefetchCts?.Cancel();
+        _distancePrefetchCts?.Dispose();
         GC.SuppressFinalize(this);
     }
 }

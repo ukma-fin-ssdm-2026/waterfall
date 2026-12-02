@@ -80,9 +80,9 @@ public sealed class UserStatsServiceTests
         VacancyDB pythonView = CreateVacancy("Backend #3", "Backend", "[\"Python\"]");
 
         _savedRepository.SavedVacancies.AddRange(
-            new SavedVacancyDB { Id = Guid.NewGuid(), UserId = userId, Vacancy = pythonDjango },
-            new SavedVacancyDB { Id = Guid.NewGuid(), UserId = userId, Vacancy = pythonSql },
-            new SavedVacancyDB { Id = Guid.NewGuid(), UserId = userId, Vacancy = csharp });
+            new SavedVacancyDB { UserId = userId, VacancyId = pythonDjango.Id, Vacancy = pythonDjango },
+            new SavedVacancyDB { UserId = userId, VacancyId = pythonSql.Id, Vacancy = pythonSql },
+            new SavedVacancyDB { UserId = userId, VacancyId = csharp.Id, Vacancy = csharp });
         _viewRepository.Views.Add(
             new VacancyViewDB { Id = Guid.NewGuid(), UserId = userId, Vacancy = pythonView });
 
@@ -133,14 +133,15 @@ public sealed class UserStatsServiceTests
     {
         // Arrange
         Guid userId = SeedUser("JobSeeker");
-        VacancyDB vacancy = CreateVacancy("Backend", "Backend", "[\"Python\"]");
+        VacancyDB vacancy1 = CreateVacancy("Backend", "Backend", "[\"Python\"]");
+        VacancyDB vacancy2 = CreateVacancy("Backend 2", "Backend", "[\"Python\"]");
         _savedRepository.SavedVacancies.Add(
-            new SavedVacancyDB { Id = Guid.NewGuid(), UserId = userId, Vacancy = vacancy });
+            new SavedVacancyDB { UserId = userId, VacancyId = vacancy1.Id, Vacancy = vacancy1 });
 
         // Act
         UserStatsDto beforeNewSave = await _service.GetStatsAsync(userId);
         _savedRepository.SavedVacancies.Add(
-            new SavedVacancyDB { Id = Guid.NewGuid(), UserId = userId, Vacancy = vacancy });
+            new SavedVacancyDB { UserId = userId, VacancyId = vacancy2.Id, Vacancy = vacancy2 });
         UserStatsDto afterFreshSave = await _service.GetStatsAsync(userId);
 
         // Assert
@@ -303,5 +304,23 @@ public sealed class UserStatsServiceTests
         Assert.False(secondClear, "Друге очищення: історія вже порожня.");
         Assert.DoesNotContain(_searchQueryRepository.Queries, q => q.UserId == userId);
         Assert.Single(_searchQueryRepository.Queries);
+    }
+
+    [Fact]
+    public async Task UnmarkVacancyViewAsync_AnalystIsForbidden_JobSeekerDeletesView()
+    {
+        Guid analystId = SeedUser("Analyst");
+        Guid jobSeekerId = SeedUser("JobSeeker");
+        Guid vacancyId = Guid.NewGuid();
+        await _service.RecordVacancyViewAsync(jobSeekerId, vacancyId);
+
+        UserStatsRecordResult analystResult = await _service.UnmarkVacancyViewAsync(analystId, vacancyId);
+        UserStatsRecordResult firstUnmark = await _service.UnmarkVacancyViewAsync(jobSeekerId, vacancyId);
+        UserStatsRecordResult secondUnmark = await _service.UnmarkVacancyViewAsync(jobSeekerId, vacancyId);
+
+        Assert.Equal(UserStatsRecordResult.Forbidden, analystResult);
+        Assert.Equal(UserStatsRecordResult.Recorded, firstUnmark);
+        Assert.Equal(UserStatsRecordResult.Skipped, secondUnmark);
+        Assert.Empty(_viewRepository.Views);
     }
 }

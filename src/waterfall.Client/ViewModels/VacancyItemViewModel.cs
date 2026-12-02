@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Helpers;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Vacancies;
+using Waterfall.Client.Services;
 using Waterfall.Repository.Normalization;
 
 namespace Waterfall.Client.ViewModels;
@@ -30,6 +31,13 @@ public partial class VacancyItemViewModel : ObservableObject
     private readonly IUrlLauncher _urlLauncher;
     private readonly IDistanceCalculatorService? _distanceService;
     private readonly Action<Guid, double?>? _onDistanceCalculated;
+    private readonly VacancySelectionState? _selectionState;
+
+    private bool _distanceLoadAttempted;
+    private string? _distanceLoadedForAddress;
+    private string? _distanceInFlightAddress;
+    private int _isDistanceLoading;
+    private int _distanceOperationId;
 
     /// <param name="vacancy">Дані вакансії з API.</param>
     /// <param name="gateway">Шлюз для збереження / видалення з «Обраного».</param>
@@ -39,6 +47,11 @@ public partial class VacancyItemViewModel : ObservableObject
     /// <param name="distanceService">Сервіс розрахунку реальної відстані до офісу вакансії.</param>
     /// <param name="onDistanceCalculated">Зворотний виклик при завершенні розрахунку відстані (id, km).</param>
     /// <param name="initialDistanceKm">Попередньо розрахована відстань у км (якщо доступна з кешу).</param>
+    /// <param name="canMarkViewed">Чи дозволено відстежувати перегляд вакансії (лише роль JobSeeker за data-model.md §6).</param>
+    /// <param name="notes">Нотатка користувача до збереженої вакансії (FR-005, лише читання).</param>
+    /// <param name="canSave">Чи дозволено зберігати вакансію в «Обране» (лише авторизований JobSeeker за FR-005/FR-008).</param>
+    /// <param name="canUseAi">Чи дозволено надсилати вакансію ШІ-консультанту (лише JobSeeker).</param>
+    /// <param name="selectionState">Стан групового вибору для ШІ-аналізу в межах списку.</param>
     public VacancyItemViewModel(
         VacancyDto vacancy,
         IHttpGatewayService gateway,
@@ -47,27 +60,43 @@ public partial class VacancyItemViewModel : ObservableObject
         IUrlLauncher? urlLauncher = null,
         IDistanceCalculatorService? distanceService = null,
         Action<Guid, double?>? onDistanceCalculated = null,
-        double? initialDistanceKm = null)
+        double? initialDistanceKm = null,
+        bool canMarkViewed = true,
+        string? notes = null,
+        bool canSave = true,
+        bool canUseAi = true,
+        VacancySelectionState? selectionState = null)
     {
         Vacancy = vacancy;
+        Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         _gateway = gateway;
         _messenger = messenger;
         _reportError = reportError;
         _urlLauncher = urlLauncher ?? new Waterfall.Client.Services.DefaultUrlLauncher();
         _distanceService = distanceService;
         _onDistanceCalculated = onDistanceCalculated;
-        IsSaved = vacancy.IsSaved;
+        _selectionState = selectionState;
+        IsSaved = canSave && vacancy.IsSaved;
+        CanMarkViewed = canMarkViewed;
+        CanSave = canSave;
+        CanUseAi = canUseAi;
+        IsViewed = canMarkViewed && vacancy.IsViewed;
+        _selectionState?.Register(this);
         Category = string.IsNullOrWhiteSpace(vacancy.Category) ? "Інше" : vacancy.Category;
         CategoryGroup = !string.IsNullOrWhiteSpace(vacancy.CategoryGroup)
             ? vacancy.CategoryGroup
             : VacancyCategoryMap.Resolve(Category);
 
-        if (initialDistanceKm.HasValue)
+        CanShowOnMap = HasExactOfficeAddress(GetMapTarget());
+
+        if (initialDistanceKm.HasValue && ShouldResolveDistance(_distanceService?.UserAddress))
         {
             DistanceKm = initialDistanceKm;
             DistanceText = initialDistanceKm.Value < 1.0
                 ? $"{Math.Round(initialDistanceKm.Value * 1000)} м від вас"
                 : $"{initialDistanceKm.Value.ToString("0.0", CultureInfo.InvariantCulture)} км від вас";
+            _distanceLoadAttempted = true;
+            _distanceLoadedForAddress = _distanceService?.UserAddress;
         }
 
         List<string> skills = CleanSkills(vacancy.Skills);
@@ -77,22 +106,39 @@ public partial class VacancyItemViewModel : ObservableObject
 
         messenger.Register<VacancyItemViewModel, UserAddressChangedMessage>(this, static (vm, message) =>
         {
-            _ = vm.RefreshDistanceAsync();
+            if (vm._distanceLoadAttempted)
+            {
+                _ = vm.RefreshDistanceAsync();
+            }
+            else
+            {
+                vm._distanceLoadedForAddress = null;
+                vm.DistanceKm = null;
+                vm.DistanceText = null;
+            }
         });
-
-        if (!initialDistanceKm.HasValue)
-        {
-            _ = RefreshDistanceAsync();
-        }
     }
 
     public VacancyDto Vacancy { get; }
 
     public Guid Id => Vacancy.Id;
     public string Title => Vacancy.Title;
+    public string Company => Vacancy.Company;
     public string Description => Vacancy.Description;
     public IReadOnlyList<string> Skills => Vacancy.Skills;
     public bool IsActive => Vacancy.IsActive;
+
+    /// <summary>
+    /// Нотатка користувача до збереженої вакансії (FR-005); null — нотатки немає.
+    /// </summary>
+    public string? Notes { get; }
+
+    public bool HasNotes => !string.IsNullOrEmpty(Notes);
+
+    /// <summary>
+    /// Готовий до показу рядок нотатки на картці (FR-005).
+    /// </summary>
+    public string? NotesDisplay => HasNotes ? $"Нотатка: {Notes}" : null;
 
     /// <summary>
     /// «Компанія · Локація» (локація може бути порожньою).
@@ -145,14 +191,18 @@ public partial class VacancyItemViewModel : ObservableObject
     public bool HasExperience => !string.IsNullOrWhiteSpace(Experience);
     public bool HasFullAddress => !string.IsNullOrWhiteSpace(FullAddress);
 
+    private bool HasKnownLocation =>
+        !string.IsNullOrWhiteSpace(Vacancy.Location) &&
+        !string.Equals(Vacancy.Location.Trim(), "Не вказано", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
-    /// Відображення повної адреси або локації вакансії під блоком компанії.
+    /// Відображення повної адреси або відомої локації вакансії під блоком компанії.
     /// </summary>
     public string AddressDisplay => !string.IsNullOrWhiteSpace(FullAddress)
         ? FullAddress
-        : (!string.IsNullOrWhiteSpace(Vacancy.Location) ? $"{Vacancy.Location}, не вказано точну адресу" : "Не вказано точну адресу");
+        : (HasKnownLocation ? Vacancy.Location.Trim() : string.Empty);
 
-    public bool HasAddress => !string.IsNullOrWhiteSpace(FullAddress) || !string.IsNullOrWhiteSpace(Vacancy.Location);
+    public bool HasAddress => !string.IsNullOrWhiteSpace(FullAddress) || HasKnownLocation;
 
     /// <summary>
     /// Відстань від поточної адреси користувача до офісу (наприклад, «1.5 км від вас»).
@@ -169,26 +219,96 @@ public partial class VacancyItemViewModel : ObservableObject
 
     public bool HasDistanceText => !string.IsNullOrWhiteSpace(DistanceText);
 
+    /// <summary>
+    /// Чи має картка взагалі розраховувати відстань: потрібна точна адреса офісу,
+    /// а розпізнані міста вакансії та користувача мають збігатися.
+    /// Нерозпізнане місто (передмістя) не блокує розрахунок.
+    /// </summary>
+    private bool ShouldResolveDistance(string? userAddress)
+    {
+        if (!CanShowOnMap)
+        {
+            return false;
+        }
+
+        string? targetCity = GeoDistanceService.ExtractCityKey(GetMapTarget());
+        string? userCity = GeoDistanceService.ExtractCityKey(userAddress);
+        return targetCity is null
+            || userCity is null
+            || string.Equals(targetCity, userCity, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Мовчки прибирає відстань, не звертаючись до сервісу: картка не підлягає розрахунку,
+    /// але спроба фіксується, щоб повторні виклики не запускали її знову.
+    /// </summary>
+    private void ClearDistanceWithoutResolution(string? userAddress)
+    {
+        _distanceLoadAttempted = true;
+        _distanceLoadedForAddress = userAddress;
+        DistanceKm = null;
+        DistanceText = null;
+        _onDistanceCalculated?.Invoke(Vacancy.Id, null);
+    }
+
+    public Task EnsureDistanceLoadedAsync(CancellationToken ct = default)
+    {
+        string? currentAddress = _distanceService?.UserAddress;
+        if (_distanceService is null || !HasAddress || string.IsNullOrWhiteSpace(currentAddress))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (!ShouldResolveDistance(currentAddress))
+        {
+            ClearDistanceWithoutResolution(currentAddress);
+            return Task.CompletedTask;
+        }
+
+        if ((Volatile.Read(ref _isDistanceLoading) == 1 &&
+             string.Equals(_distanceInFlightAddress, currentAddress, StringComparison.OrdinalIgnoreCase)) ||
+            (_distanceLoadAttempted &&
+             string.Equals(_distanceLoadedForAddress, currentAddress, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Task.CompletedTask;
+        }
+
+        return RefreshDistanceAsync(ct);
+    }
+
     public async Task RefreshDistanceAsync(CancellationToken ct = default)
     {
+        _distanceLoadAttempted = true;
+        string? userAddress = _distanceService?.UserAddress;
+        int opId = Interlocked.Increment(ref _distanceOperationId);
+        _distanceInFlightAddress = userAddress;
+        Volatile.Write(ref _isDistanceLoading, 1);
+
         try
         {
             if (_distanceService is null ||
                 !HasAddress ||
-                string.IsNullOrWhiteSpace(_distanceService.UserAddress) ||
-                FullAddress?.Contains("не вказано точну адресу", StringComparison.OrdinalIgnoreCase) == true)
+                string.IsNullOrWhiteSpace(userAddress))
             {
+                _distanceLoadedForAddress = userAddress;
                 DistanceKm = null;
                 DistanceText = null;
                 _onDistanceCalculated?.Invoke(Vacancy.Id, null);
                 return;
             }
 
-            string target = !string.IsNullOrWhiteSpace(FullAddress) ? FullAddress : Vacancy.Location;
-            if (target.Contains("Remote", StringComparison.OrdinalIgnoreCase) ||
-                target.Contains("Віддалено", StringComparison.OrdinalIgnoreCase) ||
-                target.Contains("не вказано точну адресу", StringComparison.OrdinalIgnoreCase))
+            if (!ShouldResolveDistance(userAddress))
             {
+                ClearDistanceWithoutResolution(userAddress);
+                return;
+            }
+
+            string target = GetMapTarget();
+            if (string.IsNullOrWhiteSpace(target) ||
+                target.Contains("Remote", StringComparison.OrdinalIgnoreCase) ||
+                target.Contains("Віддалено", StringComparison.OrdinalIgnoreCase))
+            {
+                _distanceLoadedForAddress = userAddress;
                 DistanceKm = null;
                 DistanceText = null;
                 _onDistanceCalculated?.Invoke(Vacancy.Id, null);
@@ -198,6 +318,12 @@ public partial class VacancyItemViewModel : ObservableObject
             try
             {
                 double? km = await _distanceService.CalculateDistanceKmAsync(target, ct);
+                if (opId != Volatile.Read(ref _distanceOperationId))
+                {
+                    return;
+                }
+
+                _distanceLoadedForAddress = userAddress;
                 DistanceKm = km;
                 _onDistanceCalculated?.Invoke(Vacancy.Id, km);
                 if (km.HasValue)
@@ -211,14 +337,33 @@ public partial class VacancyItemViewModel : ObservableObject
                     DistanceText = "Не вдалося розрахувати";
                 }
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                if (opId == Volatile.Read(ref _distanceOperationId))
+                {
+                    _distanceLoadedForAddress = null;
+                }
+            }
             catch (Exception ex) when (IsNetworkError(ex))
             {
+                if (opId != Volatile.Read(ref _distanceOperationId))
+                {
+                    return;
+                }
+
+                _distanceLoadedForAddress = userAddress;
                 DistanceKm = null;
                 _onDistanceCalculated?.Invoke(Vacancy.Id, null);
                 DistanceText = "Немає інтернету";
             }
             catch
             {
+                if (opId != Volatile.Read(ref _distanceOperationId))
+                {
+                    return;
+                }
+
+                _distanceLoadedForAddress = userAddress;
                 DistanceKm = null;
                 _onDistanceCalculated?.Invoke(Vacancy.Id, null);
                 DistanceText = "Не вдалося розрахувати";
@@ -226,9 +371,19 @@ public partial class VacancyItemViewModel : ObservableObject
         }
         catch
         {
-            DistanceKm = null;
-            _onDistanceCalculated?.Invoke(Vacancy.Id, null);
-            DistanceText = null;
+            if (opId == Volatile.Read(ref _distanceOperationId))
+            {
+                DistanceKm = null;
+                _onDistanceCalculated?.Invoke(Vacancy.Id, null);
+                DistanceText = null;
+            }
+        }
+        finally
+        {
+            if (opId == Volatile.Read(ref _distanceOperationId))
+            {
+                Volatile.Write(ref _isDistanceLoading, 0);
+            }
         }
     }
 
@@ -272,9 +427,69 @@ public partial class VacancyItemViewModel : ObservableObject
         ? $"{MapLatitude!.Value.ToString("F4", CultureInfo.InvariantCulture)}, {MapLongitude!.Value.ToString("F4", CultureInfo.InvariantCulture)}"
         : string.Empty;
 
-    public string MapToggleText => IsMapExpanded ? "Приховати мапу ▲" : "Показати на мапі 🗺️";
+    public string MapToggleText => IsMapExpanded ? "Приховати мапу" : "Показати на мапі";
 
     public bool HasMapError => !string.IsNullOrWhiteSpace(MapErrorMessage);
+
+    public bool CanShowOnMap { get; }
+
+    private string GetMapTarget() =>
+        !string.IsNullOrWhiteSpace(FullAddress) ? FullAddress : (Vacancy.Location ?? string.Empty);
+
+    private static readonly string[] ExactAddressMarkers =
+    [
+        "вул.", "вул ", "вулиц", "просп", "пр-т", "пр.", "пл.", "площ",
+        "бульв", "б-р", "пров.", "провулок", "набережн", "шосе", "узвіз",
+        "алея", "тупик", "мікрорайон", "мкр", "бц ", "бц«", "трц", "тц ",
+        "офіс", "метро", "ст. м.", "unit.city", "gulliver", "parus",
+        "horizon", "eurasia", "ocean plaza", "dream town",
+        "st.", "str.", "street", "ave", "blvd", "sq.", "square", "plaza"
+    ];
+
+    private static bool HasExactOfficeAddress(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return false;
+        }
+
+        string trimmed = target.Trim();
+        if (trimmed.Contains("remote", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("віддален", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("дистанц", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("за кордоном", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("abroad", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (trimmed.Equals("україна", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("ukraine", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("вся україна", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("європа", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("europe", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        foreach (char c in trimmed)
+        {
+            if (char.IsDigit(c))
+            {
+                return true;
+            }
+        }
+
+        foreach (string marker in ExactAddressMarkers)
+        {
+            if (trimmed.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     [RelayCommand]
     public async Task ToggleMapAsync()
@@ -292,19 +507,18 @@ public partial class VacancyItemViewModel : ObservableObject
             return;
         }
 
-        string target = !string.IsNullOrWhiteSpace(FullAddress) ? FullAddress : (Vacancy.Location ?? string.Empty);
-
-        if (string.IsNullOrWhiteSpace(target) ||
-            target.Contains("не вказано точну адресу", StringComparison.OrdinalIgnoreCase))
-        {
-            MapErrorMessage = "Точну адресу офісу не вказано.";
-            return;
-        }
+        string target = GetMapTarget();
 
         if (target.Contains("Remote", StringComparison.OrdinalIgnoreCase) ||
             target.Contains("Віддалено", StringComparison.OrdinalIgnoreCase))
         {
             MapErrorMessage = "Вакансія віддалена (Remote), фізичний офіс відсутній.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(target) || !CanShowOnMap)
+        {
+            MapErrorMessage = "Точну адресу офісу не вказано.";
             return;
         }
 
@@ -360,18 +574,24 @@ public partial class VacancyItemViewModel : ObservableObject
     private void ToggleDetails()
     {
         IsDetailsExpanded = !IsDetailsExpanded;
-        if (IsDetailsExpanded)
+        if (IsDetailsExpanded && CanMarkViewed)
         {
+            IsViewed = true;
             _ = _gateway.RecordVacancyViewAsync(Id);
-            _messenger.Send(new VacancyViewedMessage(Id));
+            _messenger.Send(new VacancyViewedMessage(Id, true));
         }
     }
 
     [RelayCommand]
     private async Task OpenSourceAsync()
     {
-        _ = _gateway.RecordVacancyViewAsync(Id);
-        _messenger.Send(new VacancyViewedMessage(Id));
+        if (CanMarkViewed)
+        {
+            IsViewed = true;
+            _ = _gateway.RecordVacancyViewAsync(Id);
+            _messenger.Send(new VacancyViewedMessage(Id, true));
+        }
+
         if (HasSourceUrl && Uri.TryCreate(SourceUrl, UriKind.Absolute, out Uri? uri))
         {
             try
@@ -390,10 +610,176 @@ public partial class VacancyItemViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Передає вакансію ШІ-консультанту (FR-010): вкладка ШІ відкриється й покаже аналіз.
+    /// Чи дозволено позначати вакансію як переглянуту (лише авторизований JobSeeker за data-model.md §6).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool CanMarkViewed { get; set; } = true;
+
+    /// <summary>
+    /// Чи дозволено зберігати вакансію в «Обране» (лише авторизований JobSeeker за FR-005/FR-008).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool CanSave { get; set; } = true;
+
+    /// <summary>
+    /// Чи дозволено надсилати вакансію ШІ-консультанту (лише JobSeeker: чат закритий для інших ролей).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool CanUseAi { get; set; } = true;
+
+    /// <summary>
+    /// Режим вибору для групового ШІ-аналізу ввімкнено — чекбокс показується на картці.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsSelectionModeActive { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ViewedButtonText))]
+    public partial bool IsViewed { get; set; }
+
+    /// <summary>
+    /// true під час короткої анімації приховування картки (коли увімкнено «Без переглянутих» і натиснуто кнопку перегляду).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsDismissing { get; set; }
+
+    public string ViewedButtonText => IsViewed ? "Зняти позначку переглянуто" : "Позначити як переглянуто";
+
+    /// <summary>
+    /// Чи позначено картку для групового ШІ-аналізу (FR-010, до 3 вакансій).
+    /// </summary>
+    public bool IsSelected => _selectionState?.Contains(Id) == true;
+
+    /// <summary>
+    /// Скільки вакансій уже вибрано; у режимі вибору показується в кнопці ШІ-аналізу.
+    /// </summary>
+    public int SelectedCount => _selectionState?.Count ?? 0;
+
+    /// <summary>
+    /// Ліміт вибору досягнуто, а ця картка ще не вибрана — чекбокс неактивний.
+    /// </summary>
+    public bool IsSelectionLocked => !IsSelected && (_selectionState?.Count ?? 0) >= VacancySelectionState.MaxSelected;
+
+    /// <summary>
+    /// Текст кнопки ШІ-аналізу: для вибраної картки показує розмір групи.
+    /// </summary>
+    public string SelectionBadgeText => IsSelected && (_selectionState?.Count ?? 0) > 1
+        ? $"ШІ-аналіз ({_selectionState!.Count})"
+        : "ШІ-аналіз";
+
+    public string SelectionHintText => IsSelected
+        ? "Зняти вибір вакансії для ШІ-аналізу"
+        : "Вибрати вакансію для групового ШІ-аналізу (до 3)";
+
+    /// <summary>
+    /// Картка не влізла в ліміт вибору — картка показує локальний фідбек (shake), без глобального банера.
+    /// </summary>
+    public event EventHandler? SelectionLimitReached;
+
+    /// <summary>
+    /// Позначає / знімає позначку вибору картки. Понад три вакансії вибрати не можна (FR-010).
     /// </summary>
     [RelayCommand]
-    private void AnalyzeWithAi() => _messenger.Send(new AnalyzeVacancyRequestedMessage(Vacancy));
+    private void ToggleSelection()
+    {
+        if (!CanUseAi || _selectionState is null)
+        {
+            return;
+        }
+
+        if (!_selectionState.Toggle(Vacancy))
+        {
+            SelectionLimitReached?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Відписує картку від messenger, коли сторінка списку її відпускає (лінива матеріалізація).
+    /// </summary>
+    internal void Detach() => _messenger.UnregisterAll(this);
+
+    internal void NotifySelectionChanged()
+    {
+        OnPropertyChanged(nameof(IsSelected));
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(IsSelectionLocked));
+        OnPropertyChanged(nameof(SelectionBadgeText));
+        OnPropertyChanged(nameof(SelectionHintText));
+    }
+
+    [RelayCommand]
+    private async Task ToggleViewedAsync()
+    {
+        if (!CanMarkViewed)
+        {
+            return;
+        }
+
+        bool target = !IsViewed;
+        IsViewed = target;
+        _messenger.Send(new VacancyViewedMessage(Id, target, Explicit: true));
+
+        if (target)
+        {
+            await _gateway.RecordVacancyViewAsync(Id);
+        }
+        else
+        {
+            await _gateway.UnmarkVacancyViewAsync(Id);
+        }
+    }
+
+    public string? PublishedAtDisplay => Vacancy.PublishedAt != default
+        ? $"Опубл. {Vacancy.PublishedAt.ToLocalTime():dd.MM.yyyy}"
+        : null;
+
+    public string? ParsedAtDisplay
+    {
+        get
+        {
+            DateTimeOffset parsedAt = Vacancy.LastSeenAt != default ? Vacancy.LastSeenAt : Vacancy.FirstSeenAt;
+            return parsedAt != default
+                ? $"Спаршено {parsedAt.ToLocalTime():dd.MM.yyyy}"
+                : null;
+        }
+    }
+
+    public string DatesDisplay => (PublishedAtDisplay, ParsedAtDisplay) switch
+    {
+        ({ } pub, { } parsed) => $"{pub} · {parsed}",
+        ({ } pub, null) => pub,
+        (null, { } parsed) => parsed,
+        _ => string.Empty
+    };
+
+    public bool HasDatesDisplay => !string.IsNullOrEmpty(DatesDisplay);
+
+    /// <summary>
+    /// Передає вакансію ШІ-консультанту (FR-010): вкладка ШІ відкриється й покаже аналіз.
+    /// Якщо картка входить до групи вибраних (2–3 вакансії), надсилається вся група.
+    /// </summary>
+    [RelayCommand]
+    private void AnalyzeWithAi()
+    {
+        if (!CanUseAi)
+        {
+            return;
+        }
+
+        bool isSelected = _selectionState?.Contains(Id) == true;
+        bool isGroup = isSelected && _selectionState!.Count > 1;
+        IReadOnlyList<VacancyDto> batch = isGroup ? _selectionState!.Snapshot() : [Vacancy];
+        if (isSelected)
+        {
+            // Після запуску аналізу режим вибору скидається, щоб старі позначки не потрапили в наступний запит.
+            _selectionState!.Clear();
+        }
+
+        if (isGroup)
+            _messenger.Send(new AnalyzeVacanciesRequestedMessage(batch));
+        else
+            _messenger.Send(new AnalyzeVacancyRequestedMessage(Vacancy));
+    }
 
     public string? SourceText => Vacancy.Source switch
     {
@@ -430,6 +816,11 @@ public partial class VacancyItemViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleSaveAsync()
     {
+        if (!CanSave)
+        {
+            return;
+        }
+
         bool target = !IsSaved;
         try
         {
@@ -467,3 +858,136 @@ public partial class VacancyItemViewModel : ObservableObject
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .ToList();
 }
+
+/// <summary>
+/// Стан вибору вакансій у межах списку для групового ШІ-аналізу (FR-010).
+/// Сервер приймає 1–3 вакансії за один запит, тож четверту позначку картка просто ігнорує.
+/// </summary>
+public sealed class VacancySelectionState
+{
+    public const int MaxSelected = 3;
+
+    private readonly List<VacancyDto> _selected = [];
+    private readonly List<WeakReference<VacancyItemViewModel>> _listeners = [];
+    private readonly object _sync = new();
+
+    /// <summary>Сповіщає сторінки про зміну вибору (лічильник і панель дій).</summary>
+    public event Action? Changed;
+
+    public int Count
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _selected.Count;
+            }
+        }
+    }
+
+    public bool Contains(Guid vacancyId)
+    {
+        lock (_sync)
+        {
+            return _selected.Any(v => v.Id == vacancyId);
+        }
+    }
+
+    /// <summary>
+    /// Додає або прибирає вакансію. Повертає false, якщо ліміт у 3 вакансії вже вичерпано.
+    /// </summary>
+    public bool Toggle(VacancyDto vacancy)
+    {
+        lock (_sync)
+        {
+            int index = _selected.FindIndex(v => v.Id == vacancy.Id);
+            if (index >= 0)
+            {
+                _selected.RemoveAt(index);
+            }
+            else if (_selected.Count >= MaxSelected)
+            {
+                return false;
+            }
+            else
+            {
+                _selected.Add(vacancy);
+            }
+        }
+
+        NotifyListeners();
+        return true;
+    }
+
+    public IReadOnlyList<VacancyDto> Snapshot()
+    {
+        lock (_sync)
+        {
+            return _selected.ToArray();
+        }
+    }
+
+    public void Clear()
+    {
+        lock (_sync)
+        {
+            if (_selected.Count == 0)
+            {
+                return;
+            }
+
+            _selected.Clear();
+        }
+
+        NotifyListeners();
+    }
+
+    internal void Register(VacancyItemViewModel viewModel)
+    {
+        lock (_sync)
+        {
+            PruneDeadListeners();
+            _listeners.Add(new WeakReference<VacancyItemViewModel>(viewModel));
+        }
+    }
+
+    private void NotifyListeners()
+    {
+        List<VacancyItemViewModel> listeners = [];
+        lock (_sync)
+        {
+            PruneDeadListeners();
+            foreach (WeakReference<VacancyItemViewModel> reference in _listeners)
+            {
+                if (reference.TryGetTarget(out VacancyItemViewModel? viewModel))
+                {
+                    listeners.Add(viewModel);
+                }
+            }
+        }
+
+        foreach (VacancyItemViewModel viewModel in listeners)
+        {
+            viewModel.NotifySelectionChanged();
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void PruneDeadListeners()
+    {
+        for (int i = _listeners.Count - 1; i >= 0; i--)
+        {
+            if (!_listeners[i].TryGetTarget(out _))
+            {
+                _listeners.RemoveAt(i);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Картка передає ШІ-консультанту групу вибраних вакансій (2–3, FR-010).
+/// </summary>
+/// <param name="Vacancies">Вибрані вакансії; сервер приймає 1–3.</param>
+public sealed record AnalyzeVacanciesRequestedMessage(IReadOnlyList<VacancyDto> Vacancies);

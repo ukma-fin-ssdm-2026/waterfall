@@ -40,6 +40,27 @@ public class WaterfallDbSeederTests : IDisposable
     }
 
     [Fact]
+    public async Task SeedAsync_WithoutDemoData_CreatesSchemaButNoFakeVacanciesOrTestAccounts()
+    {
+        // Поза Development API викликає сідер без демо-даних: тестових акаунтів із відомими паролями бути не може
+        using (WaterfallDbContext db = new(_options))
+        {
+            await WaterfallDbSeeder.SeedAsync(db, includeDemoData: false);
+        }
+
+        using (WaterfallDbContext db = new(_options))
+        {
+            Assert.False(await db.Vacancies.AnyAsync());
+            Assert.False(await db.SavedVacancies.AnyAsync());
+            Assert.False(await db.Users.AnyAsync());
+            Assert.False(await db.UserPersonalData.AnyAsync());
+            Assert.False(await db.GeoLocationCache.AnyAsync());
+            // Таблиці, які сідер дописує сам (не з моделі EnsureCreated), теж на місці
+            Assert.Equal(0, await db.SiteSearchCache.CountAsync());
+        }
+    }
+
+    [Fact]
     public async Task SeedAsync_IsIdempotent_WhenCalledMultipleTimes()
     {
         using (WaterfallDbContext db = new(_options))
@@ -59,7 +80,7 @@ public class WaterfallDbSeederTests : IDisposable
     [Fact]
     public async Task SeedAsync_UpgradesLegacySqliteSchemaWithoutCategoryGroupAndBackfillsNormalizedFields()
     {
-        // Імітуємо старий файл waterfall.db, створений до додавання CategoryGroup/ExperienceMonths/WorkFormat/SearchText
+        // Імітуємо старий файл waterfall.db, створений до додавання CategoryGroup/ExperienceMonths/WorkFormat
         using (SqliteCommand cmd = _connection.CreateCommand())
         {
             cmd.CommandText = """
@@ -85,11 +106,11 @@ public class WaterfallDbSeederTests : IDisposable
                     "IsActive" INTEGER NOT NULL
                 );
                 CREATE TABLE "SavedVacancies" (
-                    "Id" TEXT NOT NULL PRIMARY KEY,
+                    "UserId" TEXT NOT NULL,
                     "VacancyId" TEXT NOT NULL,
-                    "UserId" TEXT NULL,
                     "Notes" TEXT NULL,
-                    "SavedAt" INTEGER NOT NULL
+                    "SavedAt" INTEGER NOT NULL,
+                    PRIMARY KEY ("UserId", "VacancyId")
                 );
                 CREATE TABLE "Users" (
                     "Id" TEXT NOT NULL PRIMARY KEY,
@@ -119,7 +140,76 @@ public class WaterfallDbSeederTests : IDisposable
             Assert.Equal("Software Development", upgraded.CategoryGroup);
             Assert.Equal(Waterfall.Repository.Entities.WorkFormat.Remote, upgraded.WorkFormat);
             Assert.Equal(36, upgraded.ExperienceMonths);
-            Assert.Contains("senior c# developer", upgraded.SearchText, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task SeedAsync_UsesConfiguredDevAdminHash_WhenEnvVarSet()
+    {
+        const string envVar = "WATERFALL_DEV_ADMIN_HASH";
+        const string customDigest = "custom-test-digest-v1";
+        string? previous = Environment.GetEnvironmentVariable(envVar);
+        Environment.SetEnvironmentVariable(envVar, customDigest);
+        try
+        {
+            using (WaterfallDbContext db = new(_options))
+            {
+                await WaterfallDbSeeder.SeedAsync(db);
+            }
+
+            using (WaterfallDbContext db = new(_options))
+            {
+                Waterfall.Repository.Entities.UserDB? admin = await db.Users
+                    .SingleOrDefaultAsync(u => u.Email == "admin@waterfall.com");
+                Assert.NotNull(admin);
+                Assert.Equal("Admin", admin.Role);
+                Assert.Equal(customDigest, admin.PasswordHash);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(envVar, previous);
+        }
+    }
+
+    [Fact]
+    public async Task SeedAsync_LeavesNullFullAddressAsNull_OnExistingVacancies()
+    {
+        using (WaterfallDbContext db = new(_options))
+        {
+            await WaterfallDbSeeder.SeedAsync(db, includeDemoData: false);
+            db.Vacancies.Add(new Waterfall.Repository.Entities.VacancyDB
+            {
+                Id = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+                Title = "Backend Engineer",
+                Company = "Acme",
+                Description = "ASP.NET Core",
+                Category = ".NET",
+                Location = "Київ",
+                FullAddress = null,
+                Currency = "USD",
+                Source = "Djinni",
+                SourceUrl = "https://djinni.co/jobs/acme-1/",
+                SkillsJson = "[]",
+                PublishedAt = DateTimeOffset.UtcNow,
+                FirstSeenAt = DateTimeOffset.UtcNow,
+                LastSeenAt = DateTimeOffset.UtcNow,
+                IsActive = true
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using (WaterfallDbContext db = new(_options))
+        {
+            await WaterfallDbSeeder.SeedAsync(db, includeDemoData: false);
+        }
+
+        using (WaterfallDbContext db = new(_options))
+        {
+            Waterfall.Repository.Entities.VacancyDB? existing = await db.Vacancies
+                .SingleOrDefaultAsync(v => v.Id == Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
+            Assert.NotNull(existing);
+            Assert.Null(existing.FullAddress);
         }
     }
 

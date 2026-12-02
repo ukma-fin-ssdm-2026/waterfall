@@ -44,8 +44,8 @@ public class VacancyIngestionService : IVacancyIngestionService
     private static readonly Regex Number = new(@"\d+", RegexOptions.None, RegexTimeout);
     private static readonly Regex TimeAgo = new(@"(\d+)\s*(хв|год|дн|ден|тиж|міс)", RegexOptions.IgnoreCase, RegexTimeout);
 
-    // Кирилицю й «+» лишаємо як є: інакше «Комунікація» чи «C++» лягли б у БД як К… і їх не знаходив би пошук каталогу,
-    // що шукає підрядок у SkillsJson. Це безпечно, бо цей JSON не вставляється в HTML: API віддає навички окремим масивом.
+    // Кирилицю й «+» лишаємо як є: інакше «Комунікація» чи «C++» лягли б у БД як \uXXXX, що ускладнює пошук
+    // і порівняння тегів у SkillsJson. Це безпечно, бо цей JSON не вставляється в HTML: API віддає навички окремим масивом.
     private static readonly JsonSerializerOptions SkillsJsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private const string UnknownCategory = "Інше";
@@ -205,9 +205,7 @@ public class VacancyIngestionService : IVacancyIngestionService
         (decimal? salaryMin, decimal? salaryMax, string currency) = ParseSalary(raw.Salary, source.Currency);
         string? experience = NullIfEmpty(Cut(CleanText(raw.Experience), 100));
 
-        string? fullAddress = !string.IsNullOrWhiteSpace(raw.FullAddress)
-            ? Cut(CleanText(raw.FullAddress), 300)
-            : ResolveFullAddress(raw.Location);
+        string? fullAddress = NullIfEmpty(Cut(CleanText(raw.FullAddress), 300));
 
         VacancyDB vacancy = new()
         {
@@ -396,7 +394,7 @@ public class VacancyIngestionService : IVacancyIngestionService
         }
 
         bool fromSource = uri.Host == sourceHost || uri.Host.EndsWith("." + sourceHost, StringComparison.Ordinal);
-        return fromSource ? Cut(uri.GetLeftPart(UriPartial.Path), 1000) : null;
+        return fromSource ? Cut(uri.GetLeftPart(UriPartial.Path), 450) : null;
     }
 
     private static List<string> ParseSkills(string? tags) =>
@@ -412,42 +410,4 @@ public class VacancyIngestionService : IVacancyIngestionService
 
     // Обрізаємо до довжини колонки в БД (MaxLength у VacancyDB)
     private static string Cut(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
-
-    private static string? ResolveFullAddress(string? location)
-    {
-        string raw = (location ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return "Не вказано точну адресу";
-        }
-
-        string loc = raw.ToLowerInvariant();
-        if (loc.Contains("lviv") || loc.Contains("львів"))
-        {
-            return "Львів, не вказано точну адресу";
-        }
-        if (loc.Contains("dnipro") || loc.Contains("дніпро"))
-        {
-            return "Дніпро, не вказано точну адресу";
-        }
-        if (loc.Contains("odesa") || loc.Contains("одеса"))
-        {
-            return "Одеса, не вказано точну адресу";
-        }
-        if (loc.Contains("kharkiv") || loc.Contains("харків"))
-        {
-            return "Харків, не вказано точну адресу";
-        }
-        if (loc.Contains("kyiv") || loc.Contains("київ"))
-        {
-            return "Київ, не вказано точну адресу";
-        }
-        if (loc.Contains("remote") || loc.Contains("віддалено"))
-        {
-            return "Віддалено, не вказано точну адресу";
-        }
-
-        string firstPart = raw.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0];
-        return $"{firstPart}, не вказано точну адресу";
-    }
 }

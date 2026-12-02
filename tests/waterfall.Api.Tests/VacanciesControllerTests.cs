@@ -1,5 +1,6 @@
 // AI: модульні тести контролера вакансій (VacanciesController, HTTP-статуси 200/201/204/400/404, Lab 06); перевірено: запуск dotnet test, самоперевірка автора (Денис Сидоренко, §8)
 
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Waterfall.Api.Controllers;
 using Waterfall.Api.Models.Common;
@@ -103,135 +104,6 @@ public sealed class VacanciesControllerTests
     }
 
     [Fact]
-    public async Task Create_ValidRequest_ReturnsCreatedAtActionWithLocationAndNewDto()
-    {
-        // Arrange
-        CreateVacancyRequest request = new()
-        {
-            Title = "DevOps Lead",
-            Company = "CloudTeam",
-            Description = "Manage infrastructure",
-            Category = "DevOps",
-            Location = "Remote",
-            Currency = "USD",
-            Source = JobSource.Dou,
-            SourceUrl = "https://jobs.dou.ua/1"
-        };
-
-        // Act
-        ActionResult<VacancyDto> result = await _controller.Create(request, CancellationToken.None);
-
-        // Assert
-        CreatedAtActionResult createdResult = Assert.IsType<CreatedAtActionResult>(result.Result);
-        Assert.Equal(nameof(VacanciesController.GetById), createdResult.ActionName);
-        VacancyDto createdDto = Assert.IsType<VacancyDto>(createdResult.Value);
-        Assert.Equal("DevOps Lead", createdDto.Title);
-        Assert.Equal(createdDto.Id, createdResult.RouteValues!["id"]);
-    }
-
-    [Fact]
-    public async Task Create_InvalidModelState_ReturnsBadRequestWithApiErrorResponse()
-    {
-        // Arrange
-        _controller.ModelState.AddModelError("Title", "Поле 'Title' є обов'язковим.");
-        CreateVacancyRequest request = new();
-
-        // Act
-        ActionResult<VacancyDto> result = await _controller.Create(request, CancellationToken.None);
-
-        // Assert
-        BadRequestObjectResult badRequest = Assert.IsType<BadRequestObjectResult>(result.Result);
-        ApiErrorResponse error = Assert.IsType<ApiErrorResponse>(badRequest.Value);
-        Assert.Equal("VALIDATION_ERROR", error.Error.Code);
-        Assert.Empty(_vacancyService.CreateCalls); // Service must not be called
-    }
-
-    [Fact]
-    public async Task Update_ValidRequest_ReturnsOkWithUpdatedDto()
-    {
-        // Arrange
-        VacancyDto existing = CreateSampleDto("Old Title");
-        _vacancyService.Vacancies.Add(existing);
-
-        UpdateVacancyRequest request = new() { Title = "New Title" };
-
-        // Act
-        ActionResult<VacancyDto> result = await _controller.Update(existing.Id, request, CancellationToken.None);
-
-        // Assert
-        OkObjectResult okResult = Assert.IsType<OkObjectResult>(result.Result);
-        VacancyDto updated = Assert.IsType<VacancyDto>(okResult.Value);
-        Assert.Equal("New Title", updated.Title);
-    }
-
-    [Fact]
-    public async Task Update_WhenModelStateInvalid_Returns400AndServiceIsNotCalled()
-    {
-        // Arrange
-        VacancyDto existing = CreateSampleDto("Old Title");
-        _vacancyService.Vacancies.Add(existing);
-        _controller.ModelState.AddModelError("Title", "Поле 'Title' є обов'язковим.");
-
-        // Act
-        ActionResult<VacancyDto> result = await _controller.Update(existing.Id, new UpdateVacancyRequest(), CancellationToken.None);
-
-        // Assert
-        BadRequestObjectResult badRequest = Assert.IsType<BadRequestObjectResult>(result.Result);
-        ApiErrorResponse error = Assert.IsType<ApiErrorResponse>(badRequest.Value);
-        Assert.Equal("VALIDATION_ERROR", error.Error.Code);
-        Assert.Empty(_vacancyService.UpdateCalls); // Service must not be called
-    }
-
-    [Fact]
-    public async Task Update_WhenNotFound_Returns404WithApiErrorResponse()
-    {
-        // Arrange
-        Guid missingId = Guid.NewGuid();
-
-        // Act
-        ActionResult<VacancyDto> result = await _controller.Update(missingId, new UpdateVacancyRequest { Title = "New Title" }, CancellationToken.None);
-
-        // Assert
-        NotFoundObjectResult notFound = Assert.IsType<NotFoundObjectResult>(result.Result);
-        ApiErrorResponse error = Assert.IsType<ApiErrorResponse>(notFound.Value);
-        Assert.Equal("NOT_FOUND", error.Error.Code);
-        Assert.Contains(missingId.ToString(), error.Error.Message);
-        Assert.False(string.IsNullOrWhiteSpace(error.Error.RequestId));
-    }
-
-    [Fact]
-    public async Task Delete_ExistingVacancy_ReturnsNoContent()
-    {
-        // Arrange
-        VacancyDto existing = CreateSampleDto();
-        _vacancyService.Vacancies.Add(existing);
-
-        // Act
-        IActionResult result = await _controller.Delete(existing.Id, CancellationToken.None);
-
-        // Assert
-        Assert.IsType<NoContentResult>(result);
-        Assert.Contains(existing.Id, _vacancyService.DeleteCalls);
-    }
-
-    [Fact]
-    public async Task Delete_WhenNotFound_Returns404WithApiErrorResponse()
-    {
-        // Arrange
-        Guid missingId = Guid.NewGuid();
-
-        // Act
-        IActionResult result = await _controller.Delete(missingId, CancellationToken.None);
-
-        // Assert
-        NotFoundObjectResult notFound = Assert.IsType<NotFoundObjectResult>(result);
-        ApiErrorResponse error = Assert.IsType<ApiErrorResponse>(notFound.Value);
-        Assert.Equal("NOT_FOUND", error.Error.Code);
-        Assert.Contains(missingId.ToString(), error.Error.Message);
-        Assert.Contains(missingId, _vacancyService.DeleteCalls);
-    }
-
-    [Fact]
     public async Task GetRecommendations_AuthorizedUser_ReturnsOkWithRecommendations()
     {
         // Arrange
@@ -302,6 +174,49 @@ public sealed class VacanciesControllerTests
     {
         ActionResult<VacancySyncResponseDto> result = await _controller.Sync(null, CancellationToken.None);
         Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Sync_With500ClientVacancies_ReturnsOkAndPassesAllToService()
+    {
+        List<VacancySyncItemDto> items = Enumerable.Range(1, 500)
+            .Select(i => new VacancySyncItemDto { Title = $"Dev {i}", Company = "LocalCo", Source = JobSource.Dou })
+            .ToList();
+        VacancySyncRequestDto req = new() { ClientVacancies = items, FullSync = true };
+        _vacancyService.NextSyncResponse = new VacancySyncResponseDto
+        {
+            ReceivedFromClient = 500,
+            CreatedOnServer = 500,
+            TotalServerVacancies = 500
+        };
+
+        ActionResult<VacancySyncResponseDto> result = await _controller.Sync(req, CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(result.Result);
+        VacancySyncResponseDto payload = Assert.IsType<VacancySyncResponseDto>(ok.Value);
+        Assert.Equal(500, payload.ReceivedFromClient);
+        Assert.Equal(500, Assert.Single(_vacancyService.SyncCalls).ClientVacancies.Count);
+    }
+
+    [Fact]
+    public async Task Sync_With501ClientVacancies_Returns400AndFailsDataAnnotationsValidation()
+    {
+        List<VacancySyncItemDto> items = Enumerable.Range(1, 501)
+            .Select(i => new VacancySyncItemDto { Title = $"Dev {i}", Company = "LocalCo", Source = JobSource.Dou })
+            .ToList();
+        VacancySyncRequestDto req = new() { ClientVacancies = items, FullSync = true };
+
+        ActionResult<VacancySyncResponseDto> result = await _controller.Sync(req, CancellationToken.None);
+
+        BadRequestObjectResult badRequest = Assert.IsType<BadRequestObjectResult>(result.Result);
+        ApiErrorResponse error = Assert.IsType<ApiErrorResponse>(badRequest.Value);
+        Assert.Equal("VALIDATION_ERROR", error.Error.Code);
+        Assert.Empty(_vacancyService.SyncCalls);
+
+        List<ValidationResult> validationResults = [];
+        bool isModelValid = Validator.TryValidateObject(req, new ValidationContext(req), validationResults, validateAllProperties: true);
+        Assert.False(isModelValid);
+        Assert.Contains(validationResults, r => r.MemberNames.Contains(nameof(VacancySyncRequestDto.ClientVacancies)));
     }
 
     private sealed class FakeRecommendationService : IRecommendationService

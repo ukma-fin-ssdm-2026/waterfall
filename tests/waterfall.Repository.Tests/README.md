@@ -12,12 +12,12 @@
 
 ## Опис набору тестів
 
-145 тестових випадків в 11 класах на реальній in-memory SQLite (актуалізовано 20.11.2026):
+147 тестових випадків в 11 класах на реальній in-memory SQLite (актуалізовано 22.11.2026):
 
 | Клас тесту | Кількість випадків | Що перевіряє |
 | :--- | :---: | :--- |
 | [`EfVacancyRepositoryTests`](EfVacancyRepositoryTests.cs) | 39 | `GetAllAsync` (сортування, пошук кирилицею, усі фільтри: `CategoryGroup`, `WorkFormat`, `ExperienceMonths`, `Location`, `Skills`, зарплати, джерела, пагінація), `BulkUpsertAsync`, `SyncMergeAsync` (дедуплікація та Last-Write-Wins), `GetAllForSyncAsync` (повна та дельта-вибірка), архівація застарілих |
-| [`VacancyNormalizerTests`](VacancyNormalizerTests.cs) | 34 | обчислення `CategoryGroup`, `WorkFormat`, `ExperienceMonths`, `SearchText` |
+| [`VacancyNormalizerTests`](VacancyNormalizerTests.cs) | 32 | обчислення `CategoryGroup`, `WorkFormat`, `ExperienceMonths` |
 | [`VacancyExperienceParserTests`](VacancyExperienceParserTests.cs) | 27 | розбір досвіду роботи з текстів українською й англійською у місяці |
 | [`EfChatSessionRepositoryTests`](EfChatSessionRepositoryTests.cs) | 13 | діалоги ШІ, вікно історії, FK-захист від вигаданих вакансій (FUNC-001) |
 | [`EfSavedVacancyRepositoryTests`](EfSavedVacancyRepositoryTests.cs) | 9 | закладки, ізоляція користувачів, перевірки існування та пакетне `GetSavedVacancyIdsAsync` |
@@ -26,7 +26,7 @@
 | [`EfUserRepositoryTests`](EfUserRepositoryTests.cs) | 3 | пошук і збереження облікових записів користувачів |
 | [`EfVacancyViewRepositoryTests`](EfVacancyViewRepositoryTests.cs) | 3 | фіксація та підрахунок переглядів вакансій |
 | [`NonFunctionalPerformanceTests`](NonFunctionalPerformanceTests.cs) | 2 | виконувані NFR-тести: `PERF_001` (p95 < 1000 мс на 10 000 записів) та `SEC_001` (0 паролів у відкритому вигляді) |
-| [`WaterfallDbSeederTests`](WaterfallDbSeederTests.cs) | 3 | ідемпотентне сідування початкових даних, геокешу та автоматичний апгрейд legacy SQLite схеми |
+| [`WaterfallDbSeederTests`](WaterfallDbSeederTests.cs) | 4 | ідемпотентне сідування початкових даних, геокешу та автоматичний апгрейд legacy SQLite схеми; без демо-даних (поза Development) — лише структура бази, без фейкових вакансій і тестових акаунтів |
 
 ---
 

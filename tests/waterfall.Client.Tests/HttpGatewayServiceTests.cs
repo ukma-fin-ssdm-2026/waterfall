@@ -549,6 +549,72 @@ public class HttpGatewayServiceTests
         Assert.Equal(1, sync.CreatedOnServer);
     }
 
+    [Fact]
+    public async Task UnmarkVacancyViewAsync_WithEmptyGuid_ReturnsFalseWithoutSendingRequest()
+    {
+        bool ok = await _gateway.UnmarkVacancyViewAsync(Guid.Empty);
+
+        Assert.False(ok);
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
+    public async Task UnmarkVacancyViewAsync_WhenServerReturnsNoContent_SendsDeleteAndReturnsTrue()
+    {
+        Guid id = Guid.NewGuid();
+        _server.Respond(HttpStatusCode.NoContent, string.Empty);
+
+        bool ok = await _gateway.UnmarkVacancyViewAsync(id);
+
+        Assert.True(ok);
+        Assert.Single(_server.Requests);
+        Assert.Equal(HttpMethod.Delete, _server.Requests[0].Method);
+        Assert.EndsWith($"/api/v1/profile/views/{id}", _server.Requests[0].Uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnmarkVacancyViewAsync_WhenServerReturnsError_ReturnsFalse()
+    {
+        _server.Respond(HttpStatusCode.InternalServerError, """{"error":{"code":"ERR","message":"fail"}}""");
+
+        bool ok = await _gateway.UnmarkVacancyViewAsync(Guid.NewGuid());
+
+        Assert.False(ok);
+    }
+
+    [Fact]
+    public async Task SyncVacancies_ReadsClientVacanciesRefusalFromServer()
+    {
+        _server.Respond(HttpStatusCode.OK, """
+            { "serverVacancies": [], "receivedFromClient": 0, "clientVacanciesAccepted": false, "totalServerVacancies": 1 }
+            """);
+
+        VacancySyncResponseDto sync = await _gateway.SyncVacanciesAsync(new VacancySyncRequestDto
+        {
+            ClientVacancies = [new VacancySyncItemDto { Title = "Offline", Source = JobSource.Dou }]
+        });
+
+        // Поле мусить доходити до клієнта: інакше клієнт вважає локальні вакансії вивантаженими
+        Assert.False(sync.ClientVacanciesAccepted);
+        Assert.Equal(0, sync.ReceivedFromClient);
+    }
+
+    [Fact]
+    public async Task SyncVacancies_WhenServerOmitsAcceptanceField_TreatsClientVacanciesAsAccepted()
+    {
+        // Старіший сервер поля не надсилає: поведінка має лишитися попередньою
+        _server.Respond(HttpStatusCode.OK, """
+            { "serverVacancies": [], "receivedFromClient": 1, "totalServerVacancies": 1 }
+            """);
+
+        VacancySyncResponseDto sync = await _gateway.SyncVacanciesAsync(new VacancySyncRequestDto
+        {
+            ClientVacancies = [new VacancySyncItemDto { Title = "Offline", Source = JobSource.Dou }]
+        });
+
+        Assert.Null(sync.ClientVacanciesAccepted);
+    }
+
     /// <summary>
     /// Мережевий обробник-заглушка: записує запити й повертає заздалегідь задану відповідь.
     /// </summary>

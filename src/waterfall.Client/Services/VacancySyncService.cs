@@ -1,5 +1,6 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
+using System.Net;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Entities;
 using Waterfall.Client.Interfaces;
@@ -20,20 +21,26 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
     private readonly IHttpGatewayService _gateway;
     private readonly ILocalVacancyStore _localStore;
     private readonly IMessenger? _messenger;
+    private readonly IAuthTokenStore? _tokenStore;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private volatile bool _isSyncing;
+    private bool? _clientVacanciesAccepted;
 
     public VacancySyncService(
         IHttpGatewayService gateway,
         ILocalVacancyStore localStore,
-        IMessenger? messenger = null)
+        IMessenger? messenger = null,
+        IAuthTokenStore? tokenStore = null)
     {
         _gateway = gateway;
         _localStore = localStore;
         _messenger = messenger;
+        _tokenStore = tokenStore;
     }
 
     public bool IsSyncing => _isSyncing;
+
+    public bool? ClientVacanciesAccepted => _clientVacanciesAccepted;
 
     public async Task<VacancySyncResult> SyncWithServerAsync(bool fullSync = false, CancellationToken ct = default)
     {
@@ -41,6 +48,12 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
         _isSyncing = true;
         try
         {
+            if (_tokenStore is not null && string.IsNullOrWhiteSpace(await _tokenStore.GetTokenAsync(ct)))
+            {
+                LocalVacancyStats guestStats = await SafeGetStatsAsync();
+                return CreateUnauthorizedResult(guestStats, "Потрібно увійти в обліковий запис.");
+            }
+
             IReadOnlyList<ClientVacancyDB> unsynced = await _localStore.GetUnsyncedAsync(ct);
             DateTimeOffset? lastSyncedAt = fullSync ? null : await _localStore.GetLastSyncedAtAsync(ct);
 
@@ -54,6 +67,16 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
             DateTimeOffset serverTime = DateTimeOffset.UtcNow;
 
             List<VacancySyncItemDto> uploadItems = unsynced.Select(EfLocalVacancyStore.MapToSyncItem).ToList();
+
+            // Сервер може не приймати вакансії клієнта (VacancySync:AcceptClientVacancies = false): тоді
+            // не витрачаємо трафік на вивантаження й не позначаємо локальні зміни синхронізованими.
+            bool uploadsAllowed = _clientVacanciesAccepted ?? true;
+            if (!uploadsAllowed)
+            {
+                uploadItems = [];
+            }
+
+            bool? acceptedInResponse = null;
 
             // Навіть якщо локальних змін немає, виконуємо один запит синхронізації, щоб забрати нові серверні вакансії.
             int batchCount = Math.Max(1, (int)Math.Ceiling(uploadItems.Count / (double)UploadBatchSize));
@@ -74,13 +97,17 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
                 };
 
                 VacancySyncResponseDto response = await _gateway.SyncVacanciesAsync(request, ct);
+                // null у відповіді — старіший сервер без поля: поводимось як раніше, тобто вважаємо прийнятим
+                bool batchAccepted = response.ClientVacanciesAccepted ?? true;
+                acceptedInResponse = (acceptedInResponse ?? true) && batchAccepted;
                 totalUploaded += response.ReceivedFromClient;
                 totalCreatedOnServer += response.CreatedOnServer;
                 totalUpdatedOnServer += response.UpdatedOnServer;
                 totalServerVacancies = response.TotalServerVacancies;
                 serverTime = response.ServerTime;
 
-                if (chunk.Count > 0)
+                // Позначаємо вивантаженими лише ті записи, які сервер справді прийняв
+                if (chunk.Count > 0 && batchAccepted)
                 {
                     await _localStore.MarkAsSyncedAsync(chunk.Select(c => c.Id), ct);
                 }
@@ -94,8 +121,12 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
                 }
             }
 
+            _clientVacanciesAccepted = acceptedInResponse;
+
             LocalVacancyStats stats = await _localStore.GetStatsAsync(ct);
-            string summary = $"Надіслано: {totalUploaded}, отримано: {totalDownloaded} (нових локально: {totalAddedLocally})";
+            string summary = acceptedInResponse == false
+                ? $"Отримано: {totalDownloaded} (нових локально: {totalAddedLocally}); локальні вакансії лишилися на пристрої: {stats.UnsyncedCount}"
+                : $"Надіслано: {totalUploaded}, отримано: {totalDownloaded} (нових локально: {totalAddedLocally})";
             await _localStore.SetLastSyncedAtAsync(serverTime, summary, ct);
 
             VacancySyncResult result = new()
@@ -109,7 +140,8 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
                 UpdatedLocally = totalUpdatedLocally,
                 TotalLocalVacancies = stats.TotalCount,
                 TotalServerVacancies = totalServerVacancies,
-                SyncedAt = serverTime
+                SyncedAt = serverTime,
+                ClientVacanciesAccepted = acceptedInResponse
             };
 
             _messenger?.Send(new VacanciesSyncedMessage(result));
@@ -119,6 +151,11 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
         {
             throw;
         }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            LocalVacancyStats stats = await SafeGetStatsAsync();
+            return CreateUnauthorizedResult(stats, ex.Message);
+        }
         catch (Exception ex)
         {
             LocalVacancyStats stats = await SafeGetStatsAsync();
@@ -127,6 +164,7 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
                 Succeeded = false,
                 TotalLocalVacancies = stats.TotalCount,
                 SyncedAt = stats.LastSyncedAt,
+                ClientVacanciesAccepted = _clientVacanciesAccepted,
                 ErrorMessage = ex is ApiException apiEx ? apiEx.Message : $"Не вдалося синхронізувати базу: {ex.Message}"
             };
         }
@@ -137,11 +175,21 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
         }
     }
 
+    private VacancySyncResult CreateUnauthorizedResult(LocalVacancyStats stats, string errorMessage) => new()
+    {
+        Succeeded = false,
+        IsUnauthorized = true,
+        TotalLocalVacancies = stats.TotalCount,
+        SyncedAt = stats.LastSyncedAt,
+        ClientVacanciesAccepted = _clientVacanciesAccepted,
+        ErrorMessage = errorMessage
+    };
+
     private async Task<LocalVacancyStats> SafeGetStatsAsync()
     {
         try
         {
-            return await _localStore.GetStatsAsync();
+            return await _localStore.GetStatsAsync(CancellationToken.None);
         }
         catch
         {

@@ -120,6 +120,112 @@ public sealed class VacancySyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Sync_WhenServerRefusesClientVacancies_LeavesLocalChangesUnsyncedAndReportsRefusal()
+    {
+        EfLocalVacancyStore store = new(_tempDbPath);
+        FakeGateway gateway = new() { VacanciesAcceptedByServer = false };
+        VacancySyncService syncService = new(gateway, store);
+
+        await store.SaveVacanciesAsync(
+        [
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Offline Python", Company = "Local", Description = "d", Category = "Python", Location = "Київ", Currency = "USD", Source = JobSource.Dou, SourceUrl = "https://jobs.dou.ua/vacancies/o1/" },
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Offline QA", Company = "Local", Description = "d", Category = "QA", Location = "Львів", Currency = "UAH", Source = JobSource.WorkUa, SourceUrl = "https://www.work.ua/jobs/o2/" }
+        ], isSynced: false);
+
+        VacancySyncResult result = await syncService.SyncWithServerAsync();
+
+        Assert.True(result.Succeeded);
+        Assert.False(result.ClientVacanciesAccepted);
+        Assert.False(syncService.ClientVacanciesAccepted);
+        Assert.Equal(0, result.UploadedToServer);
+
+        // Відмова сервера не робить локальні зміни «синхронізованими»: інакше вони б загубилися назавжди
+        Assert.Equal(2, (await store.GetUnsyncedAsync()).Count);
+        Assert.Equal(2, (await store.GetStatsAsync()).UnsyncedCount);
+
+        // Вивантаження половини не скасовує завантаження: мітка часу оновлена
+        Assert.NotNull(await store.GetLastSyncedAtAsync());
+    }
+
+    [Fact]
+    public async Task Sync_AfterRefusal_StopsUploadingLocalChangesButStillDownloadsServerVacancies()
+    {
+        EfLocalVacancyStore store = new(_tempDbPath);
+        FakeGateway gateway = new() { VacanciesAcceptedByServer = false };
+        VacancySyncService syncService = new(gateway, store);
+        DateTimeOffset serverNow = new(2026, 12, 1, 10, 30, 0, TimeSpan.Zero);
+
+        await store.SaveVacanciesAsync(
+        [
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Offline DevOps", Company = "Local", Description = "d", Category = "DevOps", Location = "Київ", Currency = "USD", Source = JobSource.Djinni, SourceUrl = "https://djinni.co/jobs/o3/" }
+        ], isSynced: false);
+
+        // Перша синхронізація: дізнаємось про відмову сервера
+        await syncService.SyncWithServerAsync();
+        Assert.False(syncService.ClientVacanciesAccepted);
+        Assert.Single(gateway.VacancySyncRequests[^1].ClientVacancies);
+
+        // Друга синхронізація: тіло запиту вже без клієнтських вакансій, але серверні все одно забираємо
+        gateway.VacancySyncHandler = req => new VacancySyncResponseDto
+        {
+            ClientVacanciesAccepted = false,
+            ServerTime = serverNow,
+            TotalServerVacancies = 1,
+            ServerVacancies =
+            [
+                new VacancySyncItemDto
+                {
+                    Id = Guid.NewGuid(),
+                    ExternalId = "s-refused",
+                    Title = "Server Collected Analyst",
+                    Company = "CloudServer",
+                    Description = "Collected on server",
+                    Category = "Analytics",
+                    Location = "Віддалено",
+                    Currency = "USD",
+                    Source = JobSource.Djinni,
+                    SourceUrl = "https://djinni.co/jobs/s-refused/",
+                    LastSeenAt = serverNow
+                }
+            ]
+        };
+
+        VacancySyncResult second = await syncService.SyncWithServerAsync();
+
+        Assert.Empty(gateway.VacancySyncRequests[^1].ClientVacancies);
+        Assert.Equal(1, second.DownloadedFromServer);
+        Assert.Equal(1, second.AddedLocally);
+        Assert.Equal(2, (await store.GetAllAsync()).Count);
+        Assert.Single(await store.GetUnsyncedAsync());
+    }
+
+    [Fact]
+    public async Task Sync_WhenServerOmitsAcceptanceField_KeepsPreviousBehaviourAndMarksLocalChangesSynced()
+    {
+        EfLocalVacancyStore store = new(_tempDbPath);
+        FakeGateway gateway = new()
+        {
+            // Старіший сервер без поля clientVacanciesAccepted
+            VacancySyncHandler = req => new VacancySyncResponseDto
+            {
+                ReceivedFromClient = req.ClientVacancies.Count,
+                ServerTime = DateTimeOffset.UtcNow
+            }
+        };
+        VacancySyncService syncService = new(gateway, store);
+
+        await store.SaveVacanciesAsync(
+        [
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Offline Legacy", Company = "Local", Description = "d", Category = "QA", Location = "Київ", Currency = "UAH", Source = JobSource.Dou, SourceUrl = "https://jobs.dou.ua/vacancies/legacy/" }
+        ], isSynced: false);
+
+        VacancySyncResult result = await syncService.SyncWithServerAsync();
+
+        Assert.True(result.ClientVacanciesAccepted);
+        Assert.Empty(await store.GetUnsyncedAsync());
+    }
+
+    [Fact]
     public async Task LocalStore_UpgradesLegacySqliteSchemaWithoutSyncColumns()
     {
         // Створюємо стару таблицю Vacancies без IsSynced та LocalUpdatedAt
@@ -147,7 +253,6 @@ public sealed class VacancySyncTests : IDisposable
                     Source TEXT NOT NULL,
                     SourceUrl TEXT NOT NULL,
                     SkillsJson TEXT NOT NULL,
-                    SearchText TEXT NOT NULL,
                     PublishedAt INTEGER NOT NULL,
                     FirstSeenAt INTEGER NOT NULL,
                     LastSeenAt INTEGER NOT NULL,
@@ -240,7 +345,7 @@ public sealed class VacancySyncTests : IDisposable
             }
         };
         VacancySyncService syncService = new(gateway, store);
-        SystemSettingsViewModel vm = new(store, syncService);
+        SystemSettingsViewModel vm = new(gateway: null, tokens: null, localVacancyStore: store, vacancySyncService: syncService);
 
         await vm.RefreshSyncStatsAsync();
         Assert.Equal((1, 1), (vm.LocalVacanciesCount, vm.UnsyncedVacanciesCount));
@@ -250,6 +355,104 @@ public sealed class VacancySyncTests : IDisposable
         Assert.True(vm.IsSuccessStatus);
         Assert.Equal(0, vm.UnsyncedVacanciesCount);
         Assert.Contains("Синхронізовано", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Sync_WithMoreThan500UnsyncedVacancies_BatchesInto500ItemRequestsAndMarksAllSynced()
+    {
+        EfLocalVacancyStore store = new(_tempDbPath);
+        FakeGateway gateway = new();
+        VacancySyncService syncService = new(gateway, store);
+        List<VacancyDto> unsynced = Enumerable.Range(1, 501)
+            .Select(i => new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                ExternalId = $"offline-{i}",
+                Title = $"Offline Job {i}",
+                Company = "LocalCo",
+                Description = "Offline batch test",
+                Category = ".NET",
+                Location = "Київ",
+                Currency = "USD",
+                Source = JobSource.Dou,
+                SourceUrl = $"https://jobs.dou.ua/vacancies/offline-{i}/"
+            })
+            .ToList();
+        await store.SaveVacanciesAsync(unsynced, isSynced: false, CancellationToken.None);
+
+        VacancySyncResult result = await syncService.SyncWithServerAsync(fullSync: false, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(501, result.UploadedToServer);
+        Assert.Equal(501, result.TotalLocalVacancies);
+        Assert.Equal(2, gateway.VacancySyncRequests.Count);
+        Assert.Equal(500, gateway.VacancySyncRequests[0].ClientVacancies.Count);
+        Assert.Single(gateway.VacancySyncRequests[1].ClientVacancies);
+        Assert.Empty(await store.GetUnsyncedAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Sync_WhenServerReturns401_ReturnsUnauthorizedGracefullyWithoutMarkingSynced()
+    {
+        EfLocalVacancyStore store = new(_tempDbPath);
+        await store.SaveVacanciesAsync(
+        [
+            new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                ExternalId = "guest-1",
+                Title = "Guest Offline Job",
+                Company = "LocalCo",
+                Source = JobSource.Dou,
+                SourceUrl = "https://jobs.dou.ua/vacancies/guest-1/"
+            }
+        ], isSynced: false, CancellationToken.None);
+
+        FakeGateway gateway = new()
+        {
+            VacancySyncError = new ApiException(
+                HttpStatusCode.Unauthorized,
+                null,
+                "Потрібно увійти в обліковий запис.")
+        };
+        VacancySyncService syncService = new(gateway, store);
+
+        VacancySyncResult result = await syncService.SyncWithServerAsync(fullSync: false, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.IsUnauthorized);
+        Assert.Equal(1, result.TotalLocalVacancies);
+        Assert.Null(syncService.ClientVacanciesAccepted);
+        Assert.Single(await store.GetUnsyncedAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Sync_WhenTokenStoreIsEmpty_SkipsServerCallAndReturnsUnauthorized()
+    {
+        EfLocalVacancyStore store = new(_tempDbPath);
+        await store.SaveVacanciesAsync(
+        [
+            new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                ExternalId = "guest-2",
+                Title = "Guest Local Job",
+                Company = "LocalCo",
+                Source = JobSource.Djinni,
+                SourceUrl = "https://djinni.co/jobs/guest-2/"
+            }
+        ], isSynced: false, CancellationToken.None);
+
+        FakeGateway gateway = new();
+        InMemoryTokenStore tokenStore = new();
+        VacancySyncService syncService = new(gateway, store, tokenStore: tokenStore);
+
+        VacancySyncResult result = await syncService.SyncWithServerAsync(fullSync: false, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.IsUnauthorized);
+        Assert.Empty(gateway.VacancySyncRequests);
+        Assert.Single(await store.GetUnsyncedAsync(CancellationToken.None));
     }
 
     private sealed class StubHttpHandler(Func<string, string> responder) : HttpMessageHandler

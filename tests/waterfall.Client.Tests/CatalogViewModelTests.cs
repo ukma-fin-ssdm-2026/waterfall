@@ -478,6 +478,291 @@ public class CatalogViewModelTests
         Assert.False(vm.IsGuestBannerVisible);
     }
 
+    [Fact]
+    public async Task IsCustomSortActive_And_HasActiveLocalFilters_ReflectState()
+    {
+        Assert.False(_vm.IsCustomSortActive);
+        Assert.False(_vm.HasActiveLocalFilters);
+        Assert.False(_vm.IsFilterHighlightActive);
+
+        _vm.SelectedSortOption = _vm.SortOptions[1];
+        Assert.True(_vm.IsCustomSortActive);
+
+        _vm.ToggleUnifiedOnlyWithSalaryCommand.Execute(null);
+        Assert.True(_vm.HasActiveLocalFilters);
+        Assert.True(_vm.IsFilterHighlightActive);
+
+        _vm.ToggleUnifiedOnlyWithSalaryCommand.Execute(null);
+        _vm.NewWhiteListWord = "C#";
+        await _vm.AddWhiteListWordCommand.ExecuteAsync(null);
+        Assert.True(_vm.HasActiveLocalFilters);
+
+        await _vm.ResetFiltersCommand.ExecuteAsync(null);
+        Assert.False(_vm.IsCustomSortActive);
+        Assert.False(_vm.HasActiveLocalFilters);
+        Assert.False(_vm.IsFilterHighlightActive);
+    }
+
+    [Fact]
+    public async Task SiteSearch_PaginatesResultsAt20PerPage_WithoutExtraNetworkCalls()
+    {
+        VacancyDto[] items = Enumerable.Range(1, 45)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = $"Job {i}" })
+            .ToArray();
+
+        await SearchSiteAsync(_vm, items);
+        int requestsAfterSearch = _gateway.SiteSearchRequests.Count;
+
+        Assert.Equal(45, _vm.TotalCount);
+        Assert.Equal(3, _vm.TotalPages);
+        Assert.Equal(1, _vm.CurrentPage);
+        Assert.True(_vm.IsPagerVisible);
+        Assert.False(_vm.HasPreviousPage);
+        Assert.True(_vm.HasNextPage);
+        Assert.Equal("Сторінка 1 з 3", _vm.PageText);
+        Assert.Equal(20, _vm.Vacancies.Count);
+        Assert.Equal("Job 1", _vm.Vacancies[0].Title);
+
+        _vm.NextPageCommand.Execute(null);
+        Assert.Equal(2, _vm.CurrentPage);
+        Assert.True(_vm.HasPreviousPage);
+        Assert.True(_vm.HasNextPage);
+        Assert.Equal("Сторінка 2 з 3", _vm.PageText);
+        Assert.Equal(20, _vm.Vacancies.Count);
+        Assert.Equal("Job 21", _vm.Vacancies[0].Title);
+
+        _vm.NextPageCommand.Execute(null);
+        Assert.Equal(3, _vm.CurrentPage);
+        Assert.True(_vm.HasPreviousPage);
+        Assert.False(_vm.HasNextPage);
+        Assert.Equal("Сторінка 3 з 3", _vm.PageText);
+        Assert.Equal(5, _vm.Vacancies.Count);
+        Assert.Equal("Job 41", _vm.Vacancies[0].Title);
+
+        _vm.PrevPageCommand.Execute(null);
+        Assert.Equal(2, _vm.CurrentPage);
+        Assert.Equal(requestsAfterSearch, _gateway.SiteSearchRequests.Count);
+    }
+
+    [Fact]
+    public async Task SiteSearch_MultiPageWithoutFilters_DoesNotReportFilteredSubsetInBanner()
+    {
+        VacancyDto[] items = Enumerable.Range(1, 25)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = $"Dev {i}" })
+            .ToArray();
+
+        await SearchSiteAsync(_vm, items);
+
+        Assert.Equal(20, _vm.Vacancies.Count);
+        Assert.Equal(25, _vm.TotalCount);
+        Assert.DoesNotContain("за фільтрами списку показано", _vm.StaleCacheText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FilterChange_ResetsToFirstPage_AndHidesPagerWhenSinglePage()
+    {
+        VacancyDto[] items = Enumerable.Range(1, 25)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = i <= 5 ? $"Rust Dev {i}" : $"Java Dev {i}" })
+            .ToArray();
+
+        await SearchSiteAsync(_vm, items);
+        _vm.NextPageCommand.Execute(null);
+        Assert.Equal(2, _vm.CurrentPage);
+
+        _vm.NewWhiteListWord = "Rust";
+        await _vm.AddWhiteListWordCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, _vm.CurrentPage);
+        Assert.Equal(5, _vm.TotalCount);
+        Assert.False(_vm.IsPagerVisible);
+        Assert.False(_vm.HasNextPage);
+
+        _vm.NewBanListWord = "Rust";
+        await _vm.AddBanListWordCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, _vm.CurrentPage);
+        Assert.Equal(0, _vm.TotalCount);
+        Assert.True(_vm.IsEmpty);
+        Assert.False(_vm.IsPagerVisible);
+    }
+
+    [Fact]
+    public async Task ExportVacancies_WithMultiplePages_ExportsAllFilteredVacancies()
+    {
+        VacancyDto[] items = Enumerable.Range(1, 25)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = $"Exported {i}" })
+            .ToArray();
+        await SearchSiteAsync(_vm, items);
+        Assert.Equal(20, _vm.Vacancies.Count);
+
+        string tempPath = Path.Combine(Path.GetTempPath(), $"waterfall-export-{Guid.NewGuid():N}.json");
+        try
+        {
+            await _vm.ExportVacanciesToAsync(tempPath);
+            string json = await File.ReadAllTextAsync(tempPath);
+            using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(json);
+
+            Assert.Equal(25, doc.RootElement.GetArrayLength());
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task SaveMessageForOffPageVacancy_PreservesStateWhenNavigatingToThatPage()
+    {
+        VacancyDto[] items = Enumerable.Range(1, 25)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = $"Vacancy {i}" })
+            .ToArray();
+        await SearchSiteAsync(_vm, items);
+
+        Guid pageTwoTargetId = items[21].Id;
+        _messenger.Send(new VacancySaveChangedMessage(pageTwoTargetId, IsSaved: true));
+
+        _vm.NextPageCommand.Execute(null);
+
+        Assert.True(_vm.Vacancies[1].IsSaved);
+    }
+
+    [Fact]
+    public async Task Pager_SupportsFirstLastAndPageSizeSwitching_WhileRemainingVisibleOver20Items()
+    {
+        VacancyDto[] items = Enumerable.Range(1, 35)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = $"Job {i}" })
+            .ToArray();
+        await SearchSiteAsync(_vm, items);
+
+        Assert.Equal(2, _vm.TotalPages);
+        Assert.True(_vm.IsPagerVisible);
+
+        _vm.LastPageCommand.Execute(null);
+        Assert.Equal(2, _vm.CurrentPage);
+        Assert.Equal(15, _vm.Vacancies.Count);
+
+        _vm.FirstPageCommand.Execute(null);
+        Assert.Equal(1, _vm.CurrentPage);
+        Assert.Equal(20, _vm.Vacancies.Count);
+
+        _vm.SetPageSizeCommand.Execute(50);
+        Assert.Equal(1, _vm.TotalPages);
+        Assert.Equal(35, _vm.Vacancies.Count);
+        Assert.True(_vm.IsPagerVisible);
+
+        _vm.SetPageSizeCommand.Execute(20);
+        Assert.Equal(2, _vm.TotalPages);
+        Assert.Equal(20, _vm.Vacancies.Count);
+    }
+
+    [Fact]
+    public async Task SelectionMode_SelectsAcrossPages_AndAnalyzeSelectionSendsGroupMessage()
+    {
+        VacancyDto[] items = Enumerable.Range(1, 25)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = $"Job {i}" })
+            .ToArray();
+        await SearchSiteAsync(_vm, items);
+
+        List<AnalyzeVacanciesRequestedMessage> received = [];
+        _messenger.Register<AnalyzeVacanciesRequestedMessage>(this, (_, m) => received.Add(m));
+
+        _vm.ToggleSelectionModeCommand.Execute(null);
+        Assert.True(_vm.IsSelectionMode);
+        Assert.True(_vm.Vacancies[0].IsSelectionModeActive);
+
+        _vm.Vacancies[0].ToggleSelectionCommand.Execute(null);
+        _vm.NextPageCommand.Execute(null);
+        Assert.True(_vm.Vacancies[0].IsSelectionModeActive);
+        _vm.Vacancies[0].ToggleSelectionCommand.Execute(null);
+
+        Assert.Equal(2, _vm.SelectedForAnalysisCount);
+        Assert.Equal("Обрано 2 з 3", _vm.SelectionTrayText);
+        Assert.True(_vm.AnalyzeSelectionCommand.CanExecute(null));
+
+        _vm.AnalyzeSelectionCommand.Execute(null);
+
+        AnalyzeVacanciesRequestedMessage msg = Assert.Single(received);
+        Assert.Equal(["Job 1", "Job 21"], msg.Vacancies.Select(v => v.Title));
+        Assert.False(_vm.IsSelectionMode);
+        Assert.Equal(0, _vm.SelectedForAnalysisCount);
+        Assert.False(_vm.Vacancies[0].IsSelectionModeActive);
+    }
+
+    [Fact]
+    public async Task CardAnalyzeWithAi_DuringSelectionMode_ExitsSelectionMode()
+    {
+        await SearchSiteAsync(_vm, "Job 1", "Job 2");
+        List<AnalyzeVacanciesRequestedMessage> received = [];
+        _messenger.Register<AnalyzeVacanciesRequestedMessage>(this, (_, m) => received.Add(m));
+
+        _vm.ToggleSelectionModeCommand.Execute(null);
+        _vm.Vacancies[0].ToggleSelectionCommand.Execute(null);
+        _vm.Vacancies[1].ToggleSelectionCommand.Execute(null);
+        Assert.True(_vm.IsSelectionMode);
+
+        _vm.Vacancies[0].AnalyzeWithAiCommand.Execute(null);
+
+        Assert.Single(received);
+        Assert.False(_vm.IsSelectionMode);
+        Assert.Equal(0, _vm.SelectedForAnalysisCount);
+        Assert.All(_vm.Vacancies, v => Assert.False(v.IsSelectionModeActive));
+    }
+
+    [Fact]
+    public async Task Logout_ClearsOffPageSavedAndViewedStates_AndExitsSelectionMode()
+    {
+        static string B64(string value) =>
+            Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        InMemoryTokenStore tokens = new();
+        string payload = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["email"] = "seeker@test.com",
+            ["role"] = "JobSeeker",
+            ["exp"] = _time.GetUtcNow().AddHours(1).ToUnixTimeSeconds()
+        });
+        await tokens.SetTokenAsync($"{B64("""{"alg":"HS256","typ":"JWT"}""")}.{B64(payload)}.sig");
+
+        CatalogViewModel vm = new(_gateway, _messenger, _time, tokenStore: tokens);
+        await vm.RefreshAuthStatusAsync();
+
+        VacancyDto[] items = Enumerable.Range(1, 25)
+            .Select(i => new VacancyDto { Id = Guid.NewGuid(), Title = $"Job {i}", IsSaved = true, IsViewed = true })
+            .ToArray();
+        await SearchSiteAsync(vm, items);
+
+        vm.ToggleSelectionModeCommand.Execute(null);
+        vm.Vacancies[0].ToggleSelectionCommand.Execute(null);
+        Assert.True(vm.IsSelectionMode);
+        Assert.True(vm.Vacancies[0].CanSave);
+        Assert.True(vm.Vacancies[0].CanUseAi);
+
+        await tokens.ClearAsync();
+        _messenger.Send(new UserAuthStateChangedMessage(false, null));
+
+        Assert.False(vm.IsSelectionMode);
+        Assert.Equal(0, vm.SelectedForAnalysisCount);
+        Assert.All(vm.Vacancies, item =>
+        {
+            Assert.False(item.CanSave);
+            Assert.False(item.CanUseAi);
+            Assert.False(item.IsSaved);
+            Assert.False(item.IsViewed);
+        });
+
+        vm.NextPageCommand.Execute(null);
+        Assert.All(vm.Vacancies, item =>
+        {
+            Assert.False(item.CanSave);
+            Assert.False(item.CanUseAi);
+            Assert.False(item.IsSaved);
+            Assert.False(item.IsViewed);
+        });
+    }
+
     private static VacancyDto[] Vacancies(params string[] titles) => [.. FakeGateway.Page(1, titles.Length, hasNext: false, titles).Items];
 
     private Task SearchSiteAsync(CatalogViewModel vm, params string[] titles) => SearchSiteAsync(vm, Vacancies(titles));

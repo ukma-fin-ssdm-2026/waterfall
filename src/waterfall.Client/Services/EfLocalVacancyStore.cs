@@ -1,6 +1,5 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
-using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Waterfall.Client.Data;
@@ -8,6 +7,7 @@ using Waterfall.Client.Entities;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Repository.Normalization;
+using Waterfall.Repository.Repositories;
 
 namespace Waterfall.Client.Services;
 
@@ -18,11 +18,10 @@ namespace Waterfall.Client.Services;
 public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
 {
     private const string VacancySyncStateKey = "vacancies";
+    private const int MaxSourceUrlLength = 450;
 
     private readonly IDbContextFactory<ClientWaterfallDbContext>? _contextFactory;
     private readonly DbContextOptions<ClientWaterfallDbContext>? _options;
-    private readonly SemaphoreSlim _initLock = new(1, 1);
-    private bool _isInitialized;
 
     public EfLocalVacancyStore(IDbContextFactory<ClientWaterfallDbContext> contextFactory)
     {
@@ -48,7 +47,7 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
         }
 
         _options = new DbContextOptionsBuilder<ClientWaterfallDbContext>()
-            .UseSqlite($"Data Source={databasePath}")
+            .UseSqlite($"Data Source={databasePath};Default Timeout=5")
             .Options;
     }
 
@@ -69,301 +68,265 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
 
     private async Task EnsureInitializedAsync(CancellationToken ct = default)
     {
-        if (_isInitialized)
-        {
-            return;
-        }
-
-        await _initLock.WaitAsync(ct);
-        try
-        {
-            if (_isInitialized)
-            {
-                return;
-            }
-
-            await using ClientWaterfallDbContext context = CreateContext();
-            await context.Database.EnsureCreatedAsync(ct);
-            await EnsureSchemaUpgradedAsync(context, ct);
-            _isInitialized = true;
-        }
-        finally
-        {
-            _initLock.Release();
-        }
-    }
-
-    /// <summary>
-    /// Ідемпотентно оновлює схему вже існуючого локального файлу waterfall_local.db,
-    /// якщо він був створений попередньою версією клієнта без колонок IsSynced/LocalUpdatedAt або таблиці SyncState.
-    /// </summary>
-    private static async Task EnsureSchemaUpgradedAsync(ClientWaterfallDbContext context, CancellationToken ct)
-    {
-        DbConnection connection = context.Database.GetDbConnection();
-        bool shouldClose = connection.State != System.Data.ConnectionState.Open;
-        if (shouldClose)
-        {
-            await connection.OpenAsync(ct);
-        }
-
-        try
-        {
-            HashSet<string> existingColumns = new(StringComparer.OrdinalIgnoreCase);
-            await using (DbCommand pragma = connection.CreateCommand())
-            {
-                pragma.CommandText = "PRAGMA table_info('Vacancies');";
-                await using DbDataReader reader = await pragma.ExecuteReaderAsync(ct);
-                while (await reader.ReadAsync(ct))
-                {
-                    existingColumns.Add(reader.GetString(1));
-                }
-            }
-
-            if (existingColumns.Count > 0)
-            {
-                (string Column, string Sql)[] requiredColumns =
-                [
-                    ("CategoryGroup", "ALTER TABLE Vacancies ADD COLUMN CategoryGroup TEXT NULL;"),
-                    ("FullAddress", "ALTER TABLE Vacancies ADD COLUMN FullAddress TEXT NULL;"),
-                    ("Schedule", "ALTER TABLE Vacancies ADD COLUMN Schedule TEXT NULL;"),
-                    ("Experience", "ALTER TABLE Vacancies ADD COLUMN Experience TEXT NULL;"),
-                    ("ExperienceMonths", "ALTER TABLE Vacancies ADD COLUMN ExperienceMonths INTEGER NULL;"),
-                    ("WorkFormat", "ALTER TABLE Vacancies ADD COLUMN WorkFormat INTEGER NOT NULL DEFAULT 0;"),
-                    ("SearchText", "ALTER TABLE Vacancies ADD COLUMN SearchText TEXT NOT NULL DEFAULT '';"),
-                    ("ExternalId", "ALTER TABLE Vacancies ADD COLUMN ExternalId TEXT NULL;"),
-                    ("IsSynced", "ALTER TABLE Vacancies ADD COLUMN IsSynced INTEGER NOT NULL DEFAULT 1;"),
-                    ("LocalUpdatedAt", "ALTER TABLE Vacancies ADD COLUMN LocalUpdatedAt INTEGER NOT NULL DEFAULT 0;")
-                ];
-
-                foreach ((string column, string sql) in requiredColumns)
-                {
-                    if (!existingColumns.Contains(column))
-                    {
-                        await context.Database.ExecuteSqlRawAsync(sql, ct);
-                    }
-                }
-            }
-
-            await context.Database.ExecuteSqlRawAsync(
-                """
-                CREATE TABLE IF NOT EXISTS SyncState (
-                    Key TEXT NOT NULL CONSTRAINT PK_SyncState PRIMARY KEY,
-                    LastSyncedAt INTEGER NULL,
-                    LastSummary TEXT NULL
-                );
-                """, ct);
-        }
-        finally
-        {
-            if (shouldClose)
-            {
-                await connection.CloseAsync();
-            }
-        }
-    }
-
-    public async Task<IReadOnlyList<VacancyDto>> GetAllAsync(CancellationToken ct = default)
-    {
-        await EnsureInitializedAsync(ct);
         await using ClientWaterfallDbContext context = CreateContext();
-
-        List<ClientVacancyDB> rows = await context.Vacancies
-            .AsNoTracking()
-            .OrderByDescending(v => v.PublishedAt)
-            .ThenByDescending(v => v.LastSeenAt)
-            .ToListAsync(ct);
-
-        return rows.Select(MapToDto).ToList();
+        await ClientDatabaseBootstrapper.EnsureInitializedAsync(context, ct).ConfigureAwait(false);
     }
 
-    public async Task<int> SaveVacanciesAsync(IEnumerable<VacancyDto> vacancies, bool isSynced, CancellationToken ct = default)
+    public Task<IReadOnlyList<VacancyDto>> GetAllAsync(CancellationToken ct = default) =>
+        Task.Run<IReadOnlyList<VacancyDto>>(async () =>
+        {
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
+
+            List<ClientVacancyDB> rows = await context.Vacancies
+                .AsNoTracking()
+                .OrderByDescending(v => v.PublishedAt)
+                .ThenByDescending(v => v.LastSeenAt)
+                .ToListAsync(ct).ConfigureAwait(false);
+
+            return rows.Select(MapToDto).ToList();
+        }, ct);
+
+    public Task<int> SaveVacanciesAsync(IEnumerable<VacancyDto> vacancies, bool isSynced, CancellationToken ct = default)
     {
         List<VacancyDto> list = vacancies.Where(v => !string.IsNullOrWhiteSpace(v.Title)).ToList();
         if (list.Count == 0)
         {
-            return 0;
+            return Task.FromResult(0);
         }
 
-        await EnsureInitializedAsync(ct);
-        await using ClientWaterfallDbContext context = CreateContext();
-        List<ClientVacancyDB> existing = await context.Vacancies.ToListAsync(ct);
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        int affected = 0;
-
-        foreach (VacancyDto dto in list)
+        return Task.Run(async () =>
         {
-            ClientVacancyDB? match = FindMatch(existing, dto.Id, dto.Source.ToString(), dto.ExternalId, dto.SourceUrl);
-            if (match is null)
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
+            List<ClientVacancyDB> candidates = await VacancyCandidateLookup.LoadAsync(
+                context.Vacancies,
+                list.Select(d => d.Id),
+                list.Where(d => !string.IsNullOrWhiteSpace(d.ExternalId)).Select(d => (d.Source.ToString(), d.ExternalId!)),
+                list.Select(d => NormalizeSourceUrl(d.SourceUrl)),
+                ct).ConfigureAwait(false);
+            VacancyMatchIndex<ClientVacancyDB> index = new(candidates);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            int affected = 0;
+
+            foreach (VacancyDto dto in list)
             {
-                ClientVacancyDB entity = MapFromDto(dto, isSynced, now);
-                context.Vacancies.Add(entity);
-                existing.Add(entity);
+                string source = dto.Source.ToString();
+                string sourceUrl = NormalizeSourceUrl(dto.SourceUrl);
+                ClientVacancyDB? match = index.FindMatch(dto.Id, source, dto.ExternalId, sourceUrl);
+                if (match is null)
+                {
+                    ClientVacancyDB entity = MapFromDto(dto, isSynced, now);
+                    context.Vacancies.Add(entity);
+                    index.Add(entity);
+                    affected++;
+                    continue;
+                }
+
+                // Якщо існуючий локальний запис містить новіші несинхронізовані правки — не затираємо їх старими серверними даними
+                if (!match.IsSynced && isSynced && match.LocalUpdatedAt >= dto.LastSeenAt)
+                {
+                    continue;
+                }
+
+                string? previousExternalId = match.ExternalId;
+                ApplyDtoToEntity(match, dto, isSynced, now);
+                if (string.IsNullOrWhiteSpace(previousExternalId) && !string.IsNullOrWhiteSpace(match.ExternalId))
+                {
+                    index.IndexExternalId(match);
+                }
+
                 affected++;
-                continue;
             }
 
-            // Якщо існуючий локальний запис містить новіші несинхронізовані правки — не затираємо їх старими серверними даними
-            if (!match.IsSynced && isSynced && match.LocalUpdatedAt >= dto.LastSeenAt)
+            if (affected > 0)
             {
-                continue;
+                await context.SaveChangesAsync(ct).ConfigureAwait(false);
             }
 
-            ApplyDtoToEntity(match, dto, isSynced, now);
-            affected++;
-        }
+            return affected;
+        }, ct);
+    }
 
-        if (affected > 0)
+    public Task<IReadOnlyList<ClientVacancyDB>> GetUnsyncedAsync(CancellationToken ct = default) =>
+        Task.Run<IReadOnlyList<ClientVacancyDB>>(async () =>
         {
-            await context.SaveChangesAsync(ct);
-        }
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
 
-        return affected;
-    }
+            return await context.Vacancies
+                .AsNoTracking()
+                .Where(v => !v.IsSynced)
+                .OrderBy(v => v.LocalUpdatedAt)
+                .ToListAsync(ct).ConfigureAwait(false);
+        }, ct);
 
-    public async Task<IReadOnlyList<ClientVacancyDB>> GetUnsyncedAsync(CancellationToken ct = default)
-    {
-        await EnsureInitializedAsync(ct);
-        await using ClientWaterfallDbContext context = CreateContext();
-
-        return await context.Vacancies
-            .AsNoTracking()
-            .Where(v => !v.IsSynced)
-            .OrderBy(v => v.LocalUpdatedAt)
-            .ToListAsync(ct);
-    }
-
-    public async Task MarkAsSyncedAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
+    public Task MarkAsSyncedAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
         List<Guid> idList = ids.Distinct().ToList();
         if (idList.Count == 0)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        await EnsureInitializedAsync(ct);
-        await using ClientWaterfallDbContext context = CreateContext();
-
-        List<ClientVacancyDB> rows = await context.Vacancies
-            .Where(v => idList.Contains(v.Id))
-            .ToListAsync(ct);
-
-        foreach (ClientVacancyDB row in rows)
+        return Task.Run(async () =>
         {
-            row.IsSynced = true;
-        }
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
 
-        await context.SaveChangesAsync(ct);
+            List<ClientVacancyDB> rows = await context.Vacancies
+                .Where(v => idList.Contains(v.Id))
+                .ToListAsync(ct).ConfigureAwait(false);
+
+            foreach (ClientVacancyDB row in rows)
+            {
+                row.IsSynced = true;
+            }
+
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }, ct);
     }
 
-    public async Task<(int Added, int Updated)> UpsertFromServerAsync(IEnumerable<VacancySyncItemDto> serverItems, CancellationToken ct = default)
+    public Task<(int Added, int Updated)> UpsertFromServerAsync(IEnumerable<VacancySyncItemDto> serverItems, CancellationToken ct = default)
     {
         List<VacancySyncItemDto> items = serverItems.Where(i => !string.IsNullOrWhiteSpace(i.Title)).ToList();
         if (items.Count == 0)
         {
-            return (0, 0);
+            return Task.FromResult((0, 0));
         }
 
-        await EnsureInitializedAsync(ct);
-        await using ClientWaterfallDbContext context = CreateContext();
-        List<ClientVacancyDB> existing = await context.Vacancies.ToListAsync(ct);
-
-        int added = 0;
-        int updated = 0;
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-
-        foreach (VacancySyncItemDto item in items)
+        return Task.Run(async () =>
         {
-            ClientVacancyDB? match = FindMatch(existing, item.Id, item.Source.ToString(), item.ExternalId, item.SourceUrl);
-            if (match is null)
-            {
-                ClientVacancyDB entity = MapFromSyncItem(item, now);
-                context.Vacancies.Add(entity);
-                existing.Add(entity);
-                added++;
-                continue;
-            }
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
+            List<ClientVacancyDB> candidates = await VacancyCandidateLookup.LoadAsync(
+                context.Vacancies,
+                items.Select(i => i.Id),
+                items.Where(i => !string.IsNullOrWhiteSpace(i.ExternalId)).Select(i => (i.Source.ToString(), i.ExternalId!)),
+                items.Select(i => NormalizeSourceUrl(i.SourceUrl)),
+                ct).ConfigureAwait(false);
+            VacancyMatchIndex<ClientVacancyDB> index = new(candidates);
 
-            // Якщо серверний запис має інший канонічний Id, але той самий (Source, ExternalId) або SourceUrl —
-            // вирівнюємо ідентифікатор, щоб надалі Id клієнта та сервера збігалися.
-            if (match.Id != item.Id && item.Id != Guid.Empty && !existing.Any(e => e.Id == item.Id))
+            int added = 0;
+            int updated = 0;
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+
+            foreach (VacancySyncItemDto item in items)
             {
-                context.Vacancies.Remove(match);
-                existing.Remove(match);
-                ClientVacancyDB replaced = MapFromSyncItem(item, now);
-                context.Vacancies.Add(replaced);
-                existing.Add(replaced);
+                string source = item.Source.ToString();
+                string sourceUrl = NormalizeSourceUrl(item.SourceUrl);
+                ClientVacancyDB? match = index.FindMatch(item.Id, source, item.ExternalId, sourceUrl);
+                if (match is null)
+                {
+                    ClientVacancyDB entity = MapFromSyncItem(item, now);
+                    context.Vacancies.Add(entity);
+                    index.Add(entity);
+                    added++;
+                    continue;
+                }
+
+                // Якщо серверний запис має інший канонічний Id, але той самий (Source, ExternalId) або SourceUrl —
+                // вирівнюємо ідентифікатор, щоб надалі Id клієнта та сервера збігалися.
+                if (match.Id != item.Id && item.Id != Guid.Empty && !index.ContainsId(item.Id))
+                {
+                    context.Vacancies.Remove(match);
+                    index.Remove(match);
+                    ClientVacancyDB replaced = MapFromSyncItem(item, now);
+                    replaced.ExternalId ??= match.ExternalId;
+                    replaced.FullAddress ??= match.FullAddress;
+                    replaced.Schedule ??= match.Schedule;
+                    replaced.Experience ??= match.Experience;
+                    replaced.ExperienceMonths ??= match.ExperienceMonths;
+                    context.Vacancies.Add(replaced);
+                    index.Add(replaced);
+                    updated++;
+                    continue;
+                }
+
+                // Не перезаписуємо несинхронізовані локальні правки, які новіші за серверний стан
+                if (!match.IsSynced && match.LocalUpdatedAt > item.LastSeenAt)
+                {
+                    continue;
+                }
+
+                string? previousExternalId = match.ExternalId;
+                string previousSourceUrl = match.SourceUrl;
+                ApplySyncItemToEntity(match, item, now);
+                if (!string.Equals(previousExternalId, match.ExternalId, StringComparison.Ordinal))
+                {
+                    index.IndexExternalId(match);
+                }
+
+                if (!string.Equals(previousSourceUrl, match.SourceUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    index.IndexSourceUrl(match);
+                }
+
                 updated++;
-                continue;
             }
 
-            // Не перезаписуємо несинхронізовані локальні правки, які новіші за серверний стан
-            if (!match.IsSynced && match.LocalUpdatedAt > item.LastSeenAt)
+            if (added > 0 || updated > 0)
             {
-                continue;
+                await context.SaveChangesAsync(ct).ConfigureAwait(false);
             }
 
-            ApplySyncItemToEntity(match, item, now);
-            updated++;
-        }
-
-        if (added > 0 || updated > 0)
-        {
-            await context.SaveChangesAsync(ct);
-        }
-
-        return (added, updated);
+            return (added, updated);
+        }, ct);
     }
 
-    public async Task<DateTimeOffset?> GetLastSyncedAtAsync(CancellationToken ct = default)
-    {
-        await EnsureInitializedAsync(ct);
-        await using ClientWaterfallDbContext context = CreateContext();
-
-        ClientSyncStateDB? state = await context.SyncStates
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Key == VacancySyncStateKey, ct);
-        return state?.LastSyncedAt;
-    }
-
-    public async Task SetLastSyncedAtAsync(DateTimeOffset syncedAt, string? summary = null, CancellationToken ct = default)
-    {
-        await EnsureInitializedAsync(ct);
-        await using ClientWaterfallDbContext context = CreateContext();
-
-        ClientSyncStateDB? state = await context.SyncStates
-            .FirstOrDefaultAsync(s => s.Key == VacancySyncStateKey, ct);
-
-        if (state is null)
+    public Task<DateTimeOffset?> GetLastSyncedAtAsync(CancellationToken ct = default) =>
+        Task.Run(async () =>
         {
-            context.SyncStates.Add(new ClientSyncStateDB
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
+
+            ClientSyncStateDB? state = await context.SyncStates
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Key == VacancySyncStateKey, ct).ConfigureAwait(false);
+            return state?.LastSyncedAt;
+        }, ct);
+
+    public Task SetLastSyncedAtAsync(DateTimeOffset syncedAt, string? summary = null, CancellationToken ct = default) =>
+        Task.Run(async () =>
+        {
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
+
+            ClientSyncStateDB? state = await context.SyncStates
+                .FirstOrDefaultAsync(s => s.Key == VacancySyncStateKey, ct).ConfigureAwait(false);
+
+            if (state is null)
             {
-                Key = VacancySyncStateKey,
-                LastSyncedAt = syncedAt,
-                LastSummary = summary
-            });
-        }
-        else
+                context.SyncStates.Add(new ClientSyncStateDB
+                {
+                    Key = VacancySyncStateKey,
+                    LastSyncedAt = syncedAt,
+                    LastSummary = summary
+                });
+            }
+            else
+            {
+                state.LastSyncedAt = syncedAt;
+                state.LastSummary = summary;
+            }
+
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<LocalVacancyStats> GetStatsAsync(CancellationToken ct = default) =>
+        Task.Run(async () =>
         {
-            state.LastSyncedAt = syncedAt;
-            state.LastSummary = summary;
-        }
+            await EnsureInitializedAsync(ct).ConfigureAwait(false);
+            await using ClientWaterfallDbContext context = CreateContext();
 
-        await context.SaveChangesAsync(ct);
-    }
+            int total = await context.Vacancies.AsNoTracking().CountAsync(ct).ConfigureAwait(false);
+            int unsynced = await context.Vacancies.AsNoTracking().CountAsync(v => !v.IsSynced, ct).ConfigureAwait(false);
+            ClientSyncStateDB? state = await context.SyncStates
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Key == VacancySyncStateKey, ct).ConfigureAwait(false);
 
-    public async Task<LocalVacancyStats> GetStatsAsync(CancellationToken ct = default)
-    {
-        await EnsureInitializedAsync(ct);
-        await using ClientWaterfallDbContext context = CreateContext();
-
-        int total = await context.Vacancies.AsNoTracking().CountAsync(ct);
-        int unsynced = await context.Vacancies.AsNoTracking().CountAsync(v => !v.IsSynced, ct);
-        ClientSyncStateDB? state = await context.SyncStates
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Key == VacancySyncStateKey, ct);
-
-        return new LocalVacancyStats(total, unsynced, state?.LastSyncedAt);
-    }
+            return new LocalVacancyStats(total, unsynced, state?.LastSyncedAt);
+        }, ct);
 
     public static VacancySyncItemDto MapToSyncItem(ClientVacancyDB entity) => new()
     {
@@ -441,7 +404,7 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
             SalaryMax = dto.SalaryMax,
             Currency = string.IsNullOrWhiteSpace(dto.Currency) ? "UAH" : dto.Currency.Trim().ToUpperInvariant(),
             Source = dto.Source.ToString(),
-            SourceUrl = dto.SourceUrl ?? string.Empty,
+            SourceUrl = NormalizeSourceUrl(dto.SourceUrl),
             SkillsJson = SerializeSkills(dto.Skills),
             PublishedAt = dto.PublishedAt == default ? now : dto.PublishedAt,
             FirstSeenAt = dto.FirstSeenAt == default ? now : dto.FirstSeenAt,
@@ -522,7 +485,7 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
             SalaryMax = item.SalaryMax,
             Currency = string.IsNullOrWhiteSpace(item.Currency) ? "UAH" : item.Currency.Trim().ToUpperInvariant(),
             Source = item.Source.ToString(),
-            SourceUrl = item.SourceUrl ?? string.Empty,
+            SourceUrl = NormalizeSourceUrl(item.SourceUrl),
             SkillsJson = SerializeSkills(item.Skills),
             PublishedAt = item.PublishedAt == default ? now : item.PublishedAt,
             FirstSeenAt = item.FirstSeenAt == default ? now : item.FirstSeenAt,
@@ -553,7 +516,7 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
         entity.SalaryMin = item.SalaryMin;
         entity.SalaryMax = item.SalaryMax;
         if (!string.IsNullOrWhiteSpace(item.Currency)) entity.Currency = item.Currency.Trim().ToUpperInvariant();
-        if (!string.IsNullOrWhiteSpace(item.SourceUrl)) entity.SourceUrl = item.SourceUrl;
+        if (!string.IsNullOrWhiteSpace(item.SourceUrl)) entity.SourceUrl = NormalizeSourceUrl(item.SourceUrl);
         entity.SkillsJson = SerializeSkills(item.Skills);
         if (item.PublishedAt != default) entity.PublishedAt = item.PublishedAt;
         if (item.FirstSeenAt != default) entity.FirstSeenAt = item.FirstSeenAt;
@@ -563,44 +526,10 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
         entity.LocalUpdatedAt = entity.LastSeenAt;
     }
 
-    private static ClientVacancyDB? FindMatch(
-        List<ClientVacancyDB> existing,
-        Guid id,
-        string source,
-        string? externalId,
-        string? sourceUrl)
+    private static string NormalizeSourceUrl(string? sourceUrl)
     {
-        if (!string.IsNullOrWhiteSpace(externalId))
-        {
-            ClientVacancyDB? byExternal = existing.FirstOrDefault(v =>
-                string.Equals(v.Source, source, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(v.ExternalId, externalId, StringComparison.Ordinal));
-            if (byExternal is not null)
-            {
-                return byExternal;
-            }
-        }
-
-        if (id != Guid.Empty)
-        {
-            ClientVacancyDB? byId = existing.FirstOrDefault(v => v.Id == id);
-            if (byId is not null)
-            {
-                return byId;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(sourceUrl))
-        {
-            return existing.FirstOrDefault(v =>
-                string.Equals(v.SourceUrl, sourceUrl, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(v.Source, source, StringComparison.OrdinalIgnoreCase)
-                && (string.IsNullOrWhiteSpace(externalId)
-                    || string.IsNullOrWhiteSpace(v.ExternalId)
-                    || string.Equals(v.ExternalId, externalId, StringComparison.Ordinal)));
-        }
-
-        return null;
+        string trimmed = (sourceUrl ?? string.Empty).Trim();
+        return trimmed.Length <= MaxSourceUrlLength ? trimmed : trimmed[..MaxSourceUrlLength];
     }
 
     // AOT-безпечна серіалізація списку навичок через згенерований ClientJsonContext
@@ -631,5 +560,5 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
         }
     }
 
-    public void Dispose() => _initLock.Dispose();
+    public void Dispose() { }
 }

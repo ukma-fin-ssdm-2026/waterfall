@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Vacancies;
+using Waterfall.Client.ViewModels;
+using Waterfall.Repository.Helpers;
 using Waterfall.Repository.Normalization;
 
 namespace Waterfall.Client.Services;
@@ -101,21 +103,21 @@ public static class VacancyFilterEngine
     public static bool ContainsWord(VacancyDto v, string word, bool titleOnly, bool includeLocationFields = false)
     {
         if (string.IsNullOrWhiteSpace(word)) return true;
-        if (v.Title.Contains(word, StringComparison.OrdinalIgnoreCase)) return true;
+        if (VacancyWordMatcher.ContainsWord(v.Title, word)) return true;
         if (titleOnly) return false;
 
-        if (v.Skills.Any(s => s.Contains(word, StringComparison.OrdinalIgnoreCase))
-            || v.Company.Contains(word, StringComparison.OrdinalIgnoreCase)
-            || v.Category.Contains(word, StringComparison.OrdinalIgnoreCase)
-            || v.Description.Contains(word, StringComparison.OrdinalIgnoreCase))
+        if (v.Skills.Any(s => VacancyWordMatcher.MatchesSkillTag(s, word))
+            || VacancyWordMatcher.ContainsWord(v.Company, word)
+            || VacancyWordMatcher.ContainsWord(v.Category, word)
+            || VacancyWordMatcher.ContainsWord(v.Description, word))
         {
             return true;
         }
 
         return includeLocationFields
-            && ((v.CategoryGroup?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false)
-                || v.Location.Contains(word, StringComparison.OrdinalIgnoreCase)
-                || (v.FullAddress?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false));
+            && (VacancyWordMatcher.ContainsWord(v.CategoryGroup, word)
+                || VacancyWordMatcher.ContainsWord(v.Location, word)
+                || VacancyWordMatcher.ContainsWord(v.FullAddress, word));
     }
 
     public static IEnumerable<VacancyDto> SortVacancies(
@@ -188,7 +190,7 @@ public static class VacancyFilterEngine
             return;
         }
 
-        List<Task> tasks = [];
+        Dictionary<string, List<Guid>> targetsByAddress = new(StringComparer.OrdinalIgnoreCase);
         foreach (VacancyDto v in items)
         {
             if (distanceCache.ContainsKey(v.Id))
@@ -199,36 +201,113 @@ public static class VacancyFilterEngine
             string target = !string.IsNullOrWhiteSpace(v.FullAddress) ? v.FullAddress : v.Location;
             if (string.IsNullOrWhiteSpace(target)
                 || target.Contains("Remote", StringComparison.OrdinalIgnoreCase)
-                || target.Contains("Віддалено", StringComparison.OrdinalIgnoreCase)
-                || target.Contains("не вказано точну адресу", StringComparison.OrdinalIgnoreCase))
+                || target.Contains("Віддалено", StringComparison.OrdinalIgnoreCase))
             {
                 distanceCache[v.Id] = null;
                 continue;
             }
 
-            tasks.Add(CalculateAndCacheDistanceAsync(v.Id, target, distanceService, distanceCache, ct));
+            string normalizedTarget = target.Trim();
+            if (!targetsByAddress.TryGetValue(normalizedTarget, out List<Guid>? ids))
+            {
+                ids = [];
+                targetsByAddress[normalizedTarget] = ids;
+            }
+
+            ids.Add(v.Id);
         }
 
-        if (tasks.Count > 0)
+        if (targetsByAddress.Count == 0)
         {
-            await Task.WhenAll(tasks);
+            return;
+        }
+
+        using SemaphoreSlim gate = new(4, 4);
+        List<Task> tasks = new(targetsByAddress.Count);
+        foreach (KeyValuePair<string, List<Guid>> pair in targetsByAddress)
+        {
+            tasks.Add(CalculateAndCacheAddressAsync(pair.Value, pair.Key, distanceService, distanceCache, gate, ct));
+        }
+
+        await Task.WhenAll(tasks);
+    }
+
+    public static async Task PrefetchDistancesAsync(
+        IReadOnlyList<VacancyItemViewModel> cards,
+        IDistanceCalculatorService? distanceService,
+        CancellationToken ct,
+        int maxCount = 20,
+        int initialDelayMs = 600,
+        int interCardDelayMs = 100)
+    {
+        if (distanceService is null || string.IsNullOrWhiteSpace(distanceService.UserAddress) || cards.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (initialDelayMs > 0)
+            {
+                await Task.Delay(initialDelayMs, ct);
+            }
+
+            int limit = Math.Min(cards.Count, maxCount);
+            for (int i = 0; i < limit; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                if (!cards[i].CanShowOnMap)
+                {
+                    continue;
+                }
+
+                await cards[i].EnsureDistanceLoadedAsync(ct);
+
+                if (i < limit - 1 && interCardDelayMs > 0)
+                {
+                    await Task.Delay(interCardDelayMs, ct);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
-    private static async Task CalculateAndCacheDistanceAsync(
-        Guid id,
+    private static async Task CalculateAndCacheAddressAsync(
+        List<Guid> ids,
         string target,
         IDistanceCalculatorService distanceService,
         ConcurrentDictionary<Guid, double?> distanceCache,
+        SemaphoreSlim gate,
         CancellationToken ct)
     {
+        await gate.WaitAsync(ct);
+        double? distance = null;
         try
         {
-            distanceCache[id] = await distanceService.CalculateDistanceKmAsync(target, ct);
+            distance = await distanceService.CalculateDistanceKmAsync(target, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
         }
         catch
         {
-            distanceCache[id] = null;
+            distance = null;
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        foreach (Guid id in ids)
+        {
+            distanceCache[id] = distance;
         }
     }
 
