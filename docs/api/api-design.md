@@ -49,9 +49,8 @@
   - `id` (uuid): Ідентифікатор запису збереженої вакансії.
   - `vacancy_id` (uuid): Ідентифікатор вакансії з каталогу.
   - `vacancy` (object/null): Вкладені дані вакансії (`VacancyDto`).
-  - `notes` (string/null, max 500 символів): Власні нотатки користувача щодо вакансії; задаються при `POST` і редагуються через `PUT`.
+  - `notes` (string/null, max 500 символів): Власні нотатки користувача щодо вакансії.
   - `saved_at` (datetime ISO 8601): Час додавання у збережені; не змінюється при редагуванні нотатки.
-  - Редагування нотатки — повна заміна: `PUT /api/v1/saved-vacancies/{vacancyId}` з тілом `UpdateSavedNotesRequest { notes }`; порожнє значення очищує нотатку. Шлях `{vacancyId}` — ідентифікатор вакансії (збігається з `id` запису збереження).
 - **Зв'язки:**
   - Належить до конкретної вакансії (`Vacancy`).
   - Належить профілю поточного шукача роботи.
@@ -114,7 +113,7 @@
 | **GET** | `/api/v1/saved-vacancies` | Перелік збережених вакансій | — (JWT) | `200 OK` (`List<SavedVacancyDto>`) | `401 Unauthorized` |
 | **GET** | `/api/v1/saved-vacancies/{id}` | Отримання збереженої вакансії | — (JWT) | `200 OK` (`SavedVacancyDto`) | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/saved-vacancies` | Додавання вакансії до збережених | `SaveVacancyRequest` | `201 Created` (+ `Location`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found`, `409 Conflict` |
-| **PUT** | `/api/v1/saved-vacancies/{vacancyId}` | Редагування нотатки до збереженої вакансії (FR-005); `saved_at` не змінюється | `UpdateSavedNotesRequest` | `200 OK` (`SavedVacancyDto`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found` |
+| **PUT** | `/api/v1/saved-vacancies/{vacancyId}` | Редагування нотатки до збереженої вакансії | `UpdateSavedNotesRequest` | `200 OK` (`SavedVacancyDto`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found` |
 | **DELETE** | `/api/v1/saved-vacancies/{id}` | Видалення зі збережених | — (JWT) | `204 No Content` | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/auth/register` | Реєстрація користувача | `RegisterRequest` | `201 Created` (`AuthResponse`) | `400 Bad Request`, `409 Conflict` |
 | **POST** | `/api/v1/auth/login` | Вхід і видача access-JWT | `LoginRequest` | `200 OK` (`AuthResponse`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` (понад 5 спроб за хвилину з IP) |

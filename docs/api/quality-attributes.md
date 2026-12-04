@@ -76,7 +76,7 @@
 | `sourceUrl` | дійсний URL до 2048 символів |
 | `skills` | до 30 елементів, кожен до 50 символів; порожні навички допускаються, але не потрапляють під пошук |
 | `vacancyId` | обов'язковий, непорожній GUID |
-| `notes` (POST /saved-vacancies, PUT /saved-vacancies/{vacancyId}) | до 500 символів; пробіли очищують нотатку; чужа закладка → `404` |
+| `notes` | до 500 символів |
 | `{id}` у шляху | GUID |
 | `requests` (`POST /site-searches/batch`) | 1–4 унікальні `source` (`Dou`, `WorkUa`, `Djinni`, `RobotaUa`), рекурсивна валідація кожного `SiteSearchRequest` |
 | `clientVacancies` (`POST /vacancies/sync`) | до 500 записів за пакет (клієнт автоматично розбиває на чанки по 500) |
