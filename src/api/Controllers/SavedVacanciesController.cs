@@ -133,6 +133,45 @@ public class SavedVacanciesController : ApiControllerBase
     }
 
     /// <summary>
+    /// Замінити нотатку до збереженої вакансії (FR-005). Дата збереження не змінюється.
+    /// </summary>
+    /// <param name="vacancyId">Ідентифікатор вакансії в закладках (збігається з id запису збереження).</param>
+    /// <param name="request">Нова нотатка; порожнє значення очищує нотатку.</param>
+    /// <param name="ct">Токен скасування операції.</param>
+    /// <response code="200">Нотатку оновлено, повертається оновлений запис.</response>
+    /// <response code="400">Нотатка довша за 500 символів.</response>
+    /// <response code="404">Закладку цього користувача не знайдено.</response>
+    [HttpPut("{vacancyId:guid}")]
+    [SwaggerOperation(
+        Summary = "Редагувати нотатку до збереженої вакансії",
+        Description = "Повна заміна нотатки; порожнє значення очищує її. Доступно лише власнику закладки.",
+        OperationId = "UpdateSavedVacancyNotes",
+        Tags = ["SavedVacancies"])]
+    [ProducesResponseType(typeof(SavedVacancyDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SavedVacancyDto>> UpdateNotes(
+        [FromRoute] Guid vacancyId,
+        [FromBody] UpdateSavedNotesRequest request,
+        CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+        {
+            return ErrorBadRequest("Невалідний запит оновлення нотатки.");
+        }
+
+        SavedVacancyDto? updated = await _savedVacancyService.UpdateNotesAsync(
+            vacancyId, CurrentUserId!.Value, request.Notes, ct);
+
+        if (updated is null)
+        {
+            return ErrorNotFound($"Збережену вакансію з ID '{vacancyId}' не знайдено.");
+        }
+
+        return Ok(updated);
+    }
+
+    /// <summary>
     /// Видалити вакансію зі списку збережених.
     /// </summary>
     /// <param name="id">Унікальний ідентифікатор збереженої вакансії.</param>

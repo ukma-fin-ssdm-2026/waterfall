@@ -134,6 +134,8 @@ public class ErrorHandlingTests
             Task.FromResult<IReadOnlyList<SavedVacancyDB>>(new List<SavedVacancyDB>());
         public Task<SavedVacancyDB?> GetByIdAsync(Guid id, Guid userId, CancellationToken ct = default) =>
             Task.FromResult<SavedVacancyDB?>(null);
+        public Task<SavedVacancyDB?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default) =>
+            Task.FromResult<SavedVacancyDB?>(null);
         public Task<SavedVacancyDB> SaveAsync(SavedVacancyDB entity, CancellationToken ct = default) =>
             Task.FromResult(entity);
         public Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken ct = default) =>

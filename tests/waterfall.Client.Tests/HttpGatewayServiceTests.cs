@@ -385,6 +385,28 @@ public class HttpGatewayServiceTests
         Assert.Equal($"http://api.test:3000/api/v1/saved-vacancies/{vacancyId}", request.Uri);
     }
 
+    [Fact]
+    public async Task UpdateSavedNotes_PutsJsonBodyAndParsesUpdatedDto()
+    {
+        Guid vacancyId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        _server.Respond(HttpStatusCode.OK, $$"""
+            {
+              "id": "{{vacancyId}}", "vacancyId": "{{vacancyId}}",
+              "notes": "Updated note", "savedAt": "2026-01-02T03:04:05+00:00"
+            }
+            """);
+
+        Waterfall.Client.Models.SavedVacancies.SavedVacancyDto dto =
+            await _gateway.UpdateSavedNotesAsync(vacancyId, "  Updated note  ");
+
+        StubHandler.Recorded request = _server.Requests.Single();
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal($"http://api.test:3000/api/v1/saved-vacancies/{vacancyId}", request.Uri);
+        Assert.Equal("{\"notes\":\"  Updated note  \"}", request.Body);
+        Assert.Equal("Updated note", dto.Notes);
+        Assert.Equal(vacancyId, dto.VacancyId);
+    }
+
     private async Task<string?> LastAuthHeaderAfterCatalogCall()
     {
         _server.Respond(HttpStatusCode.OK, """{ "items": [] }""");

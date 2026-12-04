@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Helpers;
 using Waterfall.Client.Interfaces;
+using Waterfall.Client.Models.SavedVacancies;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
 using Waterfall.Repository.Normalization;
@@ -48,7 +49,7 @@ public partial class VacancyItemViewModel : ObservableObject
     /// <param name="onDistanceCalculated">Зворотний виклик при завершенні розрахунку відстані (id, km).</param>
     /// <param name="initialDistanceKm">Попередньо розрахована відстань у км (якщо доступна з кешу).</param>
     /// <param name="canMarkViewed">Чи дозволено відстежувати перегляд вакансії (лише роль JobSeeker за data-model.md §6).</param>
-    /// <param name="notes">Нотатка користувача до збереженої вакансії (FR-005, лише читання).</param>
+    /// <param name="notes">Нотатка користувача до збереженої вакансії (FR-005, редагується з «Обраного»).</param>
     /// <param name="canSave">Чи дозволено зберігати вакансію в «Обране» (лише авторизований JobSeeker за FR-005/FR-008).</param>
     /// <param name="canUseAi">Чи дозволено надсилати вакансію ШІ-консультанту (лише JobSeeker).</param>
     /// <param name="selectionState">Стан групового вибору для ШІ-аналізу в межах списку.</param>
@@ -130,8 +131,17 @@ public partial class VacancyItemViewModel : ObservableObject
 
     /// <summary>
     /// Нотатка користувача до збереженої вакансії (FR-005); null — нотатки немає.
+    /// Оновлюється командою <see cref="EditNotesCommand"/> і миттєво відображається на картці.
     /// </summary>
-    public string? Notes { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotes))]
+    [NotifyPropertyChangedFor(nameof(NotesDisplay))]
+    public partial string? Notes { get; set; }
+
+    /// <summary>
+    /// Нотатку можна редагувати лише для збереженої вакансії авторизованого JobSeeker.
+    /// </summary>
+    public bool CanEditNotes => CanSave && IsSaved;
 
     public bool HasNotes => !string.IsNullOrEmpty(Notes);
 
@@ -619,6 +629,7 @@ public partial class VacancyItemViewModel : ObservableObject
     /// Чи дозволено зберігати вакансію в «Обране» (лише авторизований JobSeeker за FR-005/FR-008).
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditNotes))]
     public partial bool CanSave { get; set; } = true;
 
     /// <summary>
@@ -803,6 +814,7 @@ public partial class VacancyItemViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SaveButtonText))]
+    [NotifyPropertyChangedFor(nameof(CanEditNotes))]
     public partial bool IsSaved { get; set; }
 
     public string SaveButtonText => IsSaved ? "★ Збережено" : "☆ Зберегти";
@@ -845,6 +857,42 @@ public partial class VacancyItemViewModel : ObservableObject
 
         IsSaved = target;
         _messenger.Send(new VacancySaveChangedMessage(Id, target));
+    }
+
+    /// <summary>
+    /// Замінити нотатку збереженої вакансії (FR-005). Порожній рядок очищує нотатку.
+    /// Повідомлення <see cref="VacancySaveChangedMessage"/> оновлює список «Обране» при наступному відкритті.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanEditNotes))]
+    private async Task EditNotesAsync(string? notes)
+    {
+        if (!CanEditNotes)
+        {
+            return;
+        }
+
+        string? normalized = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        if (normalized?.Length > 500)
+        {
+            _reportError("Нотатка не може бути довшою за 500 символів.");
+            return;
+        }
+
+        if (string.Equals(normalized, Notes, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            SavedVacancyDto saved = await _gateway.UpdateSavedNotesAsync(Id, normalized);
+            Notes = string.IsNullOrWhiteSpace(saved.Notes) ? null : saved.Notes.Trim();
+            _messenger.Send(new VacancySaveChangedMessage(Id, true));
+        }
+        catch (ApiException ex)
+        {
+            _reportError(ex.Message);
+        }
     }
 
     private static string Money(decimal value) => value.ToString("#,0", MoneyFormat);

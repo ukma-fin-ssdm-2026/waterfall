@@ -273,6 +273,9 @@ public sealed class VacancyAnalysisServiceTests
         public Task<SavedVacancyDto?> GetByIdAsync(Guid id, Guid userId, CancellationToken ct = default)
             => Task.FromResult(Saved.FirstOrDefault(item => item.Id == id));
 
+        public Task<SavedVacancyDto?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default)
+            => throw new NotSupportedException("Редагування нотаток у тестах аналізу не використовується.");
+
         public Task<SavedVacancyDto> SaveAsync(SaveVacancyRequest request, Guid userId, CancellationToken ct = default)
             => throw new NotSupportedException("Запис збережених вакансій у тестах аналізу не використовується.");
 

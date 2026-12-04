@@ -229,4 +229,77 @@ public sealed class SavedVacanciesControllerTests
         Assert.Contains(missingId.ToString(), error.Error.Message);
         Assert.Contains(_savedVacancyService.DeleteCalls, d => d.Id == missingId && d.UserId == _currentUserId);
     }
+
+    [Fact]
+    public async Task UpdateNotes_UpdatesDto_AndKeepsSavedAt()
+    {
+        // Arrange
+        Guid vacancyId = Guid.NewGuid();
+        DateTimeOffset savedAt = DateTimeOffset.UtcNow.AddDays(-3);
+        _savedVacancyService.SavedVacancies.Add(new SavedVacancyDto
+        {
+            Id = vacancyId,
+            VacancyId = vacancyId,
+            Notes = "Old note",
+            SavedAt = savedAt
+        });
+
+        // Act
+        ActionResult<SavedVacancyDto> result = await _controller.UpdateNotes(
+            vacancyId, new UpdateSavedNotesRequest { Notes = "  New note  " }, CancellationToken.None);
+
+        // Assert
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(result.Result);
+        SavedVacancyDto dto = Assert.IsType<SavedVacancyDto>(ok.Value);
+        Assert.Equal("New note", dto.Notes);
+        Assert.Equal(savedAt, dto.SavedAt);
+        Assert.Contains(_savedVacancyService.UpdateNotesCalls,
+            c => c.VacancyId == vacancyId && c.UserId == _currentUserId && c.Notes == "  New note  ");
+    }
+
+    [Fact]
+    public async Task UpdateNotes_WhenNotFound_Returns404()
+    {
+        // Act
+        ActionResult<SavedVacancyDto> result = await _controller.UpdateNotes(
+            Guid.NewGuid(), new UpdateSavedNotesRequest { Notes = "Note" }, CancellationToken.None);
+
+        // Assert
+        NotFoundObjectResult notFound = Assert.IsType<NotFoundObjectResult>(result.Result);
+        ApiErrorResponse error = Assert.IsType<ApiErrorResponse>(notFound.Value);
+        Assert.Equal("NOT_FOUND", error.Error.Code);
+    }
+
+    [Fact]
+    public async Task UpdateNotes_WhenBookmarkBelongsToOtherUser_Returns404()
+    {
+        // Arrange
+        Guid vacancyId = Guid.NewGuid();
+        _savedVacancyService.SavedVacancies.Add(new SavedVacancyDto { Id = vacancyId, VacancyId = vacancyId });
+        _savedVacancyService.Owners[vacancyId] = Guid.NewGuid();
+
+        // Act
+        ActionResult<SavedVacancyDto> result = await _controller.UpdateNotes(
+            vacancyId, new UpdateSavedNotesRequest { Notes = "Note" }, CancellationToken.None);
+
+        // Assert
+        Assert.IsType<NotFoundObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task UpdateNotes_WhenModelStateInvalid_Returns400AndServiceIsNotCalled()
+    {
+        // Arrange
+        _controller.ModelState.AddModelError("Notes", "Довжина notes не може перевищувати 500 символів");
+
+        // Act
+        ActionResult<SavedVacancyDto> result = await _controller.UpdateNotes(
+            Guid.NewGuid(), new UpdateSavedNotesRequest { Notes = new string('x', 501) }, CancellationToken.None);
+
+        // Assert
+        BadRequestObjectResult badRequest = Assert.IsType<BadRequestObjectResult>(result.Result);
+        ApiErrorResponse error = Assert.IsType<ApiErrorResponse>(badRequest.Value);
+        Assert.Equal("VALIDATION_ERROR", error.Error.Code);
+        Assert.Empty(_savedVacancyService.UpdateNotesCalls);
+    }
 }

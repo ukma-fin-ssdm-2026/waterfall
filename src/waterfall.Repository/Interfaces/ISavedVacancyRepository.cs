@@ -18,6 +18,14 @@ public interface ISavedVacancyRepository
     /// <param name="ct">Токен скасування операції.</param>
     Task<IReadOnlyList<SavedVacancyDB>> GetAllAsync(Guid userId, bool onlyActive = true, CancellationToken ct = default);
     Task<SavedVacancyDB?> GetByIdAsync(Guid id, Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Оновити нотатку існуючої закладки, принципово не змінюючи дату збереження.
+    /// Запис шукається за парою (UserId, VacancyId), тож чужі закладки недоступні (THR-12).
+    /// </summary>
+    /// <returns>Оновлений запис або <see langword="null"/>, якщо закладку не знайдено.</returns>
+    Task<SavedVacancyDB?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default);
+
     Task<SavedVacancyDB> SaveAsync(SavedVacancyDB entity, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken ct = default);
     Task<bool> ExistsForVacancyAsync(Guid vacancyId, Guid? userId, CancellationToken ct = default);
