@@ -224,6 +224,9 @@ public sealed class SavedVacancyServiceTests
         public Task<SavedVacancyDB?> GetByIdAsync(Guid id, Guid userId, CancellationToken ct = default) =>
             Task.FromResult<SavedVacancyDB?>(null);
 
+        public Task<SavedVacancyDB?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default) =>
+            Task.FromResult<SavedVacancyDB?>(null);
+
         public Task<SavedVacancyDB> SaveAsync(SavedVacancyDB entity, CancellationToken ct = default) =>
             throw new DbUpdateException("FK error", new InvalidOperationException("FOREIGN KEY constraint failed"));
 
