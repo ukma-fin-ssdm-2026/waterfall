@@ -328,8 +328,7 @@ public partial class VacancyCard : ContentView
         }
 
         DescriptionLabel.Text = vm.Description;
-        NotesLabel.Text = vm.NotesDisplay ?? string.Empty;
-        NotesLabel.IsVisible = vm.HasNotes;
+        UpdateNotesLabel(vm);
         UpdateSkillChips(vm);
         UpdateSourceRow(vm);
         UpdateDetailsToggle(vm);
@@ -431,6 +430,19 @@ public partial class VacancyCard : ContentView
         }
 
         SemanticProperties.SetDescription(HeartBorder, vm.SaveButtonText);
+        UpdateNotesLabel(vm);
+    }
+
+    /// <summary>
+    /// Нотатка подвійно призначена: показує збережену нотатку або запрошує додати першу.
+    /// Тап по ній відкриває редактор (FR-005); для незбережених вакансій рядок прихований.
+    /// </summary>
+    private void UpdateNotesLabel(VacancyItemViewModel vm)
+    {
+        NotesLabel.Text = vm.NotesDisplay ?? "＋ Додати нотатку";
+        NotesLabel.IsVisible = vm.CanEditNotes;
+        SemanticProperties.SetDescription(NotesLabel,
+            vm.HasNotes ? "Натисніть, щоб редагувати нотатку" : "Натисніть, щоб додати нотатку");
     }
 
     private void ApplyViewedState(VacancyItemViewModel vm, bool animate = false)
@@ -659,8 +671,8 @@ public partial class VacancyCard : ContentView
                 AiButtonBorder.IsVisible = _currentViewModel.CanUseAi;
                 break;
             case nameof(VacancyItemViewModel.Notes):
-                NotesLabel.Text = _currentViewModel.NotesDisplay ?? string.Empty;
-                NotesLabel.IsVisible = _currentViewModel.HasNotes;
+            case nameof(VacancyItemViewModel.CanEditNotes):
+                UpdateNotesLabel(_currentViewModel);
                 break;
             case nameof(VacancyItemViewModel.CanMarkViewed):
                 ApplyViewedState(_currentViewModel);
@@ -1096,6 +1108,37 @@ public partial class VacancyCard : ContentView
         {
             cmd.Execute(null);
             _ = AnimateHeartPopAsync();
+        }
+    }
+
+    /// <summary>
+    /// Редагування нотатки (FR-005): нативний діалог живе в UI-проєкті, бізнес-логіка — у VM,
+    /// щоб залишатися покритою тестами, які виконуються в CI без MAUI workload.
+    /// </summary>
+    private async void OnEditNotesTapped(object? sender, TappedEventArgs e)
+    {
+        if (_currentViewModel is not { CanEditNotes: true } vm)
+        {
+            return;
+        }
+
+        Page? page = Shell.Current?.CurrentPage ?? Application.Current?.Windows.FirstOrDefault()?.Page;
+        if (page is null)
+        {
+            return;
+        }
+
+        string? notes = await page.DisplayPromptAsync(
+            "Нотатка до вакансії",
+            "Введіть нотатку (порожнє значення очищує її):",
+            accept: "Зберегти",
+            cancel: "Скасувати",
+            initialValue: vm.Notes,
+            maxLength: 500);
+
+        if (notes is not null)
+        {
+            await vm.EditNotesCommand.ExecuteAsync(notes);
         }
     }
 

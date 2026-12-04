@@ -66,6 +66,11 @@ public interface IHttpGatewayService
     Task<SavedVacancyDto> SaveVacancyAsync(Guid vacancyId, string? notes = null, CancellationToken ct = default);
 
     /// <summary>
+    /// Замінити нотатку збереженої вакансії (PUT /saved-vacancies/{vacancyId}); порожнє значення очищує її.
+    /// </summary>
+    Task<SavedVacancyDto> UpdateSavedNotesAsync(Guid vacancyId, string? notes, CancellationToken ct = default);
+
+    /// <summary>
     /// Прибирає вакансію з «Обраного» за ідентифікатором вакансії
     /// (сервер приймає як id запису збереження, так і vacancyId).
     /// </summary>

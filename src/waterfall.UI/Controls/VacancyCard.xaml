@@ -240,7 +240,7 @@
                    BackgroundColor="Transparent"
                    TextColor="#ABA49A" />
 
-            <!-- Рядок 8: Нотатка користувача до збереженої вакансії (FR-005) -->
+            <!-- Рядок 8: Нотатка користувача до збереженої вакансії (FR-005); тап редагує її в «Обраному» -->
             <Label x:Name="NotesLabel"
                    Grid.Row="8"
                    Grid.ColumnSpan="2"
@@ -252,7 +252,12 @@
                    MaxLines="3"
                    IsVisible="False"
                    BackgroundColor="Transparent"
-                   TextColor="#767068" />
+                   TextColor="#767068"
+                   SemanticProperties.Hint="Натисніть, щоб редагувати нотатку">
+                <Label.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnEditNotesTapped" />
+                </Label.GestureRecognizers>
+            </Label>
 
             <!-- Рядок 9: Тональні безрамкові теги навичок в один рядок -->
             <HorizontalStackLayout x:Name="SkillsRow"
