@@ -2,7 +2,6 @@
 
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -1848,9 +1847,10 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     private void InitializeFilterStatePersistence()
     {
         RestoreFilterState();
-        PropertyChanged += OnFilterPropertyChanged;
-        WhiteListWords.CollectionChanged += OnFilterWordsChanged;
-        BanListWords.CollectionChanged += OnFilterWordsChanged;
+        PropertyChanged += (_, e) => FilterStateHelper.OnFilterPropertyChanged(
+            _isApplyingFilterState, PersistedFilterProperties, e, SaveFilterState);
+        WhiteListWords.CollectionChanged += (_, _) => SaveFilterState();
+        BanListWords.CollectionChanged += (_, _) => SaveFilterState();
     }
 
     private void RestoreFilterState()
@@ -1877,28 +1877,28 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
                 IncludeWorkUa = state.IncludeWorkUa;
                 IncludeDjinni = state.IncludeDjinni;
                 IncludeRobotaUa = state.IncludeRobotaUa;
-                SelectedCategoryGroup = Pick(state.SelectedCategoryGroup, CategoryGroupOptions, CategoryGroupOptions[0]);
-                SelectedCategory = PickDynamic(state.SelectedCategory, AvailableCategories, "Усі категорії");
-                SelectedWorkFormat = Pick(state.SelectedWorkFormat, WorkFormatOptions, WorkFormatOptions[0]);
-                SelectedExperience = Pick(state.SelectedExperience, ExperienceOptions, ExperienceOptions[0]);
-                SelectedLocation = PickDynamic(state.SelectedLocation, AvailableLocations, "Усі міста");
+                SelectedCategoryGroup = FilterStateHelper.Pick(state.SelectedCategoryGroup, CategoryGroupOptions, CategoryGroupOptions[0]);
+                SelectedCategory = FilterStateHelper.PickDynamic(state.SelectedCategory, AvailableCategories, "Усі категорії");
+                SelectedWorkFormat = FilterStateHelper.Pick(state.SelectedWorkFormat, WorkFormatOptions, WorkFormatOptions[0]);
+                SelectedExperience = FilterStateHelper.Pick(state.SelectedExperience, ExperienceOptions, ExperienceOptions[0]);
+                SelectedLocation = FilterStateHelper.PickDynamic(state.SelectedLocation, AvailableLocations, "Усі міста");
                 LocationFilter = state.LocationFilter ?? string.Empty;
                 CompanyFilter = state.CompanyFilter ?? string.Empty;
                 SkillsFilter = state.SkillsFilter ?? string.Empty;
                 MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
                 MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
-                SelectedSalaryCurrency = Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
-                SelectedFreshness = Pick(state.SelectedFreshness, FreshnessOptions, FreshnessOptions[0]);
-                SelectedStatus = Pick(state.SelectedStatus, StatusOptions, StatusOptions[0]);
-                SelectedSortOption = Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+                SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+                SelectedFreshness = FilterStateHelper.Pick(state.SelectedFreshness, FreshnessOptions, FreshnessOptions[0]);
+                SelectedStatus = FilterStateHelper.Pick(state.SelectedStatus, StatusOptions, StatusOptions[0]);
+                SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
                 OnlyWithSalary = state.OnlyWithSalary;
                 IncludeNoSalary = state.IncludeNoSalary;
                 OnlySaved = CanTrackViews && state.OnlySaved;
                 HideViewed = CanTrackViews && state.HideViewed;
                 TitleOnly = state.TitleOnly;
                 WhiteListMatchAll = state.WhiteListMatchAll;
-                ReplaceWords(WhiteListWords, state.WhiteListWords);
-                ReplaceWords(BanListWords, state.BanListWords);
+                FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
+                FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
             }
             finally
             {
@@ -1956,45 +1956,6 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         catch
         {
             // Збереження фільтрів не має блокувати роботу застосунку.
-        }
-    }
-
-    private void OnFilterPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (!_isApplyingFilterState && e.PropertyName is not null && PersistedFilterProperties.Contains(e.PropertyName))
-        {
-            SaveFilterState();
-        }
-    }
-
-    private void OnFilterWordsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-    {
-        SaveFilterState();
-    }
-
-    private static string Pick(string? value, IReadOnlyList<string> options, string fallback) =>
-        value is not null && options.Contains(value, StringComparer.Ordinal) ? value : fallback;
-
-    /// <summary>
-    /// Категорії й міста заповнюються після завантаження БД, тож на етапі відновлення перевіряємо їх
-    /// лише якщо перелік уже відомий; інакше зберігаємо значення й даємо Picker підхопити його пізніше.
-    /// </summary>
-    private static string PickDynamic(string? value, IReadOnlyList<string> options, string fallback) =>
-        string.IsNullOrWhiteSpace(value) ? fallback
-        : options.Count > 1 && !options.Contains(value, StringComparer.Ordinal) ? fallback
-        : value;
-
-    private static void ReplaceWords(ObservableCollection<string> target, IEnumerable<string>? source)
-    {
-        target.Clear();
-        if (source is null)
-        {
-            return;
-        }
-
-        foreach (string word in source.Where(w => !string.IsNullOrWhiteSpace(w)))
-        {
-            target.Add(word);
         }
     }
 

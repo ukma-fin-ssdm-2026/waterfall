@@ -10,7 +10,6 @@
 // AI: на прохання Дениса — мультивибір сфер, мов і зайнятості Work.ua (коди звірено з сайтом 15.11.2026), «Для студентів», «Включно без ЗП», режим вайт-листа «Усі / Будь-яке», «Приховати переглянуті», стартова сторінка пошуку (issue #62); перевірено: CatalogViewModelTests і CatalogSiteSearchTests, самоперевірка автора (§8)
 
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -3143,9 +3142,10 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     private void InitializeFilterStatePersistence()
     {
         RestoreFilterState();
-        PropertyChanged += OnFilterPropertyChanged;
-        WhiteListWords.CollectionChanged += OnFilterWordsChanged;
-        BanListWords.CollectionChanged += OnFilterWordsChanged;
+        PropertyChanged += (_, e) => FilterStateHelper.OnFilterPropertyChanged(
+            _isApplyingFilterState, PersistedFilterProperties, e, SaveFilterState);
+        WhiteListWords.CollectionChanged += (_, _) => SaveFilterState();
+        BanListWords.CollectionChanged += (_, _) => SaveFilterState();
     }
 
     private void RestoreFilterState()
@@ -3167,11 +3167,11 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
             _isApplyingFilterState = true;
             try
             {
-                SelectedSortOption = Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
-                SelectedSourceFilter = Pick(state.SelectedSourceFilter, SourceFilterOptions, SourceFilterOptions[0]);
-                SelectedSalaryCurrency = Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
-                SelectedFormat = Pick(state.SelectedFormat, FormatOptions, FormatOptions[0]);
-                SelectedCategory = Pick(state.SelectedCategory, CategoryOptions, CategoryOptions[0]);
+                SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+                SelectedSourceFilter = FilterStateHelper.Pick(state.SelectedSourceFilter, SourceFilterOptions, SourceFilterOptions[0]);
+                SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+                SelectedFormat = FilterStateHelper.Pick(state.SelectedFormat, FormatOptions, FormatOptions[0]);
+                SelectedCategory = FilterStateHelper.Pick(state.SelectedCategory, CategoryOptions, CategoryOptions[0]);
                 UnifiedCompanyFilter = state.UnifiedCompanyFilter ?? string.Empty;
                 SkillFilter = state.SkillFilter ?? string.Empty;
                 MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
@@ -3183,8 +3183,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
                 UnifiedIncludeNoSalary = state.UnifiedIncludeNoSalary;
                 WhiteListMatchAll = state.WhiteListMatchAll;
                 UnifiedIsRemote = state.UnifiedIsRemote;
-                ReplaceWords(WhiteListWords, state.WhiteListWords);
-                ReplaceWords(BanListWords, state.BanListWords);
+                FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
+                FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
             }
             finally
             {
@@ -3233,36 +3233,6 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         catch
         {
             // Збереження фільтрів не має блокувати роботу застосунку (наприклад, повний диск).
-        }
-    }
-
-    private void OnFilterPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (!_isApplyingFilterState && e.PropertyName is not null && PersistedFilterProperties.Contains(e.PropertyName))
-        {
-            SaveFilterState();
-        }
-    }
-
-    private void OnFilterWordsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-    {
-        SaveFilterState();
-    }
-
-    private static string Pick(string? value, IReadOnlyList<string> options, string fallback) =>
-        value is not null && options.Contains(value, StringComparer.Ordinal) ? value : fallback;
-
-    private static void ReplaceWords(ObservableCollection<string> target, IEnumerable<string>? source)
-    {
-        target.Clear();
-        if (source is null)
-        {
-            return;
-        }
-
-        foreach (string word in source.Where(w => !string.IsNullOrWhiteSpace(w)))
-        {
-            target.Add(word);
         }
     }
 
