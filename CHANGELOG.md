@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Stale-Cache transparency (REL-001, issues #220/#223)**: `GET /api/v1/vacancies` now returns `is_stale_cache` and `last_refreshed_at` in `PagedResult<T>` when the catalog falls back to a ≤12-hour snapshot; the «База вакансій» tab shows a dedicated freshness label. Cache age is checked through an injectable `TimeProvider`.
 - **Multi-site simultaneous parsing** (`POST /api/v1/site-searches/batch`, `GET /api/v1/site-searches/batch/{id}`): users can enable/disable any subset of the 4 supported platforms (**DOU**, **Work.ua**, **Djinni**, **Robota.ua**) via per-site checkboxes, configure filters and page ranges independently for each site, and run a parallel batch crawl with live per-site progress and partial-failure resilience. Single-site requests continue to use `POST /api/v1/site-searches`.
 - **Dedicated «База вакансій» tab** (`DatabasePage` / `DatabaseViewModel`): loads and displays the full database of vacancies across all 4 platforms upon tab switch, providing cross-site source toggles with live counts, debounced full-text search, canonical `CategoryGroup` and dynamic category/location filters, work format, experience, cross-currency salary filtering (`USD`/`UAH`/`EUR`), publication freshness, active/archived status, saved/viewed filters, white-list (`Any`/`All`) & ban-list, 13 sorting options, and real JSON export/import.
 - **Bidirectional client-server vacancy DB synchronization & offline mode** (`POST /api/v1/vacancies/sync`, `ClientVacancyDB`, `ClientSyncStateDB`, `EfLocalVacancyStore`, `VacancySyncService`, `OfflineSiteCollector`): client stores vacancies locally in SQLite with `IsSynced`/`LocalUpdatedAt` tracking and automatic legacy schema upgrade; supports offline collection (direct DOU RSS & Djinni JSON-LD) and offline category edits; exchanges separately collected data bidirectionally with the server (deduplication by `(Source, ExternalId)` / `Id` / `SourceUrl`, Last-Write-Wins conflict resolution on `LastSeenAt` while preserving fuller descriptions) automatically on app start / network reconnect and manually from «База вакансій» and «Системні налаштування».
@@ -25,6 +26,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - Пошук каталогу знаходить кирилицю незалежно від регістру («бухгалтер» → «Бухгалтер») на SQLite і MSSQL завдяки `SearchText`.
 - Ключ кешу каталогу враховує всі фільтри, `sortBy` і `sortOrder`; фільтр локації більше не підміняється `null`, а Stale-Cache зберігає лише «чисту» першу сторінку без фільтрів.
+- Інвалідація каталогу очищує знімок Stale-Cache і мітку часу: після неї старі дані більше не видаються як свіжі (REL-001).
 
 ### Refactoring
 - **HTML parsing helpers deduplication** (*Extract Class*): Moved `Load`, `Text` and `Clean`, copied across `WorkUaParser`, `DouParser` and `DjinniParser`, into one shared `Html` class (removes the duplicated block `WorkUaParser.cs:101-118` ↔ `DouParser.cs:128-144` reported by SonarQube Cloud).
