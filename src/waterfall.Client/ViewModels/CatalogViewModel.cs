@@ -10,6 +10,7 @@
 // AI: на прохання Дениса — мультивибір сфер, мов і зайнятості Work.ua (коди звірено з сайтом 15.11.2026), «Для студентів», «Включно без ЗП», режим вайт-листа «Усі / Будь-яке», «Приховати переглянуті», стартова сторінка пошуку (issue #62); перевірено: CatalogViewModelTests і CatalogSiteSearchTests, самоперевірка автора (§8)
 
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -19,6 +20,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Collections;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Filters;
 using Waterfall.Client.Models.SiteSearch;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
@@ -75,7 +77,21 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     private readonly ILocalVacancyStore? _localVacancyStore;
     private readonly IOfflineSiteCollector? _offlineCollector;
     private readonly IFileDialogService? _fileDialog;
+    private readonly IFilterStateStore _filterStateStore;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, double?> _distanceCache = new();
+
+    private const string FilterStateKey = "waterfall.filters.catalog";
+
+    private static readonly HashSet<string> PersistedFilterProperties = new(StringComparer.Ordinal)
+    {
+        nameof(SelectedSortOption), nameof(SelectedSourceFilter), nameof(SelectedSalaryCurrency),
+        nameof(SelectedFormat), nameof(SelectedCategory), nameof(UnifiedCompanyFilter), nameof(SkillFilter),
+        nameof(MinSalaryFilter), nameof(MaxSalaryFilter), nameof(UnifiedTitleOnly), nameof(UnifiedOnlyWithSalary),
+        nameof(UnifiedOnlyActive), nameof(UnifiedHideViewed), nameof(UnifiedIncludeNoSalary),
+        nameof(WhiteListMatchAll), nameof(UnifiedIsRemote)
+    };
+
+    private bool _isApplyingFilterState;
 
     public CatalogViewModel(
         IHttpGatewayService gateway,
@@ -86,7 +102,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         IAuthTokenStore? tokenStore = null,
         ILocalVacancyStore? localVacancyStore = null,
         IOfflineSiteCollector? offlineCollector = null,
-        IFileDialogService? fileDialog = null)
+        IFileDialogService? fileDialog = null,
+        IFilterStateStore? filterStateStore = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -97,6 +114,7 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         _localVacancyStore = localVacancyStore;
         _offlineCollector = offlineCollector;
         _fileDialog = fileDialog;
+        _filterStateStore = filterStateStore ?? NullFilterStateStore.Instance;
         CanTrackViews = tokenStore is null;
         Selection = new VacancySelectionCoordinator(messenger, () => CanTrackViews, () => _vacancies);
         Selection.PropertyChanged += OnSelectionPropertyChanged;
@@ -160,6 +178,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
                 _ = vm.ExecuteLocalFilterAndSortAsync(updateBanner: true);
             }
         });
+
+        InitializeFilterStatePersistence();
     }
 
     private readonly BulkObservableCollection<VacancyItemViewModel> _vacancies = new();
@@ -3115,6 +3135,134 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         else
         {
             item.IsDismissing = false;
+        }
+    }
+
+    // ==================== REL-002: збереження фільтрів між запусками ====================
+
+    private void InitializeFilterStatePersistence()
+    {
+        RestoreFilterState();
+        PropertyChanged += OnFilterPropertyChanged;
+        WhiteListWords.CollectionChanged += OnFilterWordsChanged;
+        BanListWords.CollectionChanged += OnFilterWordsChanged;
+    }
+
+    private void RestoreFilterState()
+    {
+        string? json = _filterStateStore.Get(FilterStateKey);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return;
+        }
+
+        try
+        {
+            CatalogFilterState? state = JsonSerializer.Deserialize(json, ClientJsonContext.Default.CatalogFilterState);
+            if (state is null || state.Version != 1)
+            {
+                return;
+            }
+
+            _isApplyingFilterState = true;
+            try
+            {
+                SelectedSortOption = Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+                SelectedSourceFilter = Pick(state.SelectedSourceFilter, SourceFilterOptions, SourceFilterOptions[0]);
+                SelectedSalaryCurrency = Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+                SelectedFormat = Pick(state.SelectedFormat, FormatOptions, FormatOptions[0]);
+                SelectedCategory = Pick(state.SelectedCategory, CategoryOptions, CategoryOptions[0]);
+                UnifiedCompanyFilter = state.UnifiedCompanyFilter ?? string.Empty;
+                SkillFilter = state.SkillFilter ?? string.Empty;
+                MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
+                MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
+                UnifiedTitleOnly = state.UnifiedTitleOnly;
+                UnifiedOnlyWithSalary = state.UnifiedOnlyWithSalary;
+                UnifiedOnlyActive = state.UnifiedOnlyActive;
+                UnifiedHideViewed = CanTrackViews && state.UnifiedHideViewed;
+                UnifiedIncludeNoSalary = state.UnifiedIncludeNoSalary;
+                WhiteListMatchAll = state.WhiteListMatchAll;
+                UnifiedIsRemote = state.UnifiedIsRemote;
+                ReplaceWords(WhiteListWords, state.WhiteListWords);
+                ReplaceWords(BanListWords, state.BanListWords);
+            }
+            finally
+            {
+                _isApplyingFilterState = false;
+            }
+        }
+        catch (JsonException)
+        {
+            // Пошкоджений знімок ігноруємо: застосунок стартує зі значеннями за замовчуванням.
+        }
+    }
+
+    private void SaveFilterState()
+    {
+        if (_isApplyingFilterState)
+        {
+            return;
+        }
+
+        CatalogFilterState state = new()
+        {
+            SelectedSortOption = SelectedSortOption,
+            SelectedSourceFilter = SelectedSourceFilter,
+            SelectedSalaryCurrency = SelectedSalaryCurrency,
+            SelectedFormat = SelectedFormat,
+            SelectedCategory = SelectedCategory,
+            UnifiedCompanyFilter = UnifiedCompanyFilter,
+            SkillFilter = SkillFilter,
+            MinSalaryFilter = MinSalaryFilter,
+            MaxSalaryFilter = MaxSalaryFilter,
+            UnifiedTitleOnly = UnifiedTitleOnly,
+            UnifiedOnlyWithSalary = UnifiedOnlyWithSalary,
+            UnifiedOnlyActive = UnifiedOnlyActive,
+            UnifiedHideViewed = UnifiedHideViewed,
+            UnifiedIncludeNoSalary = UnifiedIncludeNoSalary,
+            WhiteListMatchAll = WhiteListMatchAll,
+            UnifiedIsRemote = UnifiedIsRemote,
+            WhiteListWords = [.. WhiteListWords],
+            BanListWords = [.. BanListWords]
+        };
+
+        try
+        {
+            _filterStateStore.Set(FilterStateKey, JsonSerializer.Serialize(state, ClientJsonContext.Default.CatalogFilterState));
+        }
+        catch
+        {
+            // Збереження фільтрів не має блокувати роботу застосунку (наприклад, повний диск).
+        }
+    }
+
+    private void OnFilterPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_isApplyingFilterState && e.PropertyName is not null && PersistedFilterProperties.Contains(e.PropertyName))
+        {
+            SaveFilterState();
+        }
+    }
+
+    private void OnFilterWordsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        SaveFilterState();
+    }
+
+    private static string Pick(string? value, IReadOnlyList<string> options, string fallback) =>
+        value is not null && options.Contains(value, StringComparer.Ordinal) ? value : fallback;
+
+    private static void ReplaceWords(ObservableCollection<string> target, IEnumerable<string>? source)
+    {
+        target.Clear();
+        if (source is null)
+        {
+            return;
+        }
+
+        foreach (string word in source.Where(w => !string.IsNullOrWhiteSpace(w)))
+        {
+            target.Add(word);
         }
     }
 
