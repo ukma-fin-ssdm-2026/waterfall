@@ -44,6 +44,7 @@ public static class MauiProgram
         builder.Services.AddSingleton(SecureStorage.Default);
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IUrlLauncher, MauiUrlLauncher>();
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IFileDialogService, MauiFileDialogService>();
+        builder.Services.AddSingleton<Waterfall.Client.Interfaces.IFilterStateStore, PreferencesFilterStateStore>();
         builder.Services.AddHttpClient();
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.ILocalGeoCacheService, Waterfall.Client.Services.EfLocalGeoCacheService>();
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.ILocalVacancyStore>(_ =>

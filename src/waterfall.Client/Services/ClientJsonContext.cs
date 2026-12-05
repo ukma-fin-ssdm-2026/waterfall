@@ -6,6 +6,7 @@ using Waterfall.Client.Models.Ai;
 using Waterfall.Client.Models.Analytics;
 using Waterfall.Client.Models.Auth;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Filters;
 using Waterfall.Client.Models.Geo;
 using Waterfall.Client.Models.Profile;
 using Waterfall.Client.Models.SavedVacancies;
@@ -46,6 +47,8 @@ namespace Waterfall.Client.Services;
 [JsonSerializable(typeof(List<SavedVacancyDto>))]
 [JsonSerializable(typeof(SavedVacancyDto))]
 [JsonSerializable(typeof(SaveVacancyRequest))]
+[JsonSerializable(typeof(CatalogFilterState))]
+[JsonSerializable(typeof(DatabaseFilterState))]
 [JsonSerializable(typeof(LoginRequest))]
 [JsonSerializable(typeof(RegisterRequest))]
 [JsonSerializable(typeof(AuthResponse))]
