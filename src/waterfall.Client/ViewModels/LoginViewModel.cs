@@ -2,12 +2,14 @@
 
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Helpers;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Auth;
+using Waterfall.Client.Models.Profile;
 using Waterfall.Client.Services;
 
 namespace Waterfall.Client.ViewModels;
@@ -33,6 +35,7 @@ public partial class LoginViewModel : ObservableObject
     private readonly IDistanceCalculatorService? _distanceService;
     private readonly IMessenger? _messenger;
     private readonly IAddressAutocompleteService? _autocompleteService;
+    private readonly IFileDialogService? _fileDialog;
     private CancellationTokenSource? _autocompleteCts;
     private bool _isSelectingSuggestion;
     private bool _restoreStarted;
@@ -43,7 +46,8 @@ public partial class LoginViewModel : ObservableObject
         TimeProvider time,
         IDistanceCalculatorService? distanceService = null,
         IMessenger? messenger = null,
-        IAddressAutocompleteService? autocompleteService = null)
+        IAddressAutocompleteService? autocompleteService = null,
+        IFileDialogService? fileDialog = null)
     {
         _gateway = gateway;
         _tokens = tokens;
@@ -51,6 +55,7 @@ public partial class LoginViewModel : ObservableObject
         _distanceService = distanceService;
         _messenger = messenger;
         _autocompleteService = autocompleteService;
+        _fileDialog = fileDialog;
         SelectedRole = Roles[0];
         // Адреса не відображається і не підтягується, поки користувач не увійшов у систему (завантажується з БД після входу)
         UserAddress = string.Empty;
@@ -445,17 +450,114 @@ public partial class LoginViewModel : ObservableObject
     }
 
     // ===== Імпорт та експорт прогресу/статистики (FR-013) =====
-    // # Mock
-    [RelayCommand]
-    private void ExportProgress() => StatusMessage = "Дані профілю (збережені вакансії, історія, статистика) успішно експортовано у profile_backup.json";
 
-    // # Mock
-    [RelayCommand]
-    private void ImportProgress()
+    private static string DefaultProgressPath()
     {
-        SavedVacanciesCount++;
-        RecentSearches.Insert(0, "Imported search query");
-        StatusMessage = "Дані профілю успішно відновлено з резервного файлу. Статистику оновлено.";
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Waterfall");
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, "profile_backup.json");
+    }
+
+    [RelayCommand]
+    private async Task ExportProgressAsync()
+    {
+        if (!IsLoggedIn)
+        {
+            StatusMessage = "Спочатку увійдіть у систему, щоб експортувати прогрес.";
+            return;
+        }
+
+        string? path = _fileDialog is not null
+            ? await _fileDialog.PickJsonFileToSaveAsync("profile_backup.json")
+            : DefaultProgressPath();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        await ExportProgressToAsync(path);
+    }
+
+    /// <summary>Експорт у заданий шлях; публічний для тестів без нативного діалогу.</summary>
+    public async Task ExportProgressToAsync(string path)
+    {
+        try
+        {
+            UserProgressBackupDto backup = await _gateway.ExportProgressAsync();
+            string? directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            string json = JsonSerializer.Serialize(backup, ClientJsonContext.Default.UserProgressBackupDto);
+            await File.WriteAllTextAsync(path, json, CancellationToken.None);
+            StatusMessage = $"Прогрес експортовано у {path}.";
+        }
+        catch (ApiException ex)
+        {
+            StatusMessage = ex.Message;
+        }
+        catch (IOException ex)
+        {
+            StatusMessage = $"Не вдалося записати файл: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportProgressAsync()
+    {
+        if (_fileDialog is null)
+        {
+            return;
+        }
+
+        string? path = await _fileDialog.PickJsonFileToOpenAsync();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        await ImportProgressFromAsync(path);
+    }
+
+    /// <summary>Імпорт із заданого файлу; публічний для тестів без нативного діалогу.</summary>
+    public async Task ImportProgressFromAsync(string path)
+    {
+        if (!IsLoggedIn)
+        {
+            StatusMessage = "Спочатку увійдіть у систему, щоб відновити прогрес.";
+            return;
+        }
+
+        try
+        {
+            string json = await File.ReadAllTextAsync(path, CancellationToken.None);
+            UserProgressBackupDto? backup = JsonSerializer.Deserialize(json, ClientJsonContext.Default.UserProgressBackupDto);
+            if (backup is null || backup.Version != 1)
+            {
+                StatusMessage = "Файл резервної копії має невідомий формат або версію.";
+                return;
+            }
+
+            ImportProgressResultDto result = await _gateway.ImportProgressAsync(backup);
+            await LoadPersonalStatsAsync();
+            StatusMessage = result.TotalImported == 0
+                ? "У файлі не знайдено нових даних — профіль без змін."
+                : $"Відновлено: збережених {result.SavedImported}, пошуків {result.SearchesImported}, переглядів {result.ViewsImported}.";
+        }
+        catch (JsonException)
+        {
+            StatusMessage = "Не вдалося прочитати файл резервної копії: пошкоджений JSON.";
+        }
+        catch (ApiException ex)
+        {
+            StatusMessage = ex.Message;
+        }
+        catch (IOException ex)
+        {
+            StatusMessage = $"Не вдалося прочитати файл: {ex.Message}";
+        }
     }
 
     /// <summary>
