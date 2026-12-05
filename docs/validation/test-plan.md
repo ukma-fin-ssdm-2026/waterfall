@@ -44,8 +44,9 @@ ID кейсів (TP-xx) вписано в стовпець «Тестові ви
 | TP-23 | Мультисайтовий парсинг: одночасний запуск 1–4 сайтів, ізоляція збою одного сайту, валідація дублікатів і ліміту | Модульний / Інтеграційний | Позитивний / Негативний | Автотест: `SiteSearchServiceTests.StartBatch_*`, `SiteSearchesControllerTests.StartBatch_*`, `CatalogMultiSiteSearchTests` | Денис | US-011 (Test-42…44) |
 | TP-24 | Повна база вакансій: завантаження всіх сторінок 4 сайтів, крос-сайтові фільтри, сортування, JSON експорт/імпорт | Модульний / Інтеграційний | Позитивний / Негативний | Автотест: `DatabaseViewModelTests` | Денис | US-012 (Test-45…46) |
 | TP-25 | Двостороння синхронізація БД вакансій: офлайн-збір DOU/Djinni, обмін клієнт ↔ сервер без дублів, Last-Write-Wins і апгрейд старої SQLite схеми | Інтеграційний | Позитивний / Негативний | Автотест: `VacancySyncTests`, `DatabaseViewModelTests.OfflineFallback_*`, `EfVacancyRepositoryTests.SyncMergeAsync_*`, `VacancyServiceTests.SyncVacanciesAsync_*`, `VacanciesControllerTests.Sync_*` | Денис | US-013 (Test-48…50) |
+| TP-28 | Експорт/імпорт прогресу користувача: JSON-знімок без адреси, ідемпотентний merge, відхилення 400 при перевищенні лімітів чи невідомій версії, файловий round-trip у `LoginViewModel` | Модульний / Інтеграційний | Позитивний / Негативний | Автотест: `UserProgressServiceTests`, `ProgressControllerTests`, `EfSearchQueryRepositoryTests.GetAllForUserAsync_*`, `LoginViewModelTests.ExportAndImportProgress_*` | Денис | FR-013 (Test-52) |
 
-З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-25) автоматизовані й виконуються у CI.
+З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-25, TP-28) автоматизовані й виконуються у CI.
 
 ## Прогалини простежуваності (оновлено)
 
