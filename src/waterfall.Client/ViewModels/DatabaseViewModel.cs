@@ -2,6 +2,7 @@
 
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -10,6 +11,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Collections;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Filters;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
 using Waterfall.Repository.Entities;
@@ -53,6 +55,21 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     private int _openGeneration;
     private int _filterGeneration;
 
+    private readonly IFilterStateStore _filterStateStore;
+    private const string FilterStateKey = "waterfall.filters.database";
+
+    private static readonly HashSet<string> PersistedFilterProperties = new(StringComparer.Ordinal)
+    {
+        nameof(SearchText), nameof(IncludeDou), nameof(IncludeWorkUa), nameof(IncludeDjinni), nameof(IncludeRobotaUa),
+        nameof(SelectedCategoryGroup), nameof(SelectedCategory), nameof(SelectedWorkFormat), nameof(SelectedExperience),
+        nameof(SelectedLocation), nameof(LocationFilter), nameof(CompanyFilter), nameof(SkillsFilter),
+        nameof(MinSalaryFilter), nameof(MaxSalaryFilter), nameof(SelectedSalaryCurrency), nameof(SelectedFreshness),
+        nameof(SelectedStatus), nameof(SelectedSortOption), nameof(OnlyWithSalary), nameof(IncludeNoSalary),
+        nameof(OnlySaved), nameof(HideViewed), nameof(TitleOnly), nameof(WhiteListMatchAll)
+    };
+
+    private bool _isApplyingFilterState;
+
     public DatabaseViewModel(
         IHttpGatewayService gateway,
         IMessenger messenger,
@@ -62,7 +79,8 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         ILocalVacancyStore? localStore = null,
         IVacancySyncService? syncService = null,
         IFileDialogService? fileDialog = null,
-        IAuthTokenStore? tokenStore = null)
+        IAuthTokenStore? tokenStore = null,
+        IFilterStateStore? filterStateStore = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -73,6 +91,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         _syncService = syncService;
         _fileDialog = fileDialog;
         _tokenStore = tokenStore;
+        _filterStateStore = filterStateStore ?? NullFilterStateStore.Instance;
         CanTrackViews = tokenStore is null;
         Selection = new VacancySelectionCoordinator(messenger, () => CanTrackViews, () => _vacancies);
 
@@ -157,6 +176,8 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
                 _ = vm.RefreshAuthStatusAsync(CancellationToken.None);
             }
         });
+
+        InitializeFilterStatePersistence();
     }
 
     /// <summary>
@@ -1819,6 +1840,161 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         else
         {
             item.IsDismissing = false;
+        }
+    }
+
+    // ==================== REL-002: збереження фільтрів між запусками ====================
+
+    private void InitializeFilterStatePersistence()
+    {
+        RestoreFilterState();
+        PropertyChanged += OnFilterPropertyChanged;
+        WhiteListWords.CollectionChanged += OnFilterWordsChanged;
+        BanListWords.CollectionChanged += OnFilterWordsChanged;
+    }
+
+    private void RestoreFilterState()
+    {
+        string? json = _filterStateStore.Get(FilterStateKey);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return;
+        }
+
+        try
+        {
+            DatabaseFilterState? state = JsonSerializer.Deserialize(json, ClientJsonContext.Default.DatabaseFilterState);
+            if (state is null || state.Version != 1)
+            {
+                return;
+            }
+
+            _isApplyingFilterState = true;
+            try
+            {
+                SearchText = state.SearchText ?? string.Empty;
+                IncludeDou = state.IncludeDou;
+                IncludeWorkUa = state.IncludeWorkUa;
+                IncludeDjinni = state.IncludeDjinni;
+                IncludeRobotaUa = state.IncludeRobotaUa;
+                SelectedCategoryGroup = Pick(state.SelectedCategoryGroup, CategoryGroupOptions, CategoryGroupOptions[0]);
+                SelectedCategory = PickDynamic(state.SelectedCategory, AvailableCategories, "Усі категорії");
+                SelectedWorkFormat = Pick(state.SelectedWorkFormat, WorkFormatOptions, WorkFormatOptions[0]);
+                SelectedExperience = Pick(state.SelectedExperience, ExperienceOptions, ExperienceOptions[0]);
+                SelectedLocation = PickDynamic(state.SelectedLocation, AvailableLocations, "Усі міста");
+                LocationFilter = state.LocationFilter ?? string.Empty;
+                CompanyFilter = state.CompanyFilter ?? string.Empty;
+                SkillsFilter = state.SkillsFilter ?? string.Empty;
+                MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
+                MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
+                SelectedSalaryCurrency = Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+                SelectedFreshness = Pick(state.SelectedFreshness, FreshnessOptions, FreshnessOptions[0]);
+                SelectedStatus = Pick(state.SelectedStatus, StatusOptions, StatusOptions[0]);
+                SelectedSortOption = Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+                OnlyWithSalary = state.OnlyWithSalary;
+                IncludeNoSalary = state.IncludeNoSalary;
+                OnlySaved = CanTrackViews && state.OnlySaved;
+                HideViewed = CanTrackViews && state.HideViewed;
+                TitleOnly = state.TitleOnly;
+                WhiteListMatchAll = state.WhiteListMatchAll;
+                ReplaceWords(WhiteListWords, state.WhiteListWords);
+                ReplaceWords(BanListWords, state.BanListWords);
+            }
+            finally
+            {
+                _isApplyingFilterState = false;
+            }
+        }
+        catch (JsonException)
+        {
+            // Пошкоджений знімок ігноруємо.
+        }
+    }
+
+    private void SaveFilterState()
+    {
+        if (_isApplyingFilterState)
+        {
+            return;
+        }
+
+        DatabaseFilterState state = new()
+        {
+            SearchText = SearchText,
+            IncludeDou = IncludeDou,
+            IncludeWorkUa = IncludeWorkUa,
+            IncludeDjinni = IncludeDjinni,
+            IncludeRobotaUa = IncludeRobotaUa,
+            SelectedCategoryGroup = SelectedCategoryGroup,
+            SelectedCategory = SelectedCategory,
+            SelectedWorkFormat = SelectedWorkFormat,
+            SelectedExperience = SelectedExperience,
+            SelectedLocation = SelectedLocation,
+            LocationFilter = LocationFilter,
+            CompanyFilter = CompanyFilter,
+            SkillsFilter = SkillsFilter,
+            MinSalaryFilter = MinSalaryFilter,
+            MaxSalaryFilter = MaxSalaryFilter,
+            SelectedSalaryCurrency = SelectedSalaryCurrency,
+            SelectedFreshness = SelectedFreshness,
+            SelectedStatus = SelectedStatus,
+            SelectedSortOption = SelectedSortOption,
+            OnlyWithSalary = OnlyWithSalary,
+            IncludeNoSalary = IncludeNoSalary,
+            OnlySaved = OnlySaved,
+            HideViewed = HideViewed,
+            TitleOnly = TitleOnly,
+            WhiteListMatchAll = WhiteListMatchAll,
+            WhiteListWords = [.. WhiteListWords],
+            BanListWords = [.. BanListWords]
+        };
+
+        try
+        {
+            _filterStateStore.Set(FilterStateKey, JsonSerializer.Serialize(state, ClientJsonContext.Default.DatabaseFilterState));
+        }
+        catch
+        {
+            // Збереження фільтрів не має блокувати роботу застосунку.
+        }
+    }
+
+    private void OnFilterPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_isApplyingFilterState && e.PropertyName is not null && PersistedFilterProperties.Contains(e.PropertyName))
+        {
+            SaveFilterState();
+        }
+    }
+
+    private void OnFilterWordsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        SaveFilterState();
+    }
+
+    private static string Pick(string? value, IReadOnlyList<string> options, string fallback) =>
+        value is not null && options.Contains(value, StringComparer.Ordinal) ? value : fallback;
+
+    /// <summary>
+    /// Категорії й міста заповнюються після завантаження БД, тож на етапі відновлення перевіряємо їх
+    /// лише якщо перелік уже відомий; інакше зберігаємо значення й даємо Picker підхопити його пізніше.
+    /// </summary>
+    private static string PickDynamic(string? value, IReadOnlyList<string> options, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback
+        : options.Count > 1 && !options.Contains(value, StringComparer.Ordinal) ? fallback
+        : value;
+
+    private static void ReplaceWords(ObservableCollection<string> target, IEnumerable<string>? source)
+    {
+        target.Clear();
+        if (source is null)
+        {
+            return;
+        }
+
+        foreach (string word in source.Where(w => !string.IsNullOrWhiteSpace(w)))
+        {
+            target.Add(word);
         }
     }
 

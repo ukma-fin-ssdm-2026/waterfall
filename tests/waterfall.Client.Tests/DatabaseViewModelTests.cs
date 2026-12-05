@@ -160,6 +160,50 @@ public sealed class DatabaseViewModelTests : IDisposable
     }
 
     [Fact]
+    public void FilterChanges_ArePersistedAndRestoredInNewViewModel()
+    {
+        InMemoryFilterStateStore store = new();
+        using DatabaseViewModel first = new(_gateway, _messenger, _time, localStore: _localStore, filterStateStore: store);
+
+        first.SearchText = "Python";
+        first.SelectedSortOption = first.SortOptions[1];
+        first.IncludeDou = false;
+        first.SkillsFilter = "C#";
+        first.WhiteListWords.Add("Kafka");
+        first.BanListWords.Add("Java");
+
+        Assert.True(store.Values.ContainsKey("waterfall.filters.database"));
+        using DatabaseViewModel restored = new(_gateway, _messenger, _time, localStore: _localStore, filterStateStore: store);
+        Assert.Equal("Python", restored.SearchText);
+        Assert.Equal(first.SortOptions[1], restored.SelectedSortOption);
+        Assert.False(restored.IncludeDou);
+        Assert.Equal("C#", restored.SkillsFilter);
+        Assert.Equal(["Kafka"], restored.WhiteListWords);
+        Assert.Equal(["Java"], restored.BanListWords);
+    }
+
+    [Fact]
+    public void RestoredFilters_IgnoreUnknownPickerValues_AndRoleGatedFlags()
+    {
+        InMemoryFilterStateStore store = new();
+        store.Set("waterfall.filters.database", """
+            { "version": 1, "selectedStatus": "Unknown status", "selectedSortOption": "Unknown sort", "onlySaved": true, "hideViewed": true }
+            """);
+
+        using DatabaseViewModel restored = new(
+            _gateway, _messenger, _time,
+            localStore: _localStore,
+            tokenStore: new InMemoryTokenStore(),
+            filterStateStore: store);
+
+        Assert.Equal(restored.StatusOptions[0], restored.SelectedStatus);
+        Assert.Equal(restored.SortOptions[0], restored.SelectedSortOption);
+        Assert.False(restored.CanTrackViews);
+        Assert.False(restored.OnlySaved);
+        Assert.False(restored.HideViewed);
+    }
+
+    [Fact]
     public async Task EnsureLoaded_FetchesAllPagesAcrossFourSites_AndUpdatesCountsAndPickers()
     {
         List<VacancyDto> items = SampleFourSiteVacancies();
