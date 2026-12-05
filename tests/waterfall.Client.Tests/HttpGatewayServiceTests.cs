@@ -69,6 +69,22 @@ public class HttpGatewayServiceTests
         Assert.Equal(21, page.TotalCount);
     }
 
+    [Fact]
+    public async Task GetVacancies_DeserializesStaleCacheMetadata()
+    {
+        _server.Respond(HttpStatusCode.OK, """
+            {
+              "items": [], "totalCount": 0, "page": 1, "pageSize": 20,
+              "isStaleCache": true, "lastRefreshedAt": "2026-12-05T09:30:00+00:00"
+            }
+            """);
+
+        var page = await _gateway.GetVacanciesAsync(null, page: 1, pageSize: 20);
+
+        Assert.True(page.IsStaleCache);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-05T09:30:00+00:00"), page.LastRefreshedAt);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("   ")]
