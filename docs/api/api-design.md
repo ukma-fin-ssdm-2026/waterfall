@@ -67,9 +67,10 @@
 
 ### 2.4. Ресурс Profile (Профіль користувача)
 - **Кінцева точка (URI):** `/api/v1/profile`
-- **Опис:** Персональні дані користувача — домашня/поточна адреса, яка використовується для розрахунку відстані до вакансій. Доступ лише з JWT; історія переглядів та пошукових запитів.
+- **Опис:** Персональні дані користувача — домашня/поточна адреса, яка використовується для розрахунку відстані до вакансій, історія переглядів та пошукових запитів, а також експорт/імпорт особистого прогресу (FR-013). Доступ лише з JWT (`user_id` береться виключно з токена).
 - **Атрибути (`UserAddressDto`):**
   - `address` (string/null, до 300 символів): Адреса користувача; під час збереження обрізаються зайві пробіли, порожня адреса відхиляється `400`.
+- **Експорт/імпорт прогресу (`UserProgressBackupDto` / `ImportProgressResultDto`):** версіонований JSON-знімок (`version = 1`, `exportedAt`) збережених вакансій (до 500), історії пошуків (до 500), переглядів (до 1000) та інформаційного знімка статистики (`stats`, перераховується після імпорту). Домашня адреса (`UserPersonalData`) до файлу не включається (PII, FR-015/SEC-001). Імпорт виконується як ідемпотентне злиття (merge) з пропуском дублікатів і неіснуючих вакансій; перевищення лімітів або невідома версія відхиляються `400`.
 - **Зв'язки:** Запис у `UserPersonalData` (1:1 з користувачем); адреса передається клієнтському `GeoDistanceService`.
 
 ### 2.5. Ресурс Geo (Геокодування та геокеш)
@@ -122,6 +123,8 @@
 | **POST** | `/api/v1/profile/searches` | Записати пошуковий запит | `RecordSearchRequest` | `202 Accepted`, `204 No Content` | `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
 | **DELETE** | `/api/v1/profile/searches` | Очистити історію пошукових запитів | — (JWT) | `204 No Content` | `401 Unauthorized` |
 | **POST** | `/api/v1/profile/views` | Відправити запис про перегляд вакансії | `RecordVacancyViewRequest` | `202 Accepted` | `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
+| **GET** | `/api/v1/profile/progress` | Експортувати прогрес користувача (збережені, пошуки, перегляди, статистика) | — (JWT) | `200 OK` (`UserProgressBackupDto`) | `401 Unauthorized` |
+| **POST** | `/api/v1/profile/progress` | Імпортувати прогрес користувача (ідемпотентне злиття) | `UserProgressBackupDto` | `200 OK` (`ImportProgressResultDto`) | `400 Bad Request`, `401 Unauthorized` |
 | **GET** | `/api/v1/geo/coordinates` | Координати адреси | — (`?address=`) | `200 OK` (`CoordinatesDto`) | `400 Bad Request`, `404 Not Found` |
 | **POST** | `/api/v1/geo/sync` | Двостороння синхронізація геокешу | `GeoSyncRequestDto` | `200 OK` (`GeoSyncResponseDto`) | `400 Bad Request`, `401 Unauthorized` |
 | **POST** | `/api/v1/site-searches` | Запустити пошук на одному сайті за фільтрами | `SiteSearchRequest` | `202 Accepted` (`SiteSearchStatusDto`, + `Location`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` |

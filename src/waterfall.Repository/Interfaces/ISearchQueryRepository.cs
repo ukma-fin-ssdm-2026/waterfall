@@ -15,6 +15,9 @@ public interface ISearchQueryRepository
     /// <summary>Останні <paramref name="limit"/> запитів користувача в порядку спадання часу запиту.</summary>
     Task<IReadOnlyList<SearchQueryDB>> GetRecentAsync(Guid userId, int limit, CancellationToken ct = default);
 
+    /// <summary>Уся історія запитів користувача — для експорту прогресу та дедуплікації при імпорті (FR-013).</summary>
+    Task<IReadOnlyList<SearchQueryDB>> GetAllForUserAsync(Guid userId, CancellationToken ct = default);
+
     /// <summary>Останній за часом запит користувача; застосовується для запобігання запису послідовних повторів того самого запиту.</summary>
     Task<SearchQueryDB?> GetLatestAsync(Guid userId, CancellationToken ct = default);
 

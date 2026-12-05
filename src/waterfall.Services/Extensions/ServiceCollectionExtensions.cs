@@ -34,6 +34,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserProfileService, UserProfileService>();
         services.AddScoped<IGeoLocationService, GeoLocationService>();
         services.AddScoped<IUserStatsService, UserStatsService>();
+        services.AddScoped<IUserProgressService, UserProgressService>();
 
         // Налаштування ШІ-консультанта: секцію прив'язує шар API, а тут даємо робочі значення за замовчуванням
         services.AddOptions<AiConsultantOptions>();

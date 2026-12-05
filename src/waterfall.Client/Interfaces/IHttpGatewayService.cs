@@ -4,6 +4,7 @@ using Waterfall.Client.Models.Ai;
 using Waterfall.Client.Models.Analytics;
 using Waterfall.Client.Models.Auth;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Profile;
 using Waterfall.Client.Models.SavedVacancies;
 using Waterfall.Client.Models.SiteSearch;
 using Waterfall.Client.Models.Vacancies;
@@ -110,6 +111,12 @@ public interface IHttpGatewayService
     /// Отримати особисту статистику активності користувача (FR-007, US-008).
     /// </summary>
     Task<Waterfall.Client.Models.Profile.UserStatsDto?> GetPersonalStatsAsync(CancellationToken ct = default);
+
+    /// <summary>Експортувати прогрес користувача у версійований знімок (FR-013).</summary>
+    Task<UserProgressBackupDto> ExportProgressAsync(CancellationToken ct = default);
+
+    /// <summary>Злити знімок прогресу у профіль поточного користувача (FR-013).</summary>
+    Task<ImportProgressResultDto> ImportProgressAsync(UserProgressBackupDto backup, CancellationToken ct = default);
 
     /// <summary>
     /// Записати виконаний пошуковий запит в історію (FR-007).

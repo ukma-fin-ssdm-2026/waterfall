@@ -173,6 +173,32 @@ public sealed class FakeUserStatsService : IUserStatsService
     }
 }
 
+public sealed class FakeUserProgressService : IUserProgressService
+{
+    public UserProgressBackupDto BackupToReturn { get; set; } = new();
+    public ImportProgressResultDto ImportResult { get; set; } = new() { SavedImported = 1 };
+    public Exception? Error { get; set; }
+    public List<(string Action, Guid UserId)> Calls { get; } = [];
+    public UserProgressBackupDto? ImportedBackup { get; private set; }
+
+    public Task<UserProgressBackupDto> ExportAsync(Guid userId, CancellationToken ct = default)
+    {
+        Calls.Add(("export", userId));
+        return Error is not null
+            ? Task.FromException<UserProgressBackupDto>(Error)
+            : Task.FromResult(BackupToReturn);
+    }
+
+    public Task<ImportProgressResultDto> ImportAsync(Guid userId, UserProgressBackupDto backup, CancellationToken ct = default)
+    {
+        Calls.Add(("import", userId));
+        ImportedBackup = backup;
+        return Error is not null
+            ? Task.FromException<ImportProgressResultDto>(Error)
+            : Task.FromResult(ImportResult);
+    }
+}
+
 public static class ControllerTestContext
 {
     public static void Setup(
