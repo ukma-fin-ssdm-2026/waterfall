@@ -468,7 +468,7 @@ public partial class LoginViewModel : ObservableObject
         }
 
         string? path = _fileDialog is not null
-            ? await _fileDialog.PickJsonFileToSaveAsync("profile_backup.json")
+            ? await _fileDialog.PickJsonFileToSaveAsync("profile_backup.json", CancellationToken.None)
             : DefaultProgressPath();
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -483,7 +483,7 @@ public partial class LoginViewModel : ObservableObject
     {
         try
         {
-            UserProgressBackupDto backup = await _gateway.ExportProgressAsync();
+            UserProgressBackupDto backup = await _gateway.ExportProgressAsync(CancellationToken.None);
             string? directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
             {
@@ -512,7 +512,7 @@ public partial class LoginViewModel : ObservableObject
             return;
         }
 
-        string? path = await _fileDialog.PickJsonFileToOpenAsync();
+        string? path = await _fileDialog.PickJsonFileToOpenAsync(CancellationToken.None);
         if (string.IsNullOrWhiteSpace(path))
         {
             return;
@@ -540,7 +540,7 @@ public partial class LoginViewModel : ObservableObject
                 return;
             }
 
-            ImportProgressResultDto result = await _gateway.ImportProgressAsync(backup);
+            ImportProgressResultDto result = await _gateway.ImportProgressAsync(backup, CancellationToken.None);
             await LoadPersonalStatsAsync();
             StatusMessage = result.TotalImported == 0
                 ? "У файлі не знайдено нових даних — профіль без змін."
