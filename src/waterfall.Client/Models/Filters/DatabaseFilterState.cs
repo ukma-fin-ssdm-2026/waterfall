@@ -5,7 +5,7 @@ namespace Waterfall.Client.Models.Filters;
 /// <summary>
 /// Знімок фільтрів вкладки «База вакансій» для відновлення після перезапуску (REL-002).
 /// </summary>
-public sealed record DatabaseFilterState
+public sealed record DatabaseFilterState : IFilterSnapshot
 {
     public int Version { get; init; } = 1;
     public string SearchText { get; init; } = string.Empty;

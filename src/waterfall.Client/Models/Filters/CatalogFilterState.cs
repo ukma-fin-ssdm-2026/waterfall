@@ -6,7 +6,7 @@ namespace Waterfall.Client.Models.Filters;
 /// Знімок локальних фільтрів і сортування каталогу для відновлення після перезапуску (REL-002).
 /// Містить лише стабільні значення; estimated page/position не зберігаються.
 /// </summary>
-public sealed record CatalogFilterState
+public sealed record CatalogFilterState : IFilterSnapshot
 {
     public int Version { get; init; } = 1;
     public string SelectedSortOption { get; init; } = "За датою (спочатку нові)";

@@ -3142,58 +3142,44 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     private void InitializeFilterStatePersistence()
     {
         RestoreFilterState();
-        PropertyChanged += (_, e) => FilterStateHelper.OnFilterPropertyChanged(
-            _isApplyingFilterState, PersistedFilterProperties, e, SaveFilterState);
-        WhiteListWords.CollectionChanged += (_, _) => SaveFilterState();
-        BanListWords.CollectionChanged += (_, _) => SaveFilterState();
+        FilterStateHelper.Attach(
+            this, PersistedFilterProperties, () => _isApplyingFilterState, SaveFilterState, WhiteListWords, BanListWords);
     }
 
     private void RestoreFilterState()
     {
-        string? json = _filterStateStore.Get(FilterStateKey);
-        if (string.IsNullOrWhiteSpace(json))
+        CatalogFilterState? state = FilterStateHelper.Read(
+            _filterStateStore, FilterStateKey, ClientJsonContext.Default.CatalogFilterState);
+        if (state is null)
         {
             return;
         }
 
+        _isApplyingFilterState = true;
         try
         {
-            CatalogFilterState? state = JsonSerializer.Deserialize(json, ClientJsonContext.Default.CatalogFilterState);
-            if (state is null || state.Version != 1)
-            {
-                return;
-            }
-
-            _isApplyingFilterState = true;
-            try
-            {
-                SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
-                SelectedSourceFilter = FilterStateHelper.Pick(state.SelectedSourceFilter, SourceFilterOptions, SourceFilterOptions[0]);
-                SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
-                SelectedFormat = FilterStateHelper.Pick(state.SelectedFormat, FormatOptions, FormatOptions[0]);
-                SelectedCategory = FilterStateHelper.Pick(state.SelectedCategory, CategoryOptions, CategoryOptions[0]);
-                UnifiedCompanyFilter = state.UnifiedCompanyFilter ?? string.Empty;
-                SkillFilter = state.SkillFilter ?? string.Empty;
-                MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
-                MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
-                UnifiedTitleOnly = state.UnifiedTitleOnly;
-                UnifiedOnlyWithSalary = state.UnifiedOnlyWithSalary;
-                UnifiedOnlyActive = state.UnifiedOnlyActive;
-                UnifiedHideViewed = CanTrackViews && state.UnifiedHideViewed;
-                UnifiedIncludeNoSalary = state.UnifiedIncludeNoSalary;
-                WhiteListMatchAll = state.WhiteListMatchAll;
-                UnifiedIsRemote = state.UnifiedIsRemote;
-                FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
-                FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
-            }
-            finally
-            {
-                _isApplyingFilterState = false;
-            }
+            SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+            SelectedSourceFilter = FilterStateHelper.Pick(state.SelectedSourceFilter, SourceFilterOptions, SourceFilterOptions[0]);
+            SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+            SelectedFormat = FilterStateHelper.Pick(state.SelectedFormat, FormatOptions, FormatOptions[0]);
+            SelectedCategory = FilterStateHelper.Pick(state.SelectedCategory, CategoryOptions, CategoryOptions[0]);
+            UnifiedCompanyFilter = state.UnifiedCompanyFilter ?? string.Empty;
+            SkillFilter = state.SkillFilter ?? string.Empty;
+            MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
+            MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
+            UnifiedTitleOnly = state.UnifiedTitleOnly;
+            UnifiedOnlyWithSalary = state.UnifiedOnlyWithSalary;
+            UnifiedOnlyActive = state.UnifiedOnlyActive;
+            UnifiedHideViewed = CanTrackViews && state.UnifiedHideViewed;
+            UnifiedIncludeNoSalary = state.UnifiedIncludeNoSalary;
+            WhiteListMatchAll = state.WhiteListMatchAll;
+            UnifiedIsRemote = state.UnifiedIsRemote;
+            FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
+            FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
         }
-        catch (JsonException)
+        finally
         {
-            // Пошкоджений знімок ігноруємо: застосунок стартує зі значеннями за замовчуванням.
+            _isApplyingFilterState = false;
         }
     }
 

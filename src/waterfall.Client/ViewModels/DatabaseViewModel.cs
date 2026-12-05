@@ -1847,67 +1847,53 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     private void InitializeFilterStatePersistence()
     {
         RestoreFilterState();
-        PropertyChanged += (_, e) => FilterStateHelper.OnFilterPropertyChanged(
-            _isApplyingFilterState, PersistedFilterProperties, e, SaveFilterState);
-        WhiteListWords.CollectionChanged += (_, _) => SaveFilterState();
-        BanListWords.CollectionChanged += (_, _) => SaveFilterState();
+        FilterStateHelper.Attach(
+            this, PersistedFilterProperties, () => _isApplyingFilterState, SaveFilterState, WhiteListWords, BanListWords);
     }
 
     private void RestoreFilterState()
     {
-        string? json = _filterStateStore.Get(FilterStateKey);
-        if (string.IsNullOrWhiteSpace(json))
+        DatabaseFilterState? state = FilterStateHelper.Read(
+            _filterStateStore, FilterStateKey, ClientJsonContext.Default.DatabaseFilterState);
+        if (state is null)
         {
             return;
         }
 
+        _isApplyingFilterState = true;
         try
         {
-            DatabaseFilterState? state = JsonSerializer.Deserialize(json, ClientJsonContext.Default.DatabaseFilterState);
-            if (state is null || state.Version != 1)
-            {
-                return;
-            }
-
-            _isApplyingFilterState = true;
-            try
-            {
-                SearchText = state.SearchText ?? string.Empty;
-                IncludeDou = state.IncludeDou;
-                IncludeWorkUa = state.IncludeWorkUa;
-                IncludeDjinni = state.IncludeDjinni;
-                IncludeRobotaUa = state.IncludeRobotaUa;
-                SelectedCategoryGroup = FilterStateHelper.Pick(state.SelectedCategoryGroup, CategoryGroupOptions, CategoryGroupOptions[0]);
-                SelectedCategory = FilterStateHelper.PickDynamic(state.SelectedCategory, AvailableCategories, "Усі категорії");
-                SelectedWorkFormat = FilterStateHelper.Pick(state.SelectedWorkFormat, WorkFormatOptions, WorkFormatOptions[0]);
-                SelectedExperience = FilterStateHelper.Pick(state.SelectedExperience, ExperienceOptions, ExperienceOptions[0]);
-                SelectedLocation = FilterStateHelper.PickDynamic(state.SelectedLocation, AvailableLocations, "Усі міста");
-                LocationFilter = state.LocationFilter ?? string.Empty;
-                CompanyFilter = state.CompanyFilter ?? string.Empty;
-                SkillsFilter = state.SkillsFilter ?? string.Empty;
-                MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
-                MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
-                SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
-                SelectedFreshness = FilterStateHelper.Pick(state.SelectedFreshness, FreshnessOptions, FreshnessOptions[0]);
-                SelectedStatus = FilterStateHelper.Pick(state.SelectedStatus, StatusOptions, StatusOptions[0]);
-                SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
-                OnlyWithSalary = state.OnlyWithSalary;
-                IncludeNoSalary = state.IncludeNoSalary;
-                OnlySaved = CanTrackViews && state.OnlySaved;
-                HideViewed = CanTrackViews && state.HideViewed;
-                TitleOnly = state.TitleOnly;
-                WhiteListMatchAll = state.WhiteListMatchAll;
-                FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
-                FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
-            }
-            finally
-            {
-                _isApplyingFilterState = false;
-            }
+            SearchText = state.SearchText ?? string.Empty;
+            IncludeDou = state.IncludeDou;
+            IncludeWorkUa = state.IncludeWorkUa;
+            IncludeDjinni = state.IncludeDjinni;
+            IncludeRobotaUa = state.IncludeRobotaUa;
+            SelectedCategoryGroup = FilterStateHelper.Pick(state.SelectedCategoryGroup, CategoryGroupOptions, CategoryGroupOptions[0]);
+            SelectedCategory = FilterStateHelper.PickDynamic(state.SelectedCategory, AvailableCategories, "Усі категорії");
+            SelectedWorkFormat = FilterStateHelper.Pick(state.SelectedWorkFormat, WorkFormatOptions, WorkFormatOptions[0]);
+            SelectedExperience = FilterStateHelper.Pick(state.SelectedExperience, ExperienceOptions, ExperienceOptions[0]);
+            SelectedLocation = FilterStateHelper.PickDynamic(state.SelectedLocation, AvailableLocations, "Усі міста");
+            LocationFilter = state.LocationFilter ?? string.Empty;
+            CompanyFilter = state.CompanyFilter ?? string.Empty;
+            SkillsFilter = state.SkillsFilter ?? string.Empty;
+            MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
+            MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
+            SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+            SelectedFreshness = FilterStateHelper.Pick(state.SelectedFreshness, FreshnessOptions, FreshnessOptions[0]);
+            SelectedStatus = FilterStateHelper.Pick(state.SelectedStatus, StatusOptions, StatusOptions[0]);
+            SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+            OnlyWithSalary = state.OnlyWithSalary;
+            IncludeNoSalary = state.IncludeNoSalary;
+            OnlySaved = CanTrackViews && state.OnlySaved;
+            HideViewed = CanTrackViews && state.HideViewed;
+            TitleOnly = state.TitleOnly;
+            WhiteListMatchAll = state.WhiteListMatchAll;
+            FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
+            FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
         }
-        catch (JsonException)
+        finally
         {
-            // Пошкоджений знімок ігноруємо.
+            _isApplyingFilterState = false;
         }
     }
 
