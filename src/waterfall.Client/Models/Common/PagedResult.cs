@@ -15,4 +15,10 @@ public record PagedResult<T>
     public int TotalPages { get; init; }
     public bool HasPreviousPage { get; init; }
     public bool HasNextPage { get; init; }
+
+    /// <summary>Відповідь повернуто зі Stale-Cache через недоступність БД (REL-001).</summary>
+    public bool IsStaleCache { get; init; }
+
+    /// <summary>Час останнього оновлення знімка каталогу (REL-001).</summary>
+    public DateTimeOffset? LastRefreshedAt { get; init; }
 }

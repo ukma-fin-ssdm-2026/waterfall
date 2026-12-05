@@ -40,6 +40,8 @@ public sealed class FakeVacancyService : IVacancyService
 {
     public List<VacancyDto> Vacancies { get; } = [];
     public List<(VacancyFilterParameters Filter, Guid? UserId)> GetAllCalls { get; } = [];
+    public bool StaleResult { get; set; }
+    public DateTimeOffset? LastRefreshedAt { get; set; }
     public List<(Guid Id, Guid? UserId)> GetByIdCalls { get; } = [];
 
     public Task<PagedResult<VacancyDto>> GetAllAsync(VacancyFilterParameters filter, CancellationToken ct = default, Guid? userId = null)
@@ -55,7 +57,9 @@ public sealed class FakeVacancyService : IVacancyService
             Items = items,
             TotalCount = Vacancies.Count,
             Page = filter.Page,
-            PageSize = filter.PageSize
+            PageSize = filter.PageSize,
+            IsStaleCache = StaleResult,
+            LastRefreshedAt = LastRefreshedAt
         };
         return Task.FromResult(paged);
     }

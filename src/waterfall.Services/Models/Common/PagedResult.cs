@@ -33,6 +33,16 @@ public class PagedResult<T>
     public int PageSize { get; init; }
 
     /// <summary>
+    /// true, якщо відповідь повернута зі Stale-Cache через недоступність БД (REL-001).
+    /// </summary>
+    public bool IsStaleCache { get; init; }
+
+    /// <summary>
+    /// Час останнього оновлення знімка каталогу, який використано для Stale-Cache (REL-001).
+    /// </summary>
+    public DateTimeOffset? LastRefreshedAt { get; init; }
+
+    /// <summary>
     /// Загальна кількість сторінок.
     /// </summary>
     /// <example>5</example>

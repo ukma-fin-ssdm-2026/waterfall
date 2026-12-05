@@ -122,7 +122,18 @@ public class VacancyService : IVacancyService
             if (stale != null)
             {
                 _logger.LogWarning("Повернуто застарілий кеш (Stale-Cache) через недоступність БД");
-                return stale;
+
+                // Копія, бо сам знімок лежить у кеші: помилка одного запиту не має позначити його як stale
+                // у відповідях для інших користувачів (REL-001).
+                return new PagedResult<VacancyDto>
+                {
+                    Items = stale.Items,
+                    TotalCount = stale.TotalCount,
+                    Page = stale.Page,
+                    PageSize = stale.PageSize,
+                    IsStaleCache = true,
+                    LastRefreshedAt = _cacheService.LastCatalogRefreshedAt
+                };
             }
 
             throw;
