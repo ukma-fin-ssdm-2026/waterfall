@@ -45,7 +45,9 @@ ID кейсів (TP-xx) вписано в стовпець «Тестові ви
 | TP-24 | Повна база вакансій: завантаження всіх сторінок 4 сайтів, крос-сайтові фільтри, сортування, JSON експорт/імпорт | Модульний / Інтеграційний | Позитивний / Негативний | Автотест: `DatabaseViewModelTests` | Денис | US-012 (Test-45…46) |
 | TP-25 | Двостороння синхронізація БД вакансій: офлайн-збір DOU/Djinni, обмін клієнт ↔ сервер без дублів, Last-Write-Wins і апгрейд старої SQLite схеми | Інтеграційний | Позитивний / Негативний | Автотест: `VacancySyncTests`, `DatabaseViewModelTests.OfflineFallback_*`, `EfVacancyRepositoryTests.SyncMergeAsync_*`, `VacancyServiceTests.SyncVacanciesAsync_*`, `VacanciesControllerTests.Sync_*` | Денис | US-013 (Test-48…50) |
 
-З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-25) автоматизовані й виконуються у CI.
+| TP-27 | Відновлення фільтрів після перезапуску (REL-002): каталог і «База вакансій» зберігають активні фільтри, сортування й списки слів у `Preferences`, відновлюють їх при створенні VM, ігнорують застарілі значення пікерів і знімають рольові прапорці для гостя | Модульний | Позитивний / Негативний | Автотест: `CatalogViewModelTests.FilterChanges_*`, `CatalogViewModelTests.RestoredFilters_*`, `CatalogViewModelTests.RestoredHideViewed_*`, `DatabaseViewModelTests.FilterChanges_*`, `DatabaseViewModelTests.RestoredFilters_*` | — | REL-002 (Test-12) |
+
+З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-27) автоматизовані й виконуються у CI.
 
 ## Прогалини простежуваності (оновлено)
 

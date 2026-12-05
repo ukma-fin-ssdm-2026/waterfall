@@ -20,7 +20,7 @@
 | PERF-002 | NFR | ШІ: індикатор ≤1с, відповідь ≤30с, 90% | — | Test-19: індикатор ≤1с, повна відповідь ≤30с для 90% запитів<br>**Тест-план:** — (кейсу в плані немає) |
 | PERF-003 | NFR | Парсинг ≥500 вакансій/10 хв, ≤2 req/s | — | Test-04: 500 вакансій/10 хв, ≤2 req/s на джерело<br>**Тест-план:** TP-10, TP-11, TP-19 |
 | REL-001 | NFR | 1 джерело down → решта + кеш ≤12 год з міткою | — | Test-05: 1 джерело недоступне → решта успішно, кеш ≤12 год з міткою часу<br>**Тест-план:** TP-10, TP-18 |
-| REL-002 | NFR | Crash → відновлення ≤10с без втрат | — | Test-12: crash → збережені/фільтри відновлено ≤10с без втрат<br>**Тест-план:** — (кейсу в плані немає) |
+| REL-002 | NFR | Crash → відновлення ≤10с без втрат | — | Test-12: crash → збережені/фільтри відновлено ≤10с без втрат<br>**Тест-план:** TP-27 |
 | SEC-001 | NFR | bcrypt/AES-256, 0 секретів у plaintext | — | Test-11: аудит БД/логів, 0 паролів/ключів у відкритому вигляді<br>**Тест-план:** TP-13 |
 | USE-001 | NFR | 90% новачків: пошук → фільтрація → збереження за 2 хвилини | — | Test-08: ≥10 новачків без навчання, ≥90% виконують пошук → фільтрація → збереження за ≤2 хв кожен<br>**Тест-план:** TP-17 |
 | MAINT-001 | NFR | Покриття парсингу ≥70%, CI ≤5 хв | — | Test-31: CI-прогін, звіт покриття<br>**Тест-план:** TP-14 |
@@ -44,7 +44,7 @@
 | Test-09 | `VacancyItemViewModelTests.Toggle_*` | виконано |
 | Test-10 | `SavedVacanciesControllerTests`, `EfSavedVacancyRepositoryTests`, `FavoritesViewModelTests` | виконано |
 | Test-11 | `SEC_001_ZeroPlainTextPasswordsInDatabaseStorage`, `PasswordHasherTests.Hash_DoesNotContainPlaintext` | виконано |
-| Test-12 | `LoginViewModelTests.Restore_*`, `AuthSessionTests.FromToken_*` | частково: відновлення після краху застосунку вручну |
+| Test-12 | `LoginViewModelTests.Restore_*`, `AuthSessionTests.FromToken_*`, `CatalogViewModelTests.FilterChanges_ArePersistedAndRestoredInNewViewModel`, `CatalogViewModelTests.RestoredFilters_IgnoreUnknownPickerValues`, `CatalogViewModelTests.RestoredHideViewed_IsClearedWhenTrackingIsUnavailable`, `DatabaseViewModelTests.FilterChanges_ArePersistedAndRestoredInNewViewModel`, `DatabaseViewModelTests.RestoredFilters_IgnoreUnknownPickerValues_AndRoleGatedFlags` | виконано: фільтри обох вкладок зберігаються в `Preferences` і відновлюються при створенні VM; збережені вакансії — на сервері |
 | Test-13…15 | `RecommendationServiceTests`, `RecommendationsViewModelTests`, `VacanciesControllerTests` (`GetRecommendations_*`) | виконано (бекенд + клієнт) |
 | Test-16 | `AIConsultantServiceTests.PrepareAsync_NewSession_CreatesOwnedSessionAndStoresUserMessage`, `PrepareAsync_ExactMatches_DoNotRelaxAnyCriterion`, `AIConsultantControllerTests.SendMessage_OwnSession_StreamsMetaVacanciesDeltasDoneInOrder`, `AIConsultantViewModelTests` | виконано (бекенд SSE `meta`→`vacancies`→`delta`→`done` + клієнт `AIConsultantViewModel`) |
 | Test-17 | `AIConsultantServiceTests.PrepareAsync_Refinement_KeepsPreviousFilterAndChangesOnlyTheNewCriterion`, `PrepareAsync_ClearKeys_RemoveCriterionFromPreviousFilter`, `PrepareAsync_HistoryWindow_LimitsContextSentToLlm`, `AIConsultantViewModelTests` | виконано (бекенд + клієнт) |
