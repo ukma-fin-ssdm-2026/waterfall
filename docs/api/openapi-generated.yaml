@@ -1423,6 +1423,11 @@ components:
         primaryCurrency:
           type: string
           nullable: true
+        averageSalary:
+          type: number
+          description: Середня зарплата по всіх вакансіях із вказаною зарплатою в основній валюті.
+          format: double
+          nullable: true
         salaryTransparencyPercent:
           type: number
           description: 'Частка вакансій, у яких вказана зарплата (%).'
@@ -1470,6 +1475,21 @@ components:
             $ref: '#/components/schemas/CategoryShareDto'
           description: 5. Топ-5 найактивніших компаній-роботодавців.
           nullable: true
+        publicationsByMonth:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicationPointDto'
+          description: Динаміка публікацій вакансій за календарними місяцями обраного періоду.
+          nullable: true
+        mostDemandedTechnologies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryShareDto'
+          description: Топ-5 технологій за кількістю вакансій (попит).
+          nullable: true
+        sampleTruncated:
+          type: boolean
+          description: Чи було вибірку обмежено лімітом у 2000 найновіших активних вакансій.
         availableCategories:
           type: array
           items:
@@ -1532,6 +1552,19 @@ components:
           nullable: true
       additionalProperties: false
       description: Агрегований стан одночасного пошуку на кількох сайтах.
+    PublicationPointDto:
+      type: object
+      properties:
+        year:
+          type: integer
+          format: int32
+        month:
+          type: integer
+          format: int32
+        count:
+          type: integer
+          format: int32
+      additionalProperties: false
     RecommendationsResultDto:
       type: object
       properties:
