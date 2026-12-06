@@ -91,7 +91,29 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
             if (vm.OnlySaved)
             {
-                vm.ApplyFiltersAndSort();
+                bool isVisibleOnPage = vm.Vacancies.Any(v => v.Id == message.VacancyId);
+                if (!message.IsSaved && isVisibleOnPage)
+                {
+                    _ = vm.DismissPagedItemAsync(
+                        vm._vacancies,
+                        vm._filteredDtos,
+                        message.VacancyId,
+                        item => vm.OnlySaved && !item.IsSaved,
+                        count => vm.FilteredCount = count,
+                        vm.CreateCard,
+                        nameof(IsEmpty));
+                }
+                else if (message.IsSaved && isVisibleOnPage)
+                {
+                    foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId))
+                    {
+                        item.IsDismissing = false;
+                    }
+                }
+                else
+                {
+                    vm.ApplyFiltersAndSort();
+                }
             }
         });
 
@@ -115,7 +137,14 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
             if (vm.HideViewed && message.IsViewed && message.Explicit)
             {
-                _ = vm.DismissViewedItemAsync(message.VacancyId);
+                _ = vm.DismissPagedItemAsync(
+                    vm._vacancies,
+                    vm._filteredDtos,
+                    message.VacancyId,
+                    item => vm.HideViewed && item.IsViewed,
+                    count => vm.FilteredCount = count,
+                    vm.CreateCard,
+                    nameof(IsEmpty));
             }
         });
 
@@ -1795,30 +1824,6 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         foreach (string value in values)
         {
             target.Add(value);
-        }
-    }
-
-    private async Task DismissViewedItemAsync(Guid vacancyId)
-    {
-        VacancyItemViewModel? item = Vacancies.FirstOrDefault(v => v.Id == vacancyId);
-        if (item is null)
-        {
-            return;
-        }
-
-        item.IsDismissing = true;
-        await Task.Delay(300, CancellationToken.None);
-
-        if (HideViewed && item.IsViewed)
-        {
-            _filteredDtos.RemoveAll(dto => dto.Id == vacancyId);
-            FilteredCount = _filteredDtos.Count;
-            Pager.UpdateTotalCount(_filteredDtos.Count);
-            ShowCurrentPage();
-        }
-        else
-        {
-            item.IsDismissing = false;
         }
     }
 

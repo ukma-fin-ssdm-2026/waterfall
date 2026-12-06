@@ -56,12 +56,18 @@ public class FavoritesViewModelTests
     }
 
     [Fact]
-    public async Task UnsavingCard_RemovesIt_LastOneLeavesEmptyState()
+    public async Task UnsavingCard_AnimatesDismissAndRemovesIt_LastOneLeavesEmptyState()
     {
         _gateway.Saved = () => [Saved("A", 0)];
         await _vm.LoadCommand.ExecuteAsync(null);
 
         await _vm.Vacancies[0].ToggleSaveCommand.ExecuteAsync(null);
+        Assert.True(_vm.Vacancies[0].IsDismissing);
+
+        for (int i = 0; i < 60 && _vm.Vacancies.Count > 0; i++)
+        {
+            await Task.Delay(50);
+        }
 
         Assert.Empty(_vm.Vacancies);
         Assert.True(_vm.IsEmpty);
@@ -78,7 +84,33 @@ public class FavoritesViewModelTests
         _messenger.Send(new VacancySaveChangedMessage(a, IsSaved: false));
         _messenger.Send(new VacancySaveChangedMessage(Guid.NewGuid(), IsSaved: true));
 
+        for (int i = 0; i < 60 && _vm.Vacancies.Count > 1; i++)
+        {
+            await Task.Delay(50);
+        }
+
         Assert.Equal(["B"], _vm.Vacancies.Select(v => v.Title));
+        Assert.Equal("Збережено вакансій: 1", _vm.TotalText);
+    }
+
+    [Fact]
+    public async Task ResavingCardDuringDismiss_CancelsDismissAndKeepsCard()
+    {
+        _gateway.Saved = () => [Saved("A", 0)];
+        await _vm.LoadCommand.ExecuteAsync(null);
+        Guid a = _vm.Vacancies[0].Id;
+
+        _messenger.Send(new VacancySaveChangedMessage(a, IsSaved: false));
+        Assert.True(_vm.Vacancies[0].IsDismissing);
+
+        _messenger.Send(new VacancySaveChangedMessage(a, IsSaved: true));
+        Assert.False(_vm.Vacancies[0].IsDismissing);
+
+        await Task.Delay(400);
+
+        VacancyItemViewModel card = Assert.Single(_vm.Vacancies);
+        Assert.True(card.IsSaved);
+        Assert.False(card.IsDismissing);
         Assert.Equal("Збережено вакансій: 1", _vm.TotalText);
     }
 

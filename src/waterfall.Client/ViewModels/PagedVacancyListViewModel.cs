@@ -54,6 +54,55 @@ public abstract class PagedVacancyListViewModel : ObservableObject
 
     protected void DetachPager() => Pager.PropertyChanged -= OnPagerPropertyChanged;
 
+    protected Task DismissPagedItemAsync(
+        BulkObservableCollection<VacancyItemViewModel> vacancies,
+        List<VacancyDto> filteredDtos,
+        Guid vacancyId,
+        Func<VacancyItemViewModel, bool> shouldDismiss,
+        Action<int> updateCount,
+        Func<VacancyDto, VacancyItemViewModel> createCard,
+        string emptyPropertyName)
+    {
+        VacancyItemViewModel? item = vacancies.FirstOrDefault(v => v.Id == vacancyId);
+        if (item is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return item.DismissAsync(
+            () => shouldDismiss(item),
+            () =>
+            {
+                int pageBefore = Pager.CurrentPage;
+                filteredDtos.RemoveAll(dto => dto.Id == vacancyId);
+                updateCount(filteredDtos.Count);
+                Pager.UpdateTotalCount(filteredDtos.Count);
+
+                // Оновлюємо видиму сторінку інкрементально (Remove/Add замість Reset), щоб CollectionView не скидав скрол угору.
+                if (Pager.CurrentPage != pageBefore || !vacancies.Remove(item))
+                {
+                    ShowCurrentPage();
+                    return;
+                }
+
+                item.Detach();
+
+                (int skip, int take) = Pager.GetSlice(filteredDtos.Count);
+                while (vacancies.Count < take)
+                {
+                    int nextIndex = skip + vacancies.Count;
+                    if (nextIndex >= filteredDtos.Count)
+                    {
+                        break;
+                    }
+
+                    vacancies.Add(createCard(filteredDtos[nextIndex]));
+                }
+
+                OnPropertyChanged(emptyPropertyName);
+            });
+    }
+
     protected void MaterializeCurrentPage(
         IReadOnlyList<VacancyDto> filteredDtos,
         BulkObservableCollection<VacancyItemViewModel> vacancies,

@@ -637,11 +637,28 @@ public partial class VacancyItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ViewedButtonText))]
     public partial bool IsViewed { get; set; }
 
+    internal const int DismissAnimationMs = 300;
+
     /// <summary>
-    /// true під час короткої анімації приховування картки (коли увімкнено «Без переглянутих» і натиснуто кнопку перегляду).
+    /// true під час короткої анімації приховування картки (коли вона вибуває зі списку «Без переглянутих», «Лише обрані» чи «Обране»).
     /// </summary>
     [ObservableProperty]
     public partial bool IsDismissing { get; set; }
+
+    internal async Task DismissAsync(Func<bool> shouldCommit, Action onCommit)
+    {
+        IsDismissing = true;
+        await Task.Delay(DismissAnimationMs, CancellationToken.None);
+
+        if (shouldCommit())
+        {
+            onCommit();
+        }
+        else
+        {
+            IsDismissing = false;
+        }
+    }
 
     public string ViewedButtonText => IsViewed ? "Зняти позначку переглянуто" : "Позначити як переглянуто";
 
