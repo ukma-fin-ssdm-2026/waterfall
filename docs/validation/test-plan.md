@@ -45,7 +45,9 @@ ID кейсів (TP-xx) вписано в стовпець «Тестові ви
 | TP-24 | Повна база вакансій: завантаження всіх сторінок 4 сайтів, крос-сайтові фільтри, сортування, JSON експорт/імпорт | Модульний / Інтеграційний | Позитивний / Негативний | Автотест: `DatabaseViewModelTests` | Денис | US-012 (Test-45…46) |
 | TP-25 | Двостороння синхронізація БД вакансій: офлайн-збір DOU/Djinni, обмін клієнт ↔ сервер без дублів, Last-Write-Wins і апгрейд старої SQLite схеми | Інтеграційний | Позитивний / Негативний | Автотест: `VacancySyncTests`, `DatabaseViewModelTests.OfflineFallback_*`, `EfVacancyRepositoryTests.SyncMergeAsync_*`, `VacancyServiceTests.SyncVacanciesAsync_*`, `VacanciesControllerTests.Sync_*` | Денис | US-013 (Test-48…50) |
 
-З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-25) автоматизовані й виконуються у CI.
+| TP-26 | Рекомендації на основі історії переглядів (FR-006/US-004): без збережень, але з недавніми переглядами повертається персоналізований список; ваги переглядів менші за збережені; дублікати переглядів не подвоюються; DTO й клієнт показують `view_count` і нову порожню станцію | Модульний | Позитивний / Негативний | Автотест: `RecommendationServiceTests.GetRecommendations_WithoutSavedButWithViews_UsesViewHistory`, `GetRecommendations_DeduplicatesViewsOfSameVacancy_KeepsNewest`, `GetRecommendations_WithSavedAndViews_ReportsBothCounts`, `PreferenceProfileBuilderTests.Build_WithSavedAndViewed_KeepsSavedInfluenceStronger`, `Build_OnlyViewedVacancies_ProducesUsableProfile`, `RecommendationsViewModelTests.LoadRecommendations_ViewOnlyUser_ShowsViewBasedBasisText`, `LoadRecommendations_WithViewsButNoNewItems_UsesNewEmptyState`, `VacanciesControllerTests.GetRecommendations_AuthorizedUser_ReturnsOkWithRecommendations` | — | US-004 (Test-51) |
+
+З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-26) автоматизовані й виконуються у CI.
 
 ## Прогалини простежуваності (оновлено)
 
