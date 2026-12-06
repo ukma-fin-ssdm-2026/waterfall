@@ -11,12 +11,13 @@ namespace Waterfall.Services;
 
 /// <summary>
 /// Сервіс персоналізованих рекомендацій вакансій (FR-006, US-004).
-/// Будує профіль переваг із «Збережених» вакансій та історії пошукових запитів,
-/// оцінює активні вакансії каталогу через <see cref="RelevanceScorer"/> і виключає вже збережені.
+/// Будує профіль переваг із «Збережених» і нещодавно переглянутих вакансій та історії пошукових запитів
+/// (FR-006/US-004), оцінює активні вакансії каталогу через <see cref="RelevanceScorer"/> і виключає вже збережені.
 /// </summary>
 public class RecommendationService : IRecommendationService
 {
     private const int CandidatePoolSize = 200;
+    private const int RecentViewsLimit = 50;
     private const int RecentSearchesLimit = 10;
     private const int MaxBasisKeywords = 5;
     private const int MaxBasisSearches = 3;
@@ -24,15 +25,18 @@ public class RecommendationService : IRecommendationService
     private readonly ISavedVacancyRepository _savedVacancyRepository;
     private readonly ISearchQueryRepository _searchQueryRepository;
     private readonly IVacancyRepository _vacancyRepository;
+    private readonly IVacancyViewRepository _viewRepository;
 
     public RecommendationService(
         ISavedVacancyRepository savedVacancyRepository,
         ISearchQueryRepository searchQueryRepository,
-        IVacancyRepository vacancyRepository)
+        IVacancyRepository vacancyRepository,
+        IVacancyViewRepository viewRepository)
     {
         _savedVacancyRepository = savedVacancyRepository;
         _searchQueryRepository = searchQueryRepository;
         _vacancyRepository = vacancyRepository;
+        _viewRepository = viewRepository;
     }
 
     public async Task<RecommendationsResultDto> GetRecommendationsAsync(
@@ -48,24 +52,41 @@ public class RecommendationService : IRecommendationService
         int effectiveLimit = Math.Clamp(limit, 1, 100);
 
         IReadOnlyList<SavedVacancyDB> saved = await _savedVacancyRepository.GetAllAsync(userId, onlyActive: true, ct);
-        if (saved.Count == 0)
-        {
-            return new RecommendationsResultDto
-            {
-                SavedCount = 0,
-                Items = [],
-                BasisKeywords = [],
-                BasisSearches = []
-            };
-        }
-
         HashSet<Guid> savedIds = saved.Select(s => s.VacancyId).ToHashSet();
         List<VacancyDto> savedDtos = saved
             .Where(s => s.Vacancy is not null)
             .Select(s => VacancyService.MapToDto(s.Vacancy!, isSaved: true))
             .ToList();
 
-        PreferenceProfile baseProfile = PreferenceProfileBuilder.Build(savedDtos);
+        // GetForUserAsync повертає перегляди від новіших до старіших: перший запис на вакансію — найсвіжіший.
+        Dictionary<Guid, VacancyViewDB> latestViews = [];
+        foreach (VacancyViewDB view in await _viewRepository.GetForUserAsync(userId, ct))
+        {
+            if (view.Vacancy is not null)
+            {
+                latestViews.TryAdd(view.VacancyId, view);
+            }
+        }
+
+        List<VacancyDto> viewedDtos = latestViews.Values
+            .OrderByDescending(v => v.ViewedAt)
+            .Take(RecentViewsLimit)
+            .Select(v => VacancyService.MapToDto(v.Vacancy!, isSaved: savedIds.Contains(v.VacancyId)))
+            .ToList();
+
+        if (savedDtos.Count == 0 && viewedDtos.Count == 0)
+        {
+            return new RecommendationsResultDto
+            {
+                SavedCount = saved.Count,
+                ViewCount = 0,
+                Items = [],
+                BasisKeywords = [],
+                BasisSearches = []
+            };
+        }
+
+        PreferenceProfile baseProfile = PreferenceProfileBuilder.Build(savedDtos, viewedDtos);
 
         IReadOnlyList<SearchQueryDB> recentSearchEntities = await _searchQueryRepository.GetRecentAsync(userId, RecentSearchesLimit, ct);
         List<string> recentSearches = recentSearchEntities
@@ -99,7 +120,8 @@ public class RecommendationService : IRecommendationService
         {
             Items = recommended,
             SavedCount = saved.Count,
-            BasisKeywords = ExtractBasisKeywords(baseProfile, savedDtos),
+            ViewCount = viewedDtos.Count,
+            BasisKeywords = ExtractBasisKeywords(baseProfile, [.. savedDtos, .. viewedDtos]),
             BasisSearches = recentSearches.Take(MaxBasisSearches).ToList()
         };
     }

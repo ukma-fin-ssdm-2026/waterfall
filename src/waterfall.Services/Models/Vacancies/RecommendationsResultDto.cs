@@ -13,6 +13,9 @@ public class RecommendationsResultDto
     /// <summary>Кількість активних збережених вакансій користувача (0 означає початковий стан).</summary>
     public int SavedCount { get; set; }
 
+    /// <summary>Кількість недавніх унікальних переглядів, врахованих у профілі (FR-006/US-004).</summary>
+    public int ViewCount { get; set; }
+
     /// <summary>Ключові технології та слова зі збережених вакансій, на основі яких підібрано рекомендації.</summary>
     public IReadOnlyList<string> BasisKeywords { get; set; } = [];
 
