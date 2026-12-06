@@ -15,6 +15,9 @@ public sealed record MarketAnalyticsDto
     [JsonPropertyName("primaryCurrency")]
     public string? PrimaryCurrency { get; init; }
 
+    [JsonPropertyName("averageSalary")]
+    public decimal? AverageSalary { get; init; }
+
     [JsonPropertyName("salaryTransparencyPercent")]
     public double SalaryTransparencyPercent { get; init; }
 
@@ -42,6 +45,15 @@ public sealed record MarketAnalyticsDto
     [JsonPropertyName("topCompanies")]
     public IReadOnlyList<CategoryShareDto> TopCompanies { get; init; } = [];
 
+    [JsonPropertyName("publicationsByMonth")]
+    public IReadOnlyList<PublicationPointDto> PublicationsByMonth { get; init; } = [];
+
+    [JsonPropertyName("mostDemandedTechnologies")]
+    public IReadOnlyList<CategoryShareDto> MostDemandedTechnologies { get; init; } = [];
+
+    [JsonPropertyName("sampleTruncated")]
+    public bool SampleTruncated { get; init; }
+
     [JsonPropertyName("availableCategories")]
     public IReadOnlyList<string> AvailableCategories { get; init; } = [];
 }
@@ -64,3 +76,8 @@ public sealed record CategoryShareDto(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("count")] int Count,
     [property: JsonPropertyName("sharePercent")] double SharePercent);
+
+public sealed record PublicationPointDto(
+    [property: JsonPropertyName("year")] int Year,
+    [property: JsonPropertyName("month")] int Month,
+    [property: JsonPropertyName("count")] int Count);

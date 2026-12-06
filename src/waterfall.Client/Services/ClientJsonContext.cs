@@ -31,6 +31,7 @@ namespace Waterfall.Client.Services;
 [JsonSerializable(typeof(GradeSalaryDto))]
 [JsonSerializable(typeof(TechSalaryDto))]
 [JsonSerializable(typeof(CategoryShareDto))]
+[JsonSerializable(typeof(PublicationPointDto))]
 [JsonSerializable(typeof(VacancyDto))]
 [JsonSerializable(typeof(SiteSearchRequest))]
 [JsonSerializable(typeof(List<SiteSearchRequest>))]
