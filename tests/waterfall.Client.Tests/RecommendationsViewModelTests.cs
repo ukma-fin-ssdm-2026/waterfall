@@ -82,6 +82,52 @@ public class RecommendationsViewModelTests
     }
 
     [Fact]
+    public async Task LoadRecommendations_ViewOnlyUser_ShowsViewBasedBasisText()
+    {
+        FakeGateway gateway = new();
+        WeakReferenceMessenger messenger = new();
+        RecommendationsViewModel vm = new(gateway, messenger);
+
+        Task loadTask = vm.LoadRecommendationsCommand.ExecuteAsync(null);
+        FakeGateway.RecommendationCall call = await gateway.WaitForRecommendationCallAsync(1);
+        call.Response.SetResult(new RecommendationsResultDto
+        {
+            Items = [CreateVacancy(Guid.NewGuid(), "Python Dev")],
+            SavedCount = 0,
+            ViewCount = 2,
+            BasisKeywords = ["Python"],
+            BasisSearches = []
+        });
+        await loadTask;
+
+        Assert.Equal(2, vm.ViewCount);
+        Assert.Contains("переглянутих вакансій", vm.RecommendedBasisText, StringComparison.Ordinal);
+        Assert.Contains("Python", vm.RecommendedBasisText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LoadRecommendations_WithViewsButNoNewItems_UsesNewEmptyState()
+    {
+        FakeGateway gateway = new();
+        WeakReferenceMessenger messenger = new();
+        RecommendationsViewModel vm = new(gateway, messenger);
+
+        Task loadTask = vm.LoadRecommendationsCommand.ExecuteAsync(null);
+        FakeGateway.RecommendationCall call = await gateway.WaitForRecommendationCallAsync(1);
+        call.Response.SetResult(new RecommendationsResultDto
+        {
+            Items = [],
+            SavedCount = 0,
+            ViewCount = 3
+        });
+        await loadTask;
+
+        Assert.True(vm.IsEmpty);
+        Assert.Equal("Нових рекомендацій поки немає", vm.EmptyTitle);
+        Assert.DoesNotContain("зберігати", vm.EmptyDescription, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task LoadRecommendations_HandlesApiException()
     {
         FakeGateway gateway = new();
