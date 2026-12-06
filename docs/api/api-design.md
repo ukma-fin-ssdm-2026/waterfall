@@ -94,7 +94,7 @@
 
 ### 2.8. Ресурси Recommendations, Analytics, AI Consultant та Health Checks
 - **Рекомендації (`GET /api/v1/vacancies/recommendations?limit=20`):** потребує JWT; формує персоналізовану добірку (`RecommendationsResultDto`) на основі збережених вакансій та історії переглядів/пошуків, виключаючи вже збережені.
-- **Ринкова аналітика (`GET /api/v1/analytics?category=&months=3`):** потребує JWT із роллю `Analyst` (`403` для інших ролей); повертає `MarketAnalyticsDto` (середня ЗП, частки категорій, зарплати за грейдами/технологіями, динаміка публікацій).
+- **Ринкова аналітика (`GET /api/v1/analytics?category=&months=3`):** потребує JWT із роллю `Analyst` (`403` для інших ролей); період `months` (1–12) вирівнюється за календарними місяцями до поточного місяця включно, аналіз виконується по вибірці до 2 000 найновіших активних вакансій (`sampleTruncated = true`, якщо в базі більше). Повертає `MarketAnalyticsDto`: `totalVacancies`, `hasEnoughData` (потрібно ≥ 5 вакансій і щонайменше 1 із зарплатою), `primaryCurrency`, `averageSalary`, `salaryTransparencyPercent`, `entryLevelPercent`/`entryLevelCount`, `salariesByGrade`, `topPayingTechnologies`, `mostDemandedTechnologies`, `publicationsByMonth`, `workFormats`, `topCities`, `sources`, `topCompanies`, `availableCategories`.
 - **ШІ-консультант (`/api/v1/ai-consultant`):** потребує JWT із роллю `JobSeeker`; `POST /messages` (SSE: `meta` → `vacancies` → `delta*` → `done` або `error`), `POST /analyze` (SSE: `relevance` → `delta*` → `done` для 1–3 вакансій), `DELETE /sessions/{id}`.
 - **Перевірка здоров'я (`/health`, `/health/live`):** відкриті ендпоінти готовності (перевіряє БД `DatabaseHealthCheck` і зовнішній `PhotonGeocodingHealthCheck`) та життєздатності процесу.
 
