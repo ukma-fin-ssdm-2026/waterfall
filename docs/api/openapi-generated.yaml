@@ -1545,6 +1545,10 @@ components:
           type: integer
           description: Кількість активних збережених вакансій користувача (0 означає початковий стан).
           format: int32
+        viewCount:
+          type: integer
+          description: 'Кількість недавніх унікальних переглядів, врахованих у профілі (FR-006/US-004).'
+          format: int32
         basisKeywords:
           type: array
           items:
