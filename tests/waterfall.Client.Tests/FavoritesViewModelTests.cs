@@ -158,6 +158,34 @@ public class FavoritesViewModelTests
     }
 
     [Fact]
+    public async Task EnsureLoaded_AfterProgressImport_ReloadsSavedVacancies()
+    {
+        _gateway.Saved = () => [Saved("A", 0)];
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+        Assert.Equal(1, _gateway.SavedCalls);
+
+        _messenger.Send(new UserProgressImportedMessage(SavedImported: 1, SearchesImported: 0, ViewsImported: 0));
+        _gateway.Saved = () => [Saved("A", 0), Saved("B", 5)];
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, _gateway.SavedCalls);
+        Assert.Equal(["B", "A"], _vm.Vacancies.Select(v => v.Title));
+    }
+
+    [Fact]
+    public async Task EnsureLoaded_AfterImportWithNoSavedVacancies_SkipsReload()
+    {
+        _gateway.Saved = () => [Saved("A", 0)];
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        _messenger.Send(new UserProgressImportedMessage(SavedImported: 0, SearchesImported: 2, ViewsImported: 1));
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, _gateway.SavedCalls);
+    }
+
+    [Fact]
     public async Task Load_PropagatesNotesToVacancyCard()
     {
         _gateway.Saved = () =>

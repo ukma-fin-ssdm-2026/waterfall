@@ -64,6 +64,15 @@ public partial class FavoritesViewModel : ObservableObject
         {
             vm._isDirty = true;
         });
+
+        // Імпорт прогресу (FR-013) додає збережені на сервері — список вкладки треба оновити при відкритті.
+        messenger.Register<FavoritesViewModel, UserProgressImportedMessage>(this, static (vm, message) =>
+        {
+            if (message.SavedImported > 0)
+            {
+                vm._isDirty = true;
+            }
+        });
     }
 
     private readonly BulkObservableCollection<VacancyItemViewModel> _vacancies = new();

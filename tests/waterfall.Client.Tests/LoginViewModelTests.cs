@@ -634,7 +634,10 @@ public class LoginViewModelTests
             TotalImported = 3
         };
 
-        LoginViewModel vm = new(_gateway, _tokens, _time);
+        StrongReferenceMessenger messenger = new();
+        List<UserProgressImportedMessage> progressMessages = [];
+        messenger.Register<UserProgressImportedMessage>(this, (_, msg) => progressMessages.Add(msg));
+        LoginViewModel vm = new(_gateway, _tokens, _time, messenger: messenger);
         await vm.RestoreSessionCommand.ExecuteAsync(null);
         int statsCallsBeforeImport = _gateway.PersonalStatsCalls;
 
@@ -663,6 +666,8 @@ public class LoginViewModelTests
             Assert.Equal(statsCallsBeforeImport + 1, _gateway.PersonalStatsCalls);
             Assert.Equal(1, vm.SavedVacanciesCount);
             Assert.Contains("збережених 1, пошуків 1, переглядів 1", vm.StatusMessage);
+            UserProgressImportedMessage importMessage = Assert.Single(progressMessages);
+            Assert.Equal((1, 1, 1), (importMessage.SavedImported, importMessage.SearchesImported, importMessage.ViewsImported));
         }
         finally
         {
@@ -697,6 +702,37 @@ public class LoginViewModelTests
             await loggedInVm.ImportProgressFromAsync(tempPath);
             Assert.Equal(0, _gateway.ImportProgressCalls);
             Assert.Contains("невідомий формат або версію", loggedInVm.StatusMessage);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ImportProgress_NothingImported_DoesNotNotifyOtherTabs()
+    {
+        _tokens.Token = Jwt($$"""{"sub":"66666666-6666-6666-6666-66666666666a","email":"seeker@example.com","role":"JobSeeker","exp":{{Unix(Now.AddHours(1))}}}""");
+        _gateway.ImportResult = new Waterfall.Client.Models.Profile.ImportProgressResultDto { TotalImported = 0 };
+        string tempPath = Path.Combine(Path.GetTempPath(), $"waterfall-empty-{Guid.NewGuid():N}.json");
+
+        StrongReferenceMessenger messenger = new();
+        List<UserProgressImportedMessage> progressMessages = [];
+        messenger.Register<UserProgressImportedMessage>(this, (_, msg) => progressMessages.Add(msg));
+        LoginViewModel vm = new(_gateway, _tokens, _time, messenger: messenger);
+
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, """{"version":1}""");
+            await vm.RestoreSessionCommand.ExecuteAsync(null);
+            await vm.ImportProgressFromAsync(tempPath);
+
+            Assert.Equal(1, _gateway.ImportProgressCalls);
+            Assert.Empty(progressMessages);
+            Assert.Contains("не знайдено нових даних", vm.StatusMessage);
         }
         finally
         {

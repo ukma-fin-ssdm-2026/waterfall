@@ -541,6 +541,12 @@ public partial class LoginViewModel : ObservableObject
             }
 
             ImportProgressResultDto result = await _gateway.ImportProgressAsync(backup, CancellationToken.None);
+            if (result.TotalImported > 0)
+            {
+                _messenger?.Send(new UserProgressImportedMessage(
+                    result.SavedImported, result.SearchesImported, result.ViewsImported));
+            }
+
             await LoadPersonalStatsAsync();
             StatusMessage = result.TotalImported == 0
                 ? "У файлі не знайдено нових даних — профіль без змін."
