@@ -13,6 +13,9 @@ public class MarketAnalyticsDto
 
     public string? PrimaryCurrency { get; set; }
 
+    /// <summary>Середня зарплата по всіх вакансіях із вказаною зарплатою в основній валюті.</summary>
+    public decimal? AverageSalary { get; set; }
+
     /// <summary>Частка вакансій, у яких вказана зарплата (%).</summary>
     public double SalaryTransparencyPercent { get; set; }
 
@@ -39,8 +42,22 @@ public class MarketAnalyticsDto
     /// <summary>5. Топ-5 найактивніших компаній-роботодавців.</summary>
     public IReadOnlyList<CategoryShareDto> TopCompanies { get; set; } = [];
 
+    /// <summary>Динаміка публікацій вакансій за календарними місяцями обраного періоду.</summary>
+    public IReadOnlyList<PublicationPointDto> PublicationsByMonth { get; set; } = [];
+
+    /// <summary>Топ-5 технологій за кількістю вакансій (попит).</summary>
+    public IReadOnlyList<CategoryShareDto> MostDemandedTechnologies { get; set; } = [];
+
+    /// <summary>Чи було вибірку обмежено лімітом у 2000 найновіших активних вакансій.</summary>
+    public bool SampleTruncated { get; set; }
+
     public IReadOnlyList<string> AvailableCategories { get; set; } = [];
 }
+
+public sealed record PublicationPointDto(
+    int Year,
+    int Month,
+    int Count);
 
 public sealed record GradeSalaryDto(
     string Grade,
