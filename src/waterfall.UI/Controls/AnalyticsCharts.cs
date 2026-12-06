@@ -321,3 +321,110 @@ public sealed class DonutChartDrawable : IDrawable
         }
     }
 }
+
+/// <summary>
+/// Лінійний графік динаміки публікацій вакансій за календарними місяцями.
+/// </summary>
+public sealed class PublicationsLineChartDrawable : IDrawable
+{
+    public IReadOnlyList<PublicationPointItem> Points { get; set; } = [];
+
+    public Color LineColor { get; set; } = Color.FromArgb("#6FB59B");
+
+    public string EmptyMessage { get; set; } = "Немає даних про публікації";
+
+    public void Draw(ICanvas canvas, RectF dirtyRect)
+    {
+        if (dirtyRect.Width <= 0 || dirtyRect.Height <= 0)
+        {
+            return;
+        }
+
+        if (Points.Count == 0)
+        {
+            GradeSalaryBarChartDrawable.DrawEmpty(canvas, dirtyRect, EmptyMessage);
+            return;
+        }
+
+        const float leftPad = 38f;
+        const float rightPad = 18f;
+        const float topPad = 24f;
+        const float bottomPad = 32f;
+
+        float plotWidth = Math.Max(1f, dirtyRect.Width - leftPad - rightPad);
+        float plotHeight = Math.Max(1f, dirtyRect.Height - topPad - bottomPad);
+        int maxCount = Math.Max(1, Points.Max(p => p.Count));
+
+        Color primaryText = GradeSalaryBarChartDrawable.ThemeColor("White", "#F2EFEA");
+        Color secondaryText = GradeSalaryBarChartDrawable.ThemeColor("TextSecondary", "#ABA49A");
+        Color axisColor = GradeSalaryBarChartDrawable.ThemeColor("DividerColor", "#2E2B27");
+
+        // Horizontal gridlines & Y-axis max label
+        canvas.StrokeColor = axisColor;
+        canvas.StrokeSize = 1;
+        canvas.DrawLine(leftPad, topPad, leftPad + plotWidth, topPad);
+        canvas.DrawLine(leftPad, topPad + plotHeight / 2f, leftPad + plotWidth, topPad + plotHeight / 2f);
+        canvas.DrawLine(leftPad, topPad + plotHeight, leftPad + plotWidth, topPad + plotHeight);
+
+        canvas.FontColor = secondaryText;
+        canvas.FontSize = 10;
+        canvas.DrawString(maxCount.ToString(), 0, topPad - 8, leftPad - 6, 16, HorizontalAlignment.Right, VerticalAlignment.Center);
+        canvas.DrawString("0", 0, topPad + plotHeight - 8, leftPad - 6, 16, HorizontalAlignment.Right, VerticalAlignment.Center);
+
+        PointF[] coords = new PointF[Points.Count];
+        for (int i = 0; i < Points.Count; i++)
+        {
+            float x = Points.Count == 1
+                ? leftPad + plotWidth / 2f
+                : leftPad + i * (plotWidth / (Points.Count - 1));
+            float ratio = (float)Points[i].Count / maxCount;
+            float y = topPad + plotHeight - plotHeight * ratio;
+            coords[i] = new PointF(x, y);
+        }
+
+        if (coords.Length > 1)
+        {
+            PathF path = new();
+            path.MoveTo(coords[0]);
+            for (int i = 1; i < coords.Length; i++)
+            {
+                path.LineTo(coords[i]);
+            }
+
+            canvas.StrokeColor = LineColor;
+            canvas.StrokeSize = 2.5f;
+            canvas.DrawPath(path);
+        }
+
+        float labelSlot = plotWidth / Math.Max(1, Points.Count);
+        for (int i = 0; i < coords.Length; i++)
+        {
+            PointF pt = coords[i];
+            canvas.FillColor = LineColor;
+            canvas.FillCircle(pt.X, pt.Y, 4.5f);
+
+            canvas.FontColor = primaryText;
+            canvas.FontSize = 11;
+            canvas.DrawString(
+                Points[i].Count.ToString(),
+                pt.X - 24f,
+                Math.Max(2f, pt.Y - 22f),
+                48f,
+                16f,
+                HorizontalAlignment.Center,
+                VerticalAlignment.Center);
+
+            canvas.FontColor = secondaryText;
+            canvas.FontSize = 11;
+            string monthLabel = GradeSalaryBarChartDrawable.FitSingleLine(canvas, Points[i].Label, Math.Max(24f, labelSlot - 4f), 11f);
+            canvas.DrawString(
+                monthLabel,
+                pt.X - labelSlot / 2f,
+                topPad + plotHeight + 6f,
+                labelSlot,
+                20f,
+                HorizontalAlignment.Center,
+                VerticalAlignment.Center);
+        }
+    }
+}
