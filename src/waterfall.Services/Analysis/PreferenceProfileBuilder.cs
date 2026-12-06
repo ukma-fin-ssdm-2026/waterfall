@@ -7,9 +7,9 @@ using Waterfall.Services.Models.Vacancies;
 namespace Waterfall.Services.Analysis;
 
 /// <summary>
-/// Будує <see cref="PreferenceProfile"/> зі збережених вакансій користувача (FR-010).
-/// Уся статистика — прості частоти й медіани без LLM, тому результат детермінований:
-/// той самий набір збережених вакансій завжди дає той самий профіль.
+/// Будує <see cref="PreferenceProfile"/> зі збережених і (з меншою вагою) переглянутих вакансій
+/// (FR-006, FR-010, US-004). Уся статистика — прості частоти й медіани без LLM, тому результат
+/// детермінований. Збережені вакансії завжди впливають сильніше за переглянуті.
 /// </summary>
 public static class PreferenceProfileBuilder
 {
@@ -19,51 +19,63 @@ public static class PreferenceProfileBuilder
     /// <summary>У скільки разів тег вакансії важить більше за слово з назви чи опису.</summary>
     public const int TagVoteWeight = 2;
 
+    /// <summary>Вага переглянутої вакансії відносно збереженої (FR-006/US-004).</summary>
+    public const double ViewedVacancyWeight = 0.4;
+
+    /// <summary>Побудувати профіль лише зі збережених вакансій.</summary>
+    public static PreferenceProfile Build(IEnumerable<VacancyDto> savedVacancies) =>
+        Build(savedVacancies, []);
+
     /// <summary>
-    /// Побудувати профіль переваг зі збережених вакансій.
+    /// Побудувати профіль із збережених і переглянутих вакансій. Перегляд важить
+    /// <see cref="ViewedVacancyWeight"/>, щоб поодинокий випадковий перегляд не перебив явні збереження.
     /// </summary>
-    /// <param name="savedVacancies">Вакансії зі збереженого користувача (без null-елементів).</param>
-    /// <returns>
-    /// Профіль із <see cref="PreferenceProfile.BasisCount"/> = кількості вакансій;
-    /// для порожнього набору — <see cref="PreferenceProfile.Empty"/>.
-    /// </returns>
-    public static PreferenceProfile Build(IEnumerable<VacancyDto> savedVacancies)
+    public static PreferenceProfile Build(IEnumerable<VacancyDto> savedVacancies, IEnumerable<VacancyDto> viewedVacancies)
     {
         ArgumentNullException.ThrowIfNull(savedVacancies);
+        ArgumentNullException.ThrowIfNull(viewedVacancies);
 
-        List<VacancyDto> vacancies = savedVacancies
-            .Where(vacancy => vacancy is not null)
+        List<(VacancyDto Vacancy, double Weight)> saved = savedVacancies
+            .Where(v => v is not null)
+            .Select(v => (v, 1.0))
+            .ToList();
+        List<(VacancyDto Vacancy, double Weight)> viewed = viewedVacancies
+            .Where(v => v is not null)
+            .Select(v => (v, ViewedVacancyWeight))
             .ToList();
 
-        if (vacancies.Count == 0)
+        if (saved.Count == 0 && viewed.Count == 0)
         {
             return PreferenceProfile.Empty;
         }
 
+        List<(VacancyDto Vacancy, double Weight)> all = [.. saved, .. viewed];
+
         return new PreferenceProfile
         {
-            BasisCount = vacancies.Count,
-            CategoryWeights = BuildCategoryWeights(vacancies),
-            WorkFormatWeights = BuildWorkFormatWeights(vacancies),
-            MedianExperienceMonths = Median(vacancies
-                .Where(vacancy => vacancy.ExperienceMonths is not null)
-                .Select(vacancy => vacancy.ExperienceMonths!.Value)
-                .ToList()),
-            Salary = BuildSalary(vacancies),
-            KeywordWeights = BuildKeywordWeights(vacancies)
+            BasisCount = saved.Count + viewed.Count,
+            CategoryWeights = BuildCategoryWeights(all),
+            WorkFormatWeights = BuildWorkFormatWeights(all),
+            MedianExperienceMonths = Median(
+                (saved.Count > 0 ? saved : viewed)
+                    .Where(item => item.Vacancy.ExperienceMonths is not null)
+                    .Select(item => item.Vacancy.ExperienceMonths!.Value)
+                    .ToList()),
+            Salary = BuildSalary(all),
+            KeywordWeights = BuildKeywordWeights(all)
         };
     }
 
     /// <summary>
-    /// Частота широких категорій: частка збережених вакансій, у яких категорію вказано.
+    /// Частота широких категорій: вагова частка вакансій із категорією.
     /// Вакансії без категорії не збільшують знаменник, інакше частота штучно занижувалася б.
     /// </summary>
-    private static IReadOnlyDictionary<string, double> BuildCategoryWeights(IReadOnlyList<VacancyDto> vacancies)
+    private static IReadOnlyDictionary<string, double> BuildCategoryWeights(
+        IReadOnlyList<(VacancyDto Vacancy, double Weight)> items)
     {
-        List<string> groups = vacancies
-            .Select(vacancy => vacancy.CategoryGroup)
-            .Where(group => !string.IsNullOrWhiteSpace(group))
-            .Select(group => group!)
+        List<(string Group, double Weight)> groups = items
+            .Where(item => !string.IsNullOrWhiteSpace(item.Vacancy.CategoryGroup))
+            .Select(item => (item.Vacancy.CategoryGroup!, item.Weight))
             .ToList();
 
         if (groups.Count == 0)
@@ -71,10 +83,12 @@ public static class PreferenceProfileBuilder
             return new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         }
 
+        double total = groups.Sum(item => item.Weight);
         Dictionary<string, double> weights = new(StringComparer.OrdinalIgnoreCase);
-        foreach (IGrouping<string, string> group in groups.GroupBy(group => group, StringComparer.OrdinalIgnoreCase))
+        foreach (IGrouping<string, (string Group, double Weight)> group in
+                 groups.GroupBy(item => item.Group, item => item, StringComparer.OrdinalIgnoreCase))
         {
-            weights[group.Key] = group.Count() / (double)groups.Count;
+            weights[group.Key] = group.Sum(item => item.Weight) / total;
         }
 
         return weights
@@ -84,13 +98,14 @@ public static class PreferenceProfileBuilder
     }
 
     /// <summary>
-    /// Частота форматів роботи: частка збережених вакансій, де формат дозволений.
+    /// Частота форматів роботи: вагова частка вакансій, де формат дозволений.
     /// Вакансія з кількома форматами додає голос кожному з них (сума ваг може перевищувати 1).
     /// </summary>
-    private static IReadOnlyDictionary<WorkFormat, double> BuildWorkFormatWeights(IReadOnlyList<VacancyDto> vacancies)
+    private static IReadOnlyDictionary<WorkFormat, double> BuildWorkFormatWeights(
+        IReadOnlyList<(VacancyDto Vacancy, double Weight)> items)
     {
-        List<VacancyDto> withFormat = vacancies
-            .Where(vacancy => vacancy.WorkFormat != WorkFormat.None)
+        List<(VacancyDto Vacancy, double Weight)> withFormat = items
+            .Where(item => item.Vacancy.WorkFormat != WorkFormat.None)
             .ToList();
 
         if (withFormat.Count == 0)
@@ -98,13 +113,16 @@ public static class PreferenceProfileBuilder
             return new Dictionary<WorkFormat, double>();
         }
 
+        double total = withFormat.Sum(item => item.Weight);
         Dictionary<WorkFormat, double> weights = [];
         foreach (WorkFormat format in new[] { WorkFormat.Remote, WorkFormat.Hybrid, WorkFormat.Office })
         {
-            int count = withFormat.Count(vacancy => vacancy.WorkFormat.HasFlag(format));
-            if (count > 0)
+            double weight = withFormat
+                .Where(item => item.Vacancy.WorkFormat.HasFlag(format))
+                .Sum(item => item.Weight);
+            if (weight > 0)
             {
-                weights[format] = count / (double)withFormat.Count;
+                weights[format] = weight / total;
             }
         }
 
@@ -113,7 +131,7 @@ public static class PreferenceProfileBuilder
 
     /// <summary>
     /// Медіана досвіду: непарна кількість — середній елемент, парна — середнє двох середніх,
-    /// округлене до цілого (детерміновано, без залежності від порядку збережень).
+    /// округлене до цілого (детерміновано, без залежності від порядку вакансій).
     /// </summary>
     private static int? Median(IReadOnlyList<int> values)
     {
@@ -134,14 +152,14 @@ public static class PreferenceProfileBuilder
     }
 
     /// <summary>
-    /// Типовий діапазон зарплати: беремо найпоширенішу валюту серед збережених вакансій із зарплатою,
+    /// Типовий діапазон зарплати: беремо найпоширенішу (за вагою) валюту серед вакансій із зарплатою,
     /// а вакансії в інших валютах ігноруємо (курси не вигадуємо). Межі — медіани мінімумів і максимумів.
     /// </summary>
-    private static SalaryPreference? BuildSalary(IReadOnlyList<VacancyDto> vacancies)
+    private static SalaryPreference? BuildSalary(IReadOnlyList<(VacancyDto Vacancy, double Weight)> items)
     {
-        List<VacancyDto> withSalary = vacancies
-            .Where(vacancy => !string.IsNullOrWhiteSpace(vacancy.Currency)
-                && (vacancy.SalaryMin is not null || vacancy.SalaryMax is not null))
+        List<(VacancyDto Vacancy, double Weight)> withSalary = items
+            .Where(item => !string.IsNullOrWhiteSpace(item.Vacancy.Currency)
+                && (item.Vacancy.SalaryMin is not null || item.Vacancy.SalaryMax is not null))
             .ToList();
 
         if (withSalary.Count == 0)
@@ -149,20 +167,25 @@ public static class PreferenceProfileBuilder
             return null;
         }
 
-        IGrouping<string, VacancyDto>? chosen = withSalary
-            .GroupBy(vacancy => vacancy.Currency.Trim().ToUpperInvariant(), StringComparer.Ordinal)
-            .OrderByDescending(group => group.Count())
+        string chosen = withSalary
+            .GroupBy(item => item.Vacancy.Currency.Trim().ToUpperInvariant(), StringComparer.Ordinal)
+            .OrderByDescending(group => group.Sum(item => item.Weight))
             .ThenBy(group => group.Key, StringComparer.Ordinal)
-            .First();
+            .First().Key;
 
-        decimal? min = MedianDecimal(chosen
-            .Where(vacancy => vacancy.SalaryMin is not null)
-            .Select(vacancy => vacancy.SalaryMin!.Value)
+        List<VacancyDto> group = withSalary
+            .Where(item => string.Equals(item.Vacancy.Currency.Trim(), chosen, StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.Vacancy)
+            .ToList();
+
+        decimal? min = MedianDecimal(group
+            .Where(v => v.SalaryMin is not null)
+            .Select(v => v.SalaryMin!.Value)
             .ToList());
 
-        decimal? max = MedianDecimal(chosen
-            .Where(vacancy => vacancy.SalaryMax is not null)
-            .Select(vacancy => vacancy.SalaryMax!.Value)
+        decimal? max = MedianDecimal(group
+            .Where(v => v.SalaryMax is not null)
+            .Select(v => v.SalaryMax!.Value)
             .ToList());
 
         if (min is null && max is null)
@@ -179,7 +202,7 @@ public static class PreferenceProfileBuilder
             (min, max) = (max, min);
         }
 
-        return new SalaryPreference(chosen.Key, min, max);
+        return new SalaryPreference(chosen, min, max);
     }
 
     private static decimal? MedianDecimal(IReadOnlyList<decimal> values)
@@ -201,31 +224,32 @@ public static class PreferenceProfileBuilder
     }
 
     /// <summary>
-    /// Ваги ключових слів: нормована частота токена (частка збережених вакансій, де він є),
-    /// тег важить <see cref="TagVoteWeight"/> голосів. Беремо топ <see cref="MaxKeywords"/>
+    /// Ваги ключових слів: нормована вагова частота токена в назвах, описах і тегах
+    /// (тег важить <see cref="TagVoteWeight"/> голосів). Беремо топ <see cref="MaxKeywords"/>
     /// за вагою, за рівної ваги — за алфавітом (детермінований порядок).
     /// </summary>
-    private static IReadOnlyDictionary<string, double> BuildKeywordWeights(IReadOnlyList<VacancyDto> vacancies)
+    private static IReadOnlyDictionary<string, double> BuildKeywordWeights(
+        IReadOnlyList<(VacancyDto Vacancy, double Weight)> items)
     {
         Dictionary<string, double> counts = new(StringComparer.Ordinal);
 
-        foreach (VacancyDto vacancy in vacancies)
+        foreach ((VacancyDto vacancy, double weight) in items)
         {
             foreach (string token in VacancyTextTokenizer.Tokenize(vacancy.Title))
             {
-                counts[token] = counts.GetValueOrDefault(token) + 1;
+                counts[token] = counts.GetValueOrDefault(token) + weight;
             }
 
             foreach (string token in VacancyTextTokenizer.Tokenize(vacancy.Description))
             {
-                counts[token] = counts.GetValueOrDefault(token) + 1;
+                counts[token] = counts.GetValueOrDefault(token) + weight;
             }
 
             foreach (string skill in vacancy.Skills)
             {
                 foreach (string token in VacancyTextTokenizer.Tokenize(skill))
                 {
-                    counts[token] = counts.GetValueOrDefault(token) + TagVoteWeight;
+                    counts[token] = counts.GetValueOrDefault(token) + TagVoteWeight * weight;
                 }
             }
         }
@@ -235,8 +259,10 @@ public static class PreferenceProfileBuilder
             return new Dictionary<string, double>(StringComparer.Ordinal);
         }
 
+        double total = items.Sum(item => item.Weight);
+
         return counts
-            .Select(pair => (Token: pair.Key, Weight: Math.Clamp(pair.Value / vacancies.Count, 0, 1)))
+            .Select(pair => (Token: pair.Key, Weight: Math.Clamp(pair.Value / total, 0, 1)))
             .OrderByDescending(pair => pair.Weight)
             .ThenBy(pair => pair.Token, StringComparer.Ordinal)
             .Take(MaxKeywords)

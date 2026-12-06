@@ -226,10 +226,38 @@ public sealed class PreferenceProfileBuilderTests
         string summary = profile.ToPromptSummary();
 
         // Assert
-        Assert.Contains("Збережених вакансій: 1", summary, StringComparison.Ordinal);
+        Assert.Contains("Вакансій в основі профілю: 1", summary, StringComparison.Ordinal);
         Assert.Contains("Software Development", summary, StringComparison.Ordinal);
         Assert.Contains("віддалено", summary, StringComparison.Ordinal);
         Assert.Contains("python", summary, StringComparison.Ordinal);
         Assert.DoesNotContain("@", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_WithSavedAndViewed_KeepsSavedInfluenceStronger()
+    {
+        // Arrange: одна збережена з Python та одна переглянута з Go (FR-006/US-004)
+        VacancyDto saved = CreateVacancy("Python Developer", skills: ["Python"]);
+        VacancyDto viewed = CreateVacancy("Go Developer", skills: ["Go"]);
+
+        // Act
+        PreferenceProfile profile = PreferenceProfileBuilder.Build([saved], [viewed]);
+
+        // Assert
+        Assert.Equal(2, profile.BasisCount);
+        Assert.True(profile.HasBasis);
+        Assert.True(profile.KeywordWeights["python"] > profile.KeywordWeights["go"]);
+    }
+
+    [Fact]
+    public void Build_OnlyViewedVacancies_ProducesUsableProfile()
+    {
+        VacancyDto viewed = CreateVacancy("Python Developer", skills: ["Python"]);
+
+        PreferenceProfile profile = PreferenceProfileBuilder.Build([], [viewed]);
+
+        Assert.Equal(1, profile.BasisCount);
+        Assert.True(profile.HasBasis);
+        Assert.Contains("python", profile.KeywordWeights.Keys);
     }
 }
