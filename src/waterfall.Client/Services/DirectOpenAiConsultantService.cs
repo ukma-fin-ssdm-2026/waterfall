@@ -28,6 +28,8 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     private const int DefaultSearchLimit = 6;
     private const int MaxSearchLimit = 10;
     private const int MaxToolRounds = 2;
+    private const int MaxStreamChars = 32_000;
+    private const int MaxStoredAssistantChars = 4_000;
     private const string DefaultReasoningEffort = "low";
 
     private const string ChatSystemPrompt =
@@ -44,7 +46,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         """;
 
     private const string AnalysisSystemPrompt =
-        "Ти — кар'єрний ШІ-консультант Waterfall. Відповідай українською, стисло й структуровано: розбери вимоги, сильні сторони, можливі ризики та що варто підтягнути кандидату. Якщо вакансій кілька — порівняй їх.";
+        "Ти — кар'єрний ШІ-консультант Waterfall. Відповідай українською, стисло й структуровано: розбери вимоги, сильні сторони, можливі ризики та що варто підтягнути кандидату. Якщо вакансій кілька — порівняй їх. Використовуй заголовки (###) і марковані списки замість Markdown-таблиць (|...|).";
 
     private static readonly ClientJsonContext Json = ClientJsonContext.Default;
 
@@ -65,8 +67,9 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                         "search": { "type": "string", "description": "Вільний текстовий пошук за назвою або описом ролі (напр. 'Backend', 'QA Automation')." },
                         "skills": { "type": "array", "items": { "type": "string" }, "description": "Ключові технології або навички (напр. ['Python', 'Django'] або ['C#', '.NET'])." },
                         "work_format": { "type": "string", "enum": ["remote", "hybrid", "office"], "description": "Формат роботи: remote (віддалено), hybrid (гібрид), office (офіс)." },
-                        "min_salary": { "type": "number", "description": "Мінімальна зарплата в USD (число, напр. 1000)." },
-                        "max_salary": { "type": "number", "description": "Максимальна зарплата в USD (число)." },
+                        "min_salary": { "type": "number", "description": "Мінімальна зарплата у вказаній валюті (за замовчуванням USD; якщо користувач назвав суму в грн/EUR — передай її як є і вкажи salary_currency)." },
+                        "max_salary": { "type": "number", "description": "Максимальна зарплата у вказаній валюті (за замовчуванням USD)." },
+                        "salary_currency": { "type": "string", "enum": ["USD", "UAH", "EUR"], "description": "Валюта для min_salary/max_salary (за замовчуванням USD)." },
                         "max_experience_months": { "type": "integer", "description": "Максимальний досвід у місяцях (без досвіду = 0, junior = 12, до 2 років = 24)." },
                         "location": { "type": "string", "description": "Місто або країна у називному відмінку (напр. 'Київ', 'Львів')." },
                         "limit": { "type": "integer", "description": "Кількість вакансій (1-10, за замовчуванням 6)." }
@@ -196,7 +199,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 
             if (pass.Text.Length > 0)
             {
-                pendingTurn.Add(new OpenAiChatMessage { Role = "assistant", Content = pass.Text.ToString() });
+                pendingTurn.Add(new OpenAiChatMessage { Role = "assistant", Content = ClampForHistory(pass.Text.ToString()) });
                 CommitTurnToHistory(pendingTurn);
             }
 
@@ -277,7 +280,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 
         if (pass.Text.Length > 0)
         {
-            pendingTurn.Add(new OpenAiChatMessage { Role = "assistant", Content = pass.Text.ToString() });
+            pendingTurn.Add(new OpenAiChatMessage { Role = "assistant", Content = ClampForHistory(pass.Text.ToString()) });
             CommitTurnToHistory(pendingTurn);
         }
 
@@ -494,6 +497,11 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                 {
                     result.Text.Append(content);
                     yield return new AiDeltaEvent { Text = content };
+                    if (result.Text.Length >= MaxStreamChars)
+                    {
+                        result.FinishReason = "length";
+                        break;
+                    }
                 }
             }
 
@@ -591,6 +599,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         WorkFormat? workFormat = ParseWorkFormat(args.WorkFormat);
         decimal? minSalary = args.MinSalary is > 0 ? args.MinSalary : null;
         decimal? maxSalary = args.MaxSalary is > 0 ? args.MaxSalary : null;
+        string salaryCurrency = NormalizeSalaryCurrency(args.SalaryCurrency);
         int? maxExp = args.MaxExperienceMonths is >= 0 ? args.MaxExperienceMonths : null;
         string? location = string.IsNullOrWhiteSpace(args.Location) ? null : args.Location.Trim();
         string? search = string.IsNullOrWhiteSpace(args.Search) ? null : args.Search.Trim();
@@ -600,7 +609,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList() ?? [];
 
-        List<VacancyDto> exact = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+        List<VacancyDto> exact = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, salaryCurrency, maxExp, location, limit);
         if (exact.Count > 0)
         {
             return new SearchExecutionResult(exact, Exact: true, []);
@@ -612,7 +621,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         {
             minSalary = null;
             relaxed.Add("min_salary");
-            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, salaryCurrency, maxExp, location, limit);
             if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
         }
 
@@ -620,7 +629,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         {
             maxSalary = null;
             relaxed.Add("max_salary");
-            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, salaryCurrency, maxExp, location, limit);
             if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
         }
 
@@ -628,7 +637,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         {
             maxExp = null;
             relaxed.Add("max_experience_months");
-            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, salaryCurrency, maxExp, location, limit);
             if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
         }
 
@@ -636,7 +645,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         {
             workFormat = null;
             relaxed.Add("work_format");
-            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, salaryCurrency, maxExp, location, limit);
             if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
         }
 
@@ -644,7 +653,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         {
             location = null;
             relaxed.Add("location");
-            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, salaryCurrency, maxExp, location, limit);
             if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
         }
 
@@ -656,8 +665,9 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         string? search,
         IReadOnlyList<string> skills,
         WorkFormat? workFormat,
-        decimal? minSalaryUsd,
-        decimal? maxSalaryUsd,
+        decimal? minSalary,
+        decimal? maxSalary,
+        string salaryCurrency,
         int? maxExperienceMonths,
         string? location,
         int limit)
@@ -674,19 +684,19 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                 continue;
             }
 
-            if (minSalaryUsd is { } minSal)
+            if (minSalary is { } minSal)
             {
-                decimal usd = VacancyFilterEngine.ConvertSalary(v, "USD");
-                if (usd <= 0m || usd < minSal)
+                decimal converted = VacancyFilterEngine.ConvertSalary(v, salaryCurrency);
+                if (converted <= 0m || converted < minSal)
                 {
                     continue;
                 }
             }
 
-            if (maxSalaryUsd is { } maxSal)
+            if (maxSalary is { } maxSal)
             {
-                decimal usd = VacancyFilterEngine.ConvertSalary(v, "USD");
-                if (usd <= 0m || usd > maxSal)
+                decimal converted = VacancyFilterEngine.ConvertSalary(v, salaryCurrency);
+                if (converted <= 0m || converted > maxSal)
                 {
                     continue;
                 }
@@ -767,6 +777,16 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         "office" => WorkFormat.Office,
         _ => null
     };
+
+    private static string NormalizeSalaryCurrency(string? value) => value?.Trim().ToUpperInvariant() switch
+    {
+        "UAH" or "ГРН" or "₴" => "UAH",
+        "EUR" or "€" => "EUR",
+        _ => "USD"
+    };
+
+    private static string ClampForHistory(string text) =>
+        text.Length <= MaxStoredAssistantChars ? text : text[..MaxStoredAssistantChars] + "…";
 
     private static string FormatVacancyListForTool(IReadOnlyList<VacancyDto> vacancies)
     {

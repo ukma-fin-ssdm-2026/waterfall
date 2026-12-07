@@ -26,15 +26,28 @@ public sealed class MarkdownFormattedStringConverter : IValueConverter
         string normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
         string[] lines = normalized.Split('\n');
 
+        bool emittedAnyLine = false;
         for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
         {
-            if (lineIndex > 0)
+            string line = lines[lineIndex];
+            string trimmedStart = line.TrimStart();
+
+            if (IsMarkdownTableDivider(trimmedStart))
+            {
+                continue;
+            }
+
+            if (emittedAnyLine)
             {
                 formatted.Spans.Add(new Span { Text = "\n" });
             }
+            emittedAnyLine = true;
 
-            string line = lines[lineIndex];
-            string trimmedStart = line.TrimStart();
+            if (TryParseTableRow(trimmedStart, out string flattenedRow))
+            {
+                AppendInlineSpans(formatted, flattenedRow, 13.5, bodyColor, forceBold: false, accentColor);
+                continue;
+            }
 
             if (TryParseHeading(trimmedStart, out int level, out string headingText))
             {
@@ -61,6 +74,48 @@ public sealed class MarkdownFormattedStringConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
+
+    private static bool IsMarkdownTableDivider(string trimmed)
+    {
+        if (!trimmed.StartsWith('|'))
+        {
+            return false;
+        }
+
+        bool hasDash = false;
+        foreach (char ch in trimmed)
+        {
+            if (ch == '-')
+            {
+                hasDash = true;
+            }
+            else if (ch is not ('|' or ':' or ' ' or '\t'))
+            {
+                return false;
+            }
+        }
+
+        return hasDash;
+    }
+
+    private static bool TryParseTableRow(string trimmed, out string flattened)
+    {
+        flattened = string.Empty;
+        if (!trimmed.StartsWith('|') || !trimmed.EndsWith('|') || trimmed.Length < 3)
+        {
+            return false;
+        }
+
+        string[] cells = trimmed.Trim('|').Split('|', StringSplitOptions.TrimEntries);
+        List<string> nonEmpty = cells.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+        if (nonEmpty.Count == 0)
+        {
+            return false;
+        }
+
+        flattened = string.Join(" · ", nonEmpty);
+        return true;
+    }
 
     private static bool TryParseHeading(string trimmedStart, out int level, out string content)
     {

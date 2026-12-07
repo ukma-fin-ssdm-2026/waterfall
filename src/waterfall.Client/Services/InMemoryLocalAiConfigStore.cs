@@ -52,7 +52,7 @@ public sealed class InMemoryLocalAiConfigStore : ILocalAiConfigStore
         string trimmedModel = model?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(trimmedModel))
         {
-            return Task.FromResult<(bool, string?)>((false, "Вкажіть назву моделі (наприклад, openai/gpt-6.1-terra або gpt-6.1-terra)."));
+            return Task.FromResult<(bool, string?)>((false, "Вкажіть назву моделі (наприклад, openai/gpt-6-luna або anthropic/claude-haiku-5.5)."));
         }
 
         string? trimmedKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();

@@ -163,6 +163,9 @@ internal sealed record SearchVacanciesToolArgs
     [JsonPropertyName("max_salary")]
     public decimal? MaxSalary { get; init; }
 
+    [JsonPropertyName("salary_currency")]
+    public string? SalaryCurrency { get; init; }
+
     [JsonPropertyName("max_experience_months")]
     public int? MaxExperienceMonths { get; init; }
 

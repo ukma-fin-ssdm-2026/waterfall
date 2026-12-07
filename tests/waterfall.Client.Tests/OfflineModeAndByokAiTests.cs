@@ -77,7 +77,7 @@ public class OfflineModeAndByokAiTests
     {
         InMemoryLocalAiConfigStore store = new(restrictRemoteCleartextHttp: true);
 
-        (bool noKeyOk, string? noKeyErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "");
+        (bool noKeyOk, string? noKeyErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "");
         Assert.False(noKeyOk);
         Assert.Contains("API-ключ", noKeyErr);
 
@@ -85,7 +85,7 @@ public class OfflineModeAndByokAiTests
         Assert.False(remoteHttpOk);
         Assert.Contains("https://", remoteHttpErr);
 
-        (bool savedOk, string? savedErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "or-secret-123");
+        (bool savedOk, string? savedErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "or-secret-123");
         Assert.True(savedOk);
         Assert.Null(savedErr);
         Assert.True(store.HasApiKey);
@@ -110,7 +110,7 @@ public class OfflineModeAndByokAiTests
     {
         RecordingHandler handler = new();
         InMemoryLocalAiConfigStore config = new();
-        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-test-token");
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-test-token");
 
         InMemoryLocalVacancies localVacancies = new(
         [
@@ -232,7 +232,7 @@ public class OfflineModeAndByokAiTests
     {
         RecordingHandler handler = new();
         InMemoryLocalAiConfigStore config = new();
-        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-test-token");
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-test-token");
 
         InMemoryLocalVacancies localVacancies = new(
         [
@@ -376,13 +376,62 @@ public class OfflineModeAndByokAiTests
     }
 
     [Fact]
+    public async Task DirectOpenAiConsultantService_SearchVacanciesTool_ConvertsUahSalaryCurrencyAcrossCurrencies()
+    {
+        RecordingHandler handler = new();
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-test");
+        InMemoryLocalVacancies localVacancies = new(
+        [
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Java Dev High", Company = "PayWave", Skills = ["Java"], SalaryMin = 2100, SalaryMax = 2600, Currency = "EUR", WorkFormat = WorkFormat.Remote },
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Java Dev Low", Company = "SmallCo", Skills = ["Java"], SalaryMin = 40000, SalaryMax = 50000, Currency = "UAH", WorkFormat = WorkFormat.Remote }
+        ]);
+
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config, localVacancies);
+
+        int call = 0;
+        handler.NextResponse = () =>
+        {
+            call++;
+            return call == 1
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"search_vacancies\",\"arguments\":\"{\\\"skills\\\":[\\\"Java\\\"],\\\"min_salary\\\":70000,\\\"salary_currency\\\":\\\"UAH\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Знайдено PayWave.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                };
+        };
+
+        List<AiStreamEvent> events = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Java від 70к грн"))
+        {
+            events.Add(e);
+        }
+
+        AiVacanciesEvent matched = Assert.Single(events.OfType<AiVacanciesEvent>());
+        Assert.True(matched.Exact);
+        Assert.Equal("PayWave", Assert.Single(matched.Items).Company);
+    }
+
+    [Fact]
     public async Task AIConsultantViewModel_StopStreamingCommand_CancelsActiveStreamAndKeepsPartialReply()
     {
         FakeGateway gateway = new();
         InMemoryApiEndpointStore endpointStore = new(new Uri("http://localhost:3000"));
         endpointStore.SetOfflineMode(true);
         InMemoryLocalAiConfigStore aiConfig = new();
-        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-live");
+        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
 
         TaskCompletionSource firstChunkSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellableOfflineAi fakeOfflineAi = new(firstChunkSent);
@@ -494,7 +543,7 @@ public class OfflineModeAndByokAiTests
         Assert.Equal(1, navigation.SettingsNavigations);
 
         // 2. Configured BYOK -> bypasses JWT/JobSeeker guard and streams directly from LLM provider.
-        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-live");
+        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
         llmHandler.NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(
@@ -530,7 +579,7 @@ public class OfflineModeAndByokAiTests
         Assert.True(endpointStore.IsOfflineMode);
 
         vm.AiBaseUrlInput = "https://openrouter.ai/api/v1";
-        vm.AiModelInput = "openai/gpt-6.1-terra";
+        vm.AiModelInput = "openai/gpt-6-luna";
         vm.AiApiKeyInput = "sk-secret";
         await vm.SaveLocalAiConfigCommand.ExecuteAsync(null);
 
