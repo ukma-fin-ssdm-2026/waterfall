@@ -404,7 +404,77 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
         '429':
-          description: 'Забагато спроб входу з цієї адреси (не більше 5 за хвилину, THR-01); заголовок Retry-After каже, скільки чекати.'
+          description: 'Забагато спроб входу з цієї адреси (5 за хвилину) або обліковий запис тимчасово заблоковано (THR-01); заголовок Retry-After каже, скільки чекати.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Оновити access-JWT за refresh-токеном (THR-02).
+      description: Обертає refresh-токен і видає новий access-JWT на 15 хвилин. Повторне використання старого токена відкликає всі сесії користувача.
+      operationId: RefreshToken
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+          text/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: 'Вийти: відкликати серверну сесію refresh-токена (THR-02).'
+      description: Відкликає поточну сесію; подальше оновлення токена з цим refresh-токеном неможливе.
+      operationId: Logout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+          text/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: Unauthorized
           content:
             application/json:
               schema:
@@ -1275,6 +1345,14 @@ components:
           example: jobseeker@example.com
         role:
           $ref: '#/components/schemas/UserRole'
+        refreshToken:
+          type: string
+          description: 'Непрозорий refresh-токен (THR-02): видається один раз, у БД зберігається лише його хеш.'
+          nullable: true
+        refreshExpiresAt:
+          type: string
+          description: 'Момент спливу refresh-токена (UTC, 14 днів).'
+          format: date-time
       additionalProperties: false
       description: 'Відповідь автентифікації: access-JWT (15 хв, THR-02) та ідентифікатор користувача.'
     CategoryShareDto:
@@ -1584,6 +1662,16 @@ components:
           example: 11111111-1111-1111-1111-111111111111
       additionalProperties: false
       description: Модель запиту на запис перегляду вакансії в історію (FR-007).
+    RefreshRequest:
+      required:
+        - refreshToken
+      type: object
+      properties:
+        refreshToken:
+          minLength: 1
+          type: string
+      additionalProperties: false
+      description: Тіло POST /api/v1/auth/refresh та POST /api/v1/auth/logout (THR-02).
     RegisterRequest:
       required:
         - email
