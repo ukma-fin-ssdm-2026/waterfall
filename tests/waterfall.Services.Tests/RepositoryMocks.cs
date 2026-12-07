@@ -203,6 +203,7 @@ public sealed class FakeSavedVacancyRepository : ISavedVacancyRepository
     public List<SavedVacancyDB> SavedVacancies { get; } = [];
     public List<Guid> ExistsCalls { get; } = [];
     public List<Guid> DeleteCalls { get; } = [];
+    public List<(Guid VacancyId, Guid UserId, string? Notes)> UpdateNotesCalls { get; } = [];
 
     public Task<IReadOnlyList<SavedVacancyDB>> GetAllAsync(Guid userId, bool onlyActive = true, CancellationToken ct = default)
     {
@@ -229,6 +230,19 @@ public sealed class FakeSavedVacancyRepository : ISavedVacancyRepository
 
         SavedVacancies.Add(entity);
         return Task.FromResult(entity);
+    }
+
+    public Task<SavedVacancyDB?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default)
+    {
+        UpdateNotesCalls.Add((vacancyId, userId, notes));
+        SavedVacancyDB? match = SavedVacancies.FirstOrDefault(s => s.VacancyId == vacancyId && s.UserId == userId);
+        if (match is null)
+        {
+            return Task.FromResult<SavedVacancyDB?>(null);
+        }
+
+        match.Notes = notes;
+        return Task.FromResult<SavedVacancyDB?>(match);
     }
 
     public Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken ct = default)

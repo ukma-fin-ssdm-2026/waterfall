@@ -50,7 +50,7 @@
   - `vacancy_id` (uuid): Ідентифікатор вакансії з каталогу.
   - `vacancy` (object/null): Вкладені дані вакансії (`VacancyDto`).
   - `notes` (string/null, max 500 символів): Власні нотатки користувача щодо вакансії.
-  - `saved_at` (datetime ISO 8601): Час додавання у збережені.
+  - `saved_at` (datetime ISO 8601): Час додавання у збережені; не змінюється при редагуванні нотатки.
 - **Зв'язки:**
   - Належить до конкретної вакансії (`Vacancy`).
   - Належить профілю поточного шукача роботи.
@@ -114,6 +114,7 @@
 | **GET** | `/api/v1/saved-vacancies` | Перелік збережених вакансій | — (JWT) | `200 OK` (`List<SavedVacancyDto>`) | `401 Unauthorized` |
 | **GET** | `/api/v1/saved-vacancies/{id}` | Отримання збереженої вакансії | — (JWT) | `200 OK` (`SavedVacancyDto`) | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/saved-vacancies` | Додавання вакансії до збережених | `SaveVacancyRequest` | `201 Created` (+ `Location`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found`, `409 Conflict` |
+| **PUT** | `/api/v1/saved-vacancies/{vacancyId}` | Редагування нотатки до збереженої вакансії | `UpdateSavedNotesRequest` | `200 OK` (`SavedVacancyDto`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found` |
 | **DELETE** | `/api/v1/saved-vacancies/{id}` | Видалення зі збережених | — (JWT) | `204 No Content` | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/auth/register` | Реєстрація користувача | `RegisterRequest` | `201 Created` (`AuthResponse`) | `400 Bad Request`, `409 Conflict` |
 | **POST** | `/api/v1/auth/login` | Вхід і видача access-JWT | `LoginRequest` | `200 OK` (`AuthResponse`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` (понад 5 спроб за хвилину з IP) |
@@ -159,6 +160,7 @@
   - `page_size`: фактичний розмір сторінки;
   - `total_pages`: кількість сторінок;
   - `has_next_page` та `has_previous_page`: булеві прапорці для спрощення навігації у ViewModel клієнтського застосунку .NET MAUI.
+  - `is_stale_cache` та `last_refreshed_at` (REL-001): прапорець і час останнього оновлення знімка каталогу. `is_stale_cache = true` означає, що відповідь повернута зі Stale-Cache через недоступність БД; клієнт показує окрему позначку застарілості. Кеш спільний лише для «чистої» першої сторінки без фільтрів.
 
 ### 4.3. Стратегія фільтрації (Filtering & Search Strategy)
 Для забезпечення зручного пошуку роботи підтримуються такі комбіновані параметри фільтрації (`GET /api/v1/vacancies`):

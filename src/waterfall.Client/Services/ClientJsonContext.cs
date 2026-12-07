@@ -46,6 +46,7 @@ namespace Waterfall.Client.Services;
 [JsonSerializable(typeof(List<SavedVacancyDto>))]
 [JsonSerializable(typeof(SavedVacancyDto))]
 [JsonSerializable(typeof(SaveVacancyRequest))]
+[JsonSerializable(typeof(UpdateSavedNotesRequest))]
 [JsonSerializable(typeof(LoginRequest))]
 [JsonSerializable(typeof(RegisterRequest))]
 [JsonSerializable(typeof(AuthResponse))]

@@ -130,6 +130,17 @@ public sealed class HttpGatewayService : IHttpGatewayService
             Json.SavedVacancyDto,
             ct);
 
+    public Task<SavedVacancyDto> UpdateSavedNotesAsync(Guid vacancyId, string? notes, CancellationToken ct = default) =>
+        SendAsync(
+            new HttpRequestMessage(HttpMethod.Put, $"api/v1/saved-vacancies/{vacancyId}")
+            {
+                Content = JsonContent.Create(
+                    new UpdateSavedNotesRequest { Notes = notes },
+                    Json.UpdateSavedNotesRequest)
+            },
+            Json.SavedVacancyDto,
+            ct);
+
     public async Task UnsaveVacancyAsync(Guid vacancyId, CancellationToken ct = default)
     {
         using HttpResponseMessage response = await SendCoreAsync(new HttpRequestMessage(HttpMethod.Delete, $"api/v1/saved-vacancies/{vacancyId}"), ct);
