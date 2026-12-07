@@ -98,7 +98,10 @@
    ```bash
    dotnet run --project src/api
    ```
-   У режимі `Development` автоматично створюється `src/api/waterfall.db` з тестовими обліковими записами для всіх ролей (`seeker1@waterfall.com`, `analyst@waterfall.com`, `admin@waterfall.com`).
+   У режимі `Development` автоматично створюється `src/api/waterfall.db` з тестовими обліковими записами для демо (створюються лише в `Development`, на інших серверах їх немає; повний список — у [README.md, розділ «Запуск API»](../README.md#запуск-api)):
+   * `seeker1@waterfall.com` / `DevSeeker1234` — шукач
+   * `analyst@waterfall.com` / `DevAnalyst1234` — аналітик
+   * `admin@waterfall.com` / `DevAdmin12345` — адміністратор
 3. **Запуск клієнта MAUI:**
    ```bash
    # Windows:
