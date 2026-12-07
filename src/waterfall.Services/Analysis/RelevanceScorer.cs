@@ -18,7 +18,7 @@ namespace Waterfall.Services.Analysis;
 /// <item><description>зарплата — вага 15: перетин діапазонів у тій самій валюті, інакше — відношення меж;</description></item>
 /// <item><description>ключові слова — вага 15: частка ваги слів профілю, що є у вакансії.</description></item>
 /// </list>
-/// Якщо в користувача немає збережених вакансій, оцінки немає (null), а <c>basis_count</c> = 0.
+/// Якщо в користувача немає ані збережених, ані переглянутих вакансій, оцінки немає (null), а <c>basis_count</c> = 0.
 /// </summary>
 public static class RelevanceScorer
 {
@@ -52,7 +52,7 @@ public static class RelevanceScorer
     /// <param name="profile">Профіль переваг (може бути <see cref="PreferenceProfile.Empty"/>).</param>
     /// <param name="vacancy">Вакансія з каталогу.</param>
     /// <returns>
-    /// Оцінка 0..100 зі збігами та <c>basis_count</c>; для профілю без збережених вакансій —
+    /// Оцінка 0..100 зі збігами та <c>basis_count</c>; для порожнього профілю —
     /// <see cref="VacancyRelevance.Score"/> = null і <see cref="VacancyRelevance.BasisCount"/> = 0.
     /// </returns>
     public static VacancyRelevance Score(PreferenceProfile profile, VacancyDto vacancy)

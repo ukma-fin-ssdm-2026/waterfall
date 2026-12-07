@@ -56,12 +56,18 @@ public class FavoritesViewModelTests
     }
 
     [Fact]
-    public async Task UnsavingCard_RemovesIt_LastOneLeavesEmptyState()
+    public async Task UnsavingCard_AnimatesDismissAndRemovesIt_LastOneLeavesEmptyState()
     {
         _gateway.Saved = () => [Saved("A", 0)];
         await _vm.LoadCommand.ExecuteAsync(null);
 
         await _vm.Vacancies[0].ToggleSaveCommand.ExecuteAsync(null);
+        Assert.True(_vm.Vacancies[0].IsDismissing);
+
+        for (int i = 0; i < 60 && _vm.Vacancies.Count > 0; i++)
+        {
+            await Task.Delay(50);
+        }
 
         Assert.Empty(_vm.Vacancies);
         Assert.True(_vm.IsEmpty);
@@ -78,7 +84,33 @@ public class FavoritesViewModelTests
         _messenger.Send(new VacancySaveChangedMessage(a, IsSaved: false));
         _messenger.Send(new VacancySaveChangedMessage(Guid.NewGuid(), IsSaved: true));
 
+        for (int i = 0; i < 60 && _vm.Vacancies.Count > 1; i++)
+        {
+            await Task.Delay(50);
+        }
+
         Assert.Equal(["B"], _vm.Vacancies.Select(v => v.Title));
+        Assert.Equal("Збережено вакансій: 1", _vm.TotalText);
+    }
+
+    [Fact]
+    public async Task ResavingCardDuringDismiss_CancelsDismissAndKeepsCard()
+    {
+        _gateway.Saved = () => [Saved("A", 0)];
+        await _vm.LoadCommand.ExecuteAsync(null);
+        Guid a = _vm.Vacancies[0].Id;
+
+        _messenger.Send(new VacancySaveChangedMessage(a, IsSaved: false));
+        Assert.True(_vm.Vacancies[0].IsDismissing);
+
+        _messenger.Send(new VacancySaveChangedMessage(a, IsSaved: true));
+        Assert.False(_vm.Vacancies[0].IsDismissing);
+
+        await Task.Delay(400);
+
+        VacancyItemViewModel card = Assert.Single(_vm.Vacancies);
+        Assert.True(card.IsSaved);
+        Assert.False(card.IsDismissing);
         Assert.Equal("Збережено вакансій: 1", _vm.TotalText);
     }
 
@@ -158,6 +190,34 @@ public class FavoritesViewModelTests
     }
 
     [Fact]
+    public async Task EnsureLoaded_AfterProgressImport_ReloadsSavedVacancies()
+    {
+        _gateway.Saved = () => [Saved("A", 0)];
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+        Assert.Equal(1, _gateway.SavedCalls);
+
+        _messenger.Send(new UserProgressImportedMessage(SavedImported: 1, SearchesImported: 0, ViewsImported: 0));
+        _gateway.Saved = () => [Saved("A", 0), Saved("B", 5)];
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, _gateway.SavedCalls);
+        Assert.Equal(["B", "A"], _vm.Vacancies.Select(v => v.Title));
+    }
+
+    [Fact]
+    public async Task EnsureLoaded_AfterImportWithNoSavedVacancies_SkipsReload()
+    {
+        _gateway.Saved = () => [Saved("A", 0)];
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        _messenger.Send(new UserProgressImportedMessage(SavedImported: 0, SearchesImported: 2, ViewsImported: 1));
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, _gateway.SavedCalls);
+    }
+
+    [Fact]
     public async Task Load_PropagatesNotesToVacancyCard()
     {
         _gateway.Saved = () =>
@@ -176,5 +236,41 @@ public class FavoritesViewModelTests
         VacancyItemViewModel card = Assert.Single(_vm.Vacancies);
         Assert.True(card.HasNotes);
         Assert.Equal("Нотатка: Цікавий проєкт з AI", card.NotesDisplay);
+    }
+
+    [Fact]
+    public async Task EditingNote_MarksFavoritesDirty_AndReloadsUpdatedNote()
+    {
+        Guid vacancyId = Guid.NewGuid();
+        _gateway.Saved = () =>
+        [
+            new SavedVacancyDto
+            {
+                Id = vacancyId,
+                SavedAt = T0,
+                Notes = "Old note",
+                Vacancy = new VacancyDto { Id = vacancyId, Title = "ML Engineer", IsSaved = true }
+            }
+        ];
+
+        await _vm.LoadCommand.ExecuteAsync(null);
+        VacancyItemViewModel card = Assert.Single(_vm.Vacancies);
+        await card.EditNotesCommand.ExecuteAsync("New note");
+
+        _gateway.Saved = () =>
+        [
+            new SavedVacancyDto
+            {
+                Id = vacancyId,
+                SavedAt = T0,
+                Notes = "New note",
+                Vacancy = new VacancyDto { Id = vacancyId, Title = "ML Engineer", IsSaved = true }
+            }
+        ];
+        int callsBeforeReload = _gateway.SavedCalls;
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.True(_gateway.SavedCalls > callsBeforeReload);
+        Assert.Equal("Нотатка: New note", Assert.Single(_vm.Vacancies).NotesDisplay);
     }
 }

@@ -134,6 +134,139 @@ public sealed class AnalyticsServiceTests
         Assert.Equal(5, result.TotalVacancies);
     }
 
+    [Fact]
+    public async Task GetMarketAnalytics_PublicationsByMonth_HasOnePointPerMonthIncludingZeros()
+    {
+        FakeVacancyRepository repo = new();
+        // Now = 2026-11-16; months = 3 => Sep, Oct, Nov 2026
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 9, 5, 10, 0, 0, TimeSpan.Zero)));
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 9, 20, 10, 0, 0, TimeSpan.Zero)));
+        // October has 0 vacancies
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero)));
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero)));
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero)));
+        // Outside window (August)
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 8, 31, 23, 59, 59, TimeSpan.Zero)));
+
+        AnalyticsService service = new(repo, new FixedTimeProvider(Now));
+
+        MarketAnalyticsDto result = await service.GetMarketAnalyticsAsync(months: 3);
+
+        Assert.True(result.HasEnoughData);
+        Assert.Equal(5, result.TotalVacancies);
+        Assert.Equal(
+            [
+                new PublicationPointDto(2026, 9, 2),
+                new PublicationPointDto(2026, 10, 0),
+                new PublicationPointDto(2026, 11, 3)
+            ],
+            result.PublicationsByMonth);
+    }
+
+    [Fact]
+    public async Task GetMarketAnalytics_MostDemandedTechnologies_CountsAllVacanciesAndDedupesSkills()
+    {
+        FakeVacancyRepository repo = new();
+        // 4 unsalaried vacancies + 1 salaried vacancy
+        repo.Vacancies.Add(CreateVacancy(skills: ["Python", "python", "Docker"], salaryMin: null, salaryMax: null, currency: null));
+        repo.Vacancies.Add(CreateVacancy(skills: ["Python", "SQL"], salaryMin: null, salaryMax: null, currency: null));
+        repo.Vacancies.Add(CreateVacancy(skills: ["Python", "Docker"], salaryMin: null, salaryMax: null, currency: null));
+        repo.Vacancies.Add(CreateVacancy(skills: ["Go", "Docker"], salaryMin: null, salaryMax: null, currency: null));
+        repo.Vacancies.Add(CreateVacancy(skills: ["C#", "SQL", "AWS", "K8s"], salaryMin: 3000, salaryMax: 4000, currency: "USD"));
+
+        AnalyticsService service = new(repo, new FixedTimeProvider(Now));
+
+        MarketAnalyticsDto result = await service.GetMarketAnalyticsAsync();
+
+        Assert.True(result.HasEnoughData);
+        Assert.Equal(5, result.MostDemandedTechnologies.Count);
+        Assert.Equal("Docker", result.MostDemandedTechnologies[0].Name);
+        Assert.Equal(3, result.MostDemandedTechnologies[0].Count);
+        Assert.Equal(60.0, result.MostDemandedTechnologies[0].SharePercent);
+        Assert.Equal("Python", result.MostDemandedTechnologies[1].Name);
+        Assert.Equal(3, result.MostDemandedTechnologies[1].Count);
+        Assert.Equal("SQL", result.MostDemandedTechnologies[2].Name);
+        Assert.Equal(2, result.MostDemandedTechnologies[2].Count);
+    }
+
+    [Fact]
+    public async Task GetMarketAnalytics_OverallAverageSalary_UsesPrimaryCurrencyMidpoints()
+    {
+        FakeVacancyRepository repo = new();
+        repo.Vacancies.Add(CreateVacancy(salaryMin: 1000, salaryMax: 2000, currency: "USD")); // 1500
+        repo.Vacancies.Add(CreateVacancy(salaryMin: 3000, salaryMax: 3000, currency: "USD")); // 3000
+        repo.Vacancies.Add(CreateVacancy(salaryMin: 4000, salaryMax: null, currency: "USD")); // 4000
+        repo.Vacancies.Add(CreateVacancy(salaryMin: 90000, salaryMax: 110000, currency: "UAH")); // ignored (not primary)
+        repo.Vacancies.Add(CreateVacancy(salaryMin: null, salaryMax: null, currency: null)); // no salary
+
+        AnalyticsService service = new(repo, new FixedTimeProvider(Now));
+
+        MarketAnalyticsDto result = await service.GetMarketAnalyticsAsync();
+
+        Assert.True(result.HasEnoughData);
+        Assert.Equal("USD", result.PrimaryCurrency);
+        // (1500 + 3000 + 4000) / 3 = 2833.33 -> 2833
+        Assert.Equal(2833m, result.AverageSalary);
+    }
+
+    [Fact]
+    public async Task GetMarketAnalytics_NoSalaryInSample_ReturnsInsufficientData()
+    {
+        FakeVacancyRepository repo = new();
+        for (int i = 0; i < 6; i++)
+        {
+            repo.Vacancies.Add(CreateVacancy(salaryMin: null, salaryMax: null, currency: null));
+        }
+
+        AnalyticsService service = new(repo, new FixedTimeProvider(Now));
+
+        MarketAnalyticsDto result = await service.GetMarketAnalyticsAsync();
+
+        Assert.False(result.HasEnoughData);
+        Assert.Equal(6, result.TotalVacancies);
+        Assert.Null(result.AverageSalary);
+        Assert.Empty(result.SalariesByGrade);
+        Assert.Empty(result.PublicationsByMonth);
+    }
+
+    [Fact]
+    public async Task GetMarketAnalytics_TruncatedSample_SetsSampleTruncated()
+    {
+        FakeVacancyRepository repo = new();
+        for (int i = 0; i < 2001; i++)
+        {
+            repo.Vacancies.Add(CreateVacancy());
+        }
+
+        AnalyticsService service = new(repo, new FixedTimeProvider(Now));
+
+        MarketAnalyticsDto result = await service.GetMarketAnalyticsAsync();
+
+        Assert.True(result.HasEnoughData);
+        Assert.True(result.SampleTruncated);
+        Assert.Equal(2000, result.TotalVacancies);
+    }
+
+    [Fact]
+    public async Task GetMarketAnalytics_PeriodStartsAtMonthBoundary()
+    {
+        FakeVacancyRepository repo = new();
+        // Now = 2026-11-16, months = 3 => start = 2026-09-01T00:00:00Z
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero)));
+        repo.Vacancies.Add(CreateVacancy(publishedAt: new DateTimeOffset(2026, 8, 31, 23, 59, 59, TimeSpan.Zero)));
+        for (int i = 0; i < 4; i++)
+        {
+            repo.Vacancies.Add(CreateVacancy(publishedAt: Now.AddDays(-i)));
+        }
+
+        AnalyticsService service = new(repo, new FixedTimeProvider(Now));
+
+        MarketAnalyticsDto result = await service.GetMarketAnalyticsAsync(months: 3);
+
+        Assert.True(result.HasEnoughData);
+        Assert.Equal(5, result.TotalVacancies);
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

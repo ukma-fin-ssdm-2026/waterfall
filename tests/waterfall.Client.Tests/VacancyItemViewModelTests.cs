@@ -792,6 +792,105 @@ public class VacancyItemViewModelTests
         Assert.False(c2.IsSelected);
     }
 
+    private static VacancyItemViewModel SavedItemWithNotes(FakeGateway gateway, StrongReferenceMessenger messenger, List<string> errors, string? notes) =>
+        new(new VacancyDto
+        {
+            Id = Guid.NewGuid(),
+            Title = "Backend",
+            Description = "Desc",
+            IsSaved = true
+        }, gateway, messenger, errors.Add, notes: notes);
+
+    [Fact]
+    public async Task EditNotesAsync_UpdatesNote_NotifiesUi_AndRefreshesFavorites()
+    {
+        VacancyItemViewModel item = SavedItemWithNotes(_gateway, _messenger, _errors, "Old note");
+        List<string?> changed = [];
+        item.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await item.EditNotesCommand.ExecuteAsync("  New note  ");
+
+        (Guid VacancyId, string? Notes) call = Assert.Single(_gateway.UpdateNotesCalls);
+        Assert.Equal(item.Id, call.VacancyId);
+        Assert.Equal("New note", call.Notes);
+        Assert.Equal("New note", item.Notes);
+        Assert.True(item.HasNotes);
+        Assert.Equal("Нотатка: New note", item.NotesDisplay);
+        Assert.Contains(nameof(VacancyItemViewModel.Notes), changed);
+        Assert.Contains(nameof(VacancyItemViewModel.HasNotes), changed);
+        Assert.Contains(nameof(VacancyItemViewModel.NotesDisplay), changed);
+        VacancySaveChangedMessage message = Assert.Single(_sent);
+        Assert.Equal(item.Id, message.VacancyId);
+        Assert.True(message.IsSaved);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task EditNotesAsync_FirstNote_CanBeAddedToSavedVacancy()
+    {
+        VacancyItemViewModel item = SavedItemWithNotes(_gateway, _messenger, _errors, null);
+
+        await item.EditNotesCommand.ExecuteAsync("Перша нотатка");
+
+        Assert.Equal("Перша нотатка", item.Notes);
+        Assert.True(item.HasNotes);
+        Assert.Equal("Нотатка: Перша нотатка", item.NotesDisplay);
+        Assert.Single(_gateway.UpdateNotesCalls);
+    }
+
+    [Fact]
+    public async Task EditNotesAsync_EmptyInput_ClearsNote()
+    {
+        VacancyItemViewModel item = SavedItemWithNotes(_gateway, _messenger, _errors, "Old note");
+
+        await item.EditNotesCommand.ExecuteAsync("   ");
+
+        Assert.Null(item.Notes);
+        Assert.False(item.HasNotes);
+        Assert.Null(item.NotesDisplay);
+        Assert.Null(Assert.Single(_gateway.UpdateNotesCalls).Notes);
+    }
+
+    [Fact]
+    public async Task EditNotesAsync_WhenNotSaved_IsDisabledAndDoesNotCallGateway()
+    {
+        VacancyItemViewModel item = new(
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Backend", Description = "Desc" },
+            _gateway, _messenger, _errors.Add, notes: "Old");
+
+        Assert.False(item.CanEditNotes);
+        Assert.False(item.EditNotesCommand.CanExecute(null));
+        await item.EditNotesCommand.ExecuteAsync("New");
+
+        Assert.Empty(_gateway.UpdateNotesCalls);
+        Assert.Equal("Old", item.Notes);
+    }
+
+    [Fact]
+    public async Task EditNotesAsync_WhenGatewayFails_ReportsErrorAndKeepsNote()
+    {
+        _gateway.UpdateNotesError = new ApiException(HttpStatusCode.BadRequest, null, "Сервер відхилив нотатку");
+        VacancyItemViewModel item = SavedItemWithNotes(_gateway, _messenger, _errors, "Old note");
+
+        await item.EditNotesCommand.ExecuteAsync("New note");
+
+        Assert.Equal("Old note", item.Notes);
+        Assert.Equal("Сервер відхилив нотатку", Assert.Single(_errors));
+        Assert.Empty(_sent);
+    }
+
+    [Fact]
+    public async Task EditNotesAsync_WhenNoteTooLong_ReportsErrorWithoutRequest()
+    {
+        VacancyItemViewModel item = SavedItemWithNotes(_gateway, _messenger, _errors, null);
+
+        await item.EditNotesCommand.ExecuteAsync(new string('x', 501));
+
+        Assert.Empty(_gateway.UpdateNotesCalls);
+        Assert.Single(_errors);
+        Assert.Null(item.Notes);
+    }
+
     private sealed class FakeDistanceService : IDistanceCalculatorService
     {
         public string? UserAddress { get; set; } = "вул. Хрещатик, 22, Київ";

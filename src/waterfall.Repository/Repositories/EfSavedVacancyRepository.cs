@@ -56,6 +56,34 @@ public class EfSavedVacancyRepository : ISavedVacancyRepository
             .FirstOrDefaultAsync(s => s.UserId == userId && s.VacancyId == id, ct);
     }
 
+    public async Task<SavedVacancyDB?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default)
+    {
+        SavedVacancyDB? entity = await _context.SavedVacancies
+            .FirstOrDefaultAsync(s => s.UserId == userId && s.VacancyId == vacancyId, ct);
+
+        if (entity is null)
+        {
+            return null;
+        }
+
+        entity.Notes = notes;
+        await _context.SaveChangesAsync(ct);
+
+        // Як і в SaveAsync, від'єднуємо сутність і підвантажуємо вакансію без відстеження,
+        // щоб уникнути конфліктів трекінгу в тому самому контексті.
+        _context.Entry(entity).State = EntityState.Detached;
+        VacancyDB? vacancy = await _context.Vacancies
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == vacancyId, ct);
+
+        if (vacancy is not null)
+        {
+            entity.Vacancy = vacancy;
+        }
+
+        return entity;
+    }
+
     public async Task<SavedVacancyDB> SaveAsync(SavedVacancyDB entity, CancellationToken ct = default)
     {
         if (entity.SavedAt == default)

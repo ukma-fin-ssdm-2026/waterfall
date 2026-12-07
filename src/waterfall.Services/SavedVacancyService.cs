@@ -17,6 +17,9 @@ namespace Waterfall.Services;
 /// </summary>
 public class SavedVacancyService : ISavedVacancyService
 {
+    /// <summary>Спільна для POST і PUT межа довжини нотатки (FR-005 / api-design.md §2.2).</summary>
+    private const int MaxNotesLength = 500;
+
     private readonly ISavedVacancyRepository _savedVacancyRepository;
     private readonly IVacancyCacheService _cacheService;
     private readonly ILogger<SavedVacancyService> _logger;
@@ -59,7 +62,7 @@ public class SavedVacancyService : ISavedVacancyService
         {
             VacancyId = request.VacancyId,
             UserId = userId,
-            Notes = request.Notes?.Trim(),
+            Notes = NormalizeNotes(request.Notes),
             SavedAt = DateTimeOffset.UtcNow
         };
 
@@ -77,6 +80,55 @@ public class SavedVacancyService : ISavedVacancyService
 
         _logger.LogInformation("Вакансію {VacancyId} успішно збережено у закладки", request.VacancyId);
         return MapToDto(saved);
+    }
+
+    /// <summary>
+    /// Замінити нотатку збереженої вакансії, не змінюючи <c>SavedAt</c>.
+    /// Повертає <see langword="null"/>, якщо закладку цього користувача не знайдено (404 на рівні API).
+    /// </summary>
+    public async Task<SavedVacancyDto?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default)
+    {
+        if (vacancyId == Guid.Empty)
+        {
+            throw new ArgumentException("Ідентифікатор вакансії не може бути порожнім (Guid.Empty).", nameof(vacancyId));
+        }
+        if (userId == Guid.Empty)
+        {
+            throw new ArgumentException("Ідентифікатор користувача не може бути порожнім (Guid.Empty).", nameof(userId));
+        }
+
+        string? normalized = NormalizeNotes(notes);
+        SavedVacancyDB? updated = await _savedVacancyRepository.UpdateNotesAsync(vacancyId, userId, normalized, ct);
+
+        if (updated is null)
+        {
+            return null;
+        }
+
+        await _cacheService.InvalidateVacancyAsync(vacancyId, ct);
+
+        _logger.LogInformation("Нотатку до вакансії {VacancyId} оновлено", vacancyId);
+        return MapToDto(updated);
+    }
+
+    /// <summary>
+    /// Пробіли — це відсутність нотатки; інакше — обрізаний рядок із перевіркою довжини.
+    /// Використовується і для POST, і для PUT, щоб очищення нотатки працювало однаково.
+    /// </summary>
+    private static string? NormalizeNotes(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+        {
+            return null;
+        }
+
+        string trimmed = notes.Trim();
+        if (trimmed.Length > MaxNotesLength)
+        {
+            throw new ArgumentException($"Довжина notes не може перевищувати {MaxNotesLength} символів.", nameof(notes));
+        }
+
+        return trimmed;
     }
 
     public async Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken ct = default)

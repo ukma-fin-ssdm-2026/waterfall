@@ -109,7 +109,29 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
             if (vm.OnlySaved)
             {
-                vm.ApplyFiltersAndSort();
+                bool isVisibleOnPage = vm.Vacancies.Any(v => v.Id == message.VacancyId);
+                if (!message.IsSaved && isVisibleOnPage)
+                {
+                    _ = vm.DismissPagedItemAsync(
+                        vm._vacancies,
+                        vm._filteredDtos,
+                        message.VacancyId,
+                        item => vm.OnlySaved && !item.IsSaved,
+                        count => vm.FilteredCount = count,
+                        vm.CreateCard,
+                        nameof(IsEmpty));
+                }
+                else if (message.IsSaved && isVisibleOnPage)
+                {
+                    foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId))
+                    {
+                        item.IsDismissing = false;
+                    }
+                }
+                else
+                {
+                    vm.ApplyFiltersAndSort();
+                }
             }
         });
 
@@ -133,7 +155,14 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
             if (vm.HideViewed && message.IsViewed && message.Explicit)
             {
-                _ = vm.DismissViewedItemAsync(message.VacancyId);
+                _ = vm.DismissPagedItemAsync(
+                    vm._vacancies,
+                    vm._filteredDtos,
+                    message.VacancyId,
+                    item => vm.HideViewed && item.IsViewed,
+                    count => vm.FilteredCount = count,
+                    vm.CreateCard,
+                    nameof(IsEmpty));
             }
         });
 
@@ -410,8 +439,17 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     [NotifyPropertyChangedFor(nameof(CanUploadLocalChanges))]
     public partial bool ClientUploadsAccepted { get; set; } = true;
 
+    /// <summary>
+    /// Позначка походження каталогу, якщо сервер відповів зі Stale-Cache (REL-001).
+    /// Окрема від StatusBannerText, бо не є помилкою і не зникає разом із нею.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCacheFreshness))]
+    public partial string? CacheFreshnessText { get; set; }
+
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatusBanner => !string.IsNullOrWhiteSpace(StatusBannerText);
+    public bool HasCacheFreshness => !string.IsNullOrWhiteSpace(CacheFreshnessText);
     public bool CanUploadLocalChanges => ClientUploadsAccepted;
     public bool HasUnsyncedChanges => UnsyncedCount > 0 && ClientUploadsAccepted;
     public bool IsEmpty => !IsLoading && FilteredCount == 0;
@@ -738,6 +776,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
         IsLoading = true;
         ErrorMessage = null;
+        CacheFreshnessText = null;
 
         try
         {
@@ -848,6 +887,11 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         HashSet<Guid> seen = [];
 
         PagedResult<VacancyDto> firstPage = await FetchServerPageAsync(1, ct);
+        CacheFreshnessText = firstPage.IsStaleCache
+            ? firstPage.LastRefreshedAt.HasValue
+                ? $"Застарілий кеш каталогу від {firstPage.LastRefreshedAt.Value.ToLocalTime():dd.MM.yyyy HH:mm} — дані можуть бути неактуальними"
+                : "Застарілий кеш каталогу — час останнього оновлення невідомий"
+            : null;
         AppendUnique(firstPage.Items, all, seen);
 
         bool hasMorePages = firstPage.HasNextPage
@@ -1815,30 +1859,6 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         foreach (string value in values)
         {
             target.Add(value);
-        }
-    }
-
-    private async Task DismissViewedItemAsync(Guid vacancyId)
-    {
-        VacancyItemViewModel? item = Vacancies.FirstOrDefault(v => v.Id == vacancyId);
-        if (item is null)
-        {
-            return;
-        }
-
-        item.IsDismissing = true;
-        await Task.Delay(300, CancellationToken.None);
-
-        if (HideViewed && item.IsViewed)
-        {
-            _filteredDtos.RemoveAll(dto => dto.Id == vacancyId);
-            FilteredCount = _filteredDtos.Count;
-            Pager.UpdateTotalCount(_filteredDtos.Count);
-            ShowCurrentPage();
-        }
-        else
-        {
-            item.IsDismissing = false;
         }
     }
 

@@ -204,6 +204,39 @@ public sealed class DatabaseViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureLoaded_StaleServerResponse_ShowsDedicatedFreshnessText()
+    {
+        DateTimeOffset refreshedAt = new(2026, 11, 20, 10, 30, 0, TimeSpan.Zero);
+        _gateway.VacanciesQueryHandler = (opts, _) => Task.FromResult(new PagedResult<VacancyDto>
+        {
+            Items = [SampleFourSiteVacancies()[0]],
+            Page = opts.Page,
+            PageSize = 20,
+            TotalCount = 1,
+            IsStaleCache = true,
+            LastRefreshedAt = refreshedAt
+        });
+        DatabaseViewModel vm = new(_gateway, _messenger, _time, localStore: _localStore);
+
+        await vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasCacheFreshness);
+        Assert.Contains(refreshedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm"), vm.CacheFreshnessText);
+    }
+
+    [Fact]
+    public async Task EnsureLoaded_FreshServerResponse_HasNoFreshnessText()
+    {
+        SetupPagedServer(SampleFourSiteVacancies());
+        DatabaseViewModel vm = new(_gateway, _messenger, _time, localStore: _localStore);
+
+        await vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.CacheFreshnessText);
+        Assert.False(vm.HasCacheFreshness);
+    }
+
+    [Fact]
     public async Task EnsureLoaded_FetchesAllPagesAcrossFourSites_AndUpdatesCountsAndPickers()
     {
         List<VacancyDto> items = SampleFourSiteVacancies();

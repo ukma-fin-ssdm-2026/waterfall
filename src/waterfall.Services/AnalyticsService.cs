@@ -32,15 +32,19 @@ public class AnalyticsService : IAnalyticsService
     {
         int effectiveMonths = Math.Clamp(months, 1, 12);
         DateTimeOffset now = _time.GetUtcNow();
-        DateTimeOffset periodStart = now.AddMonths(-effectiveMonths);
+        DateTimeOffset currentMonthStart = new(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset periodStart = currentMonthStart.AddMonths(-(effectiveMonths - 1));
+        DateTimeOffset periodEnd = currentMonthStart.AddMonths(1);
 
-        (IReadOnlyList<VacancyDB> allActive, _) = await _vacancyRepository.GetAllAsync(
+        (IReadOnlyList<VacancyDB> allActive, int totalCount) = await _vacancyRepository.GetAllAsync(
             onlyActive: true,
             sortBy: "publishedAt",
             sortOrder: "desc",
             page: 1,
             pageSize: MaxVacancySample,
             ct: ct);
+
+        bool sampleTruncated = totalCount > allActive.Count;
 
         List<string> availableCategories = allActive
             .Select(v => !string.IsNullOrWhiteSpace(v.CategoryGroup) ? v.CategoryGroup!.Trim() : v.Category?.Trim())
@@ -53,22 +57,24 @@ public class AnalyticsService : IAnalyticsService
         string? trimmedCategory = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
 
         List<VacancyDB> inPeriod = allActive
-            .Where(v => v.PublishedAt >= periodStart)
+            .Where(v => v.PublishedAt >= periodStart && v.PublishedAt < periodEnd)
             .Where(v => trimmedCategory is null || MatchesCategory(v, trimmedCategory))
             .ToList();
 
-        if (inPeriod.Count < MinVacanciesForAnalytics)
+        int withSalaryCount = inPeriod.Count(HasSalary);
+
+        if (inPeriod.Count < MinVacanciesForAnalytics || withSalaryCount == 0)
         {
             return new MarketAnalyticsDto
             {
                 TotalVacancies = inPeriod.Count,
                 HasEnoughData = false,
+                SampleTruncated = sampleTruncated,
                 AvailableCategories = availableCategories
             };
         }
 
         string? primaryCurrency = DetectPrimaryCurrency(inPeriod);
-        int withSalaryCount = inPeriod.Count(v => !string.IsNullOrWhiteSpace(v.Currency) && (v.SalaryMin.HasValue || v.SalaryMax.HasValue));
         double salaryTransparency = RoundPercent(withSalaryCount, inPeriod.Count);
 
         int entryLevelCount = inPeriod.Count(v => v.ExperienceMonths is >= 0 and <= 12);
@@ -79,6 +85,7 @@ public class AnalyticsService : IAnalyticsService
             TotalVacancies = inPeriod.Count,
             HasEnoughData = true,
             PrimaryCurrency = primaryCurrency,
+            AverageSalary = ComputeOverallAverageSalary(inPeriod, primaryCurrency),
             SalaryTransparencyPercent = salaryTransparency,
             EntryLevelCount = entryLevelCount,
             EntryLevelPercent = entryLevelPercent,
@@ -88,6 +95,9 @@ public class AnalyticsService : IAnalyticsService
             TopCities = ComputeTopCities(inPeriod),
             Sources = ComputeSources(inPeriod),
             TopCompanies = ComputeTopCompanies(inPeriod),
+            PublicationsByMonth = ComputePublicationsByMonth(inPeriod, periodStart, effectiveMonths),
+            MostDemandedTechnologies = ComputeMostDemandedTechnologies(inPeriod),
+            SampleTruncated = sampleTruncated,
             AvailableCategories = availableCategories
         };
     }
@@ -104,10 +114,13 @@ public class AnalyticsService : IAnalyticsService
             && vacancy.Category.Contains(category, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool HasSalary(VacancyDB vacancy) =>
+        !string.IsNullOrWhiteSpace(vacancy.Currency) && (vacancy.SalaryMin.HasValue || vacancy.SalaryMax.HasValue);
+
     private static string? DetectPrimaryCurrency(IReadOnlyList<VacancyDB> vacancies)
     {
         return vacancies
-            .Where(v => !string.IsNullOrWhiteSpace(v.Currency) && (v.SalaryMin.HasValue || v.SalaryMax.HasValue))
+            .Where(HasSalary)
             .GroupBy(v => v.Currency!.Trim().ToUpperInvariant())
             .OrderByDescending(g => g.Count())
             .ThenBy(g => g.Key, StringComparer.Ordinal)
@@ -192,19 +205,14 @@ public class AnalyticsService : IAnalyticsService
                 continue;
             }
 
-            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-            foreach (string skill in VacancyService.ParseSkills(vacancy.SkillsJson))
+            foreach (string skill in DistinctSkills(vacancy))
             {
-                string trimmed = skill.Trim();
-                if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+                if (!salariesBySkill.TryGetValue(skill, out List<decimal>? list))
                 {
-                    if (!salariesBySkill.TryGetValue(trimmed, out List<decimal>? list))
-                    {
-                        list = [];
-                        salariesBySkill[trimmed] = list;
-                    }
-                    list.Add(salary.Value);
+                    list = [];
+                    salariesBySkill[skill] = list;
                 }
+                list.Add(salary.Value);
             }
         }
 
@@ -297,6 +305,83 @@ public class AnalyticsService : IAnalyticsService
             .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
             .Take(TopLimit)
             .ToList();
+    }
+
+    private static decimal? ComputeOverallAverageSalary(IReadOnlyList<VacancyDB> vacancies, string? currency)
+    {
+        List<decimal> salaries = vacancies
+            .Select(v => ExtractSalaryMidpoint(v, currency))
+            .Where(s => s.HasValue)
+            .Select(s => s!.Value)
+            .ToList();
+
+        return salaries.Count == 0
+            ? null
+            : Math.Round(salaries.Average(), 0, MidpointRounding.AwayFromZero);
+    }
+
+    private static IReadOnlyList<PublicationPointDto> ComputePublicationsByMonth(
+        IReadOnlyList<VacancyDB> vacancies,
+        DateTimeOffset periodStart,
+        int months)
+    {
+        Dictionary<(int Year, int Month), int> counts = new(months);
+        List<(int Year, int Month)> order = new(months);
+        for (int i = 0; i < months; i++)
+        {
+            DateTimeOffset bucket = periodStart.AddMonths(i);
+            (int Year, int Month) key = (bucket.Year, bucket.Month);
+            counts[key] = 0;
+            order.Add(key);
+        }
+
+        foreach (VacancyDB vacancy in vacancies)
+        {
+            DateTime utc = vacancy.PublishedAt.UtcDateTime;
+            (int Year, int Month) key = (utc.Year, utc.Month);
+            if (counts.TryGetValue(key, out int current))
+            {
+                counts[key] = current + 1;
+            }
+        }
+
+        return order
+            .Select(key => new PublicationPointDto(key.Year, key.Month, counts[key]))
+            .ToList();
+    }
+
+    private static IReadOnlyList<CategoryShareDto> ComputeMostDemandedTechnologies(IReadOnlyList<VacancyDB> vacancies)
+    {
+        Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
+        foreach (VacancyDB vacancy in vacancies)
+        {
+            foreach (string skill in DistinctSkills(vacancy))
+            {
+                counts[skill] = counts.GetValueOrDefault(skill) + 1;
+            }
+        }
+
+        return counts
+            .OrderByDescending(pair => pair.Value)
+            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
+            .Take(TopLimit)
+            .Select(pair => new CategoryShareDto(pair.Key, pair.Value, RoundPercent(pair.Value, vacancies.Count)))
+            .ToList();
+    }
+
+    private static HashSet<string> DistinctSkills(VacancyDB vacancy)
+    {
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string skill in VacancyService.ParseSkills(vacancy.SkillsJson))
+        {
+            string trimmed = skill.Trim();
+            if (!string.IsNullOrEmpty(trimmed))
+            {
+                seen.Add(trimmed);
+            }
+        }
+
+        return seen;
     }
 
     private static string NormalizeCity(string? location)
