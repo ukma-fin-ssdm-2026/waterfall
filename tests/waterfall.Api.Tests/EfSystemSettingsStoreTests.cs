@@ -96,6 +96,69 @@ public sealed class EfSystemSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Get_EmptyDbWithoutInitialize_ReturnsAppSettingsDefaults()
+    {
+        EfSystemSettingsStore store = CreateStore(BuildConfig());
+
+        SystemSettingsDto dto = store.Get();
+
+        Assert.False(dto.BackgroundParsingEnabled);
+        Assert.Equal(TimeSpan.FromMinutes(30), dto.Interval);
+        Assert.Equal(2, dto.DjinniPages);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_EmptyDbWithoutInitialize_CreatesRowFromConfigDefaults()
+    {
+        EfSystemSettingsStore store = CreateStore(BuildConfig());
+
+        SystemSettingsDto updated = await store.UpdateAsync(new UpdateSystemSettingsRequest
+        {
+            BackgroundParsingEnabled = true,
+            Interval = TimeSpan.FromHours(1)
+        });
+
+        Assert.True(updated.BackgroundParsingEnabled);
+        Assert.Equal(TimeSpan.FromHours(1), updated.Interval);
+        Assert.Equal(2, updated.DjinniPages);
+
+        using IServiceScope scope = _services.CreateScope();
+        WaterfallDbContext db = scope.ServiceProvider.GetRequiredService<WaterfallDbContext>();
+        Assert.Single(db.SystemSettings);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_LegacyJsonWithAllFields_ImportsEverything()
+    {
+        string legacyPath = Path.Combine(_tempDir, EfSystemSettingsStore.LegacyFileName);
+        await File.WriteAllTextAsync(legacyPath, """
+            {
+              "Ingestion": {
+                "Enabled": true,
+                "Interval": "01:00:00",
+                "DjinniPages": 4,
+                "WorkUaPages": 5,
+                "RobotaUaPages": 2,
+                "DouPages": 3,
+                "RequestDelay": "00:00:05"
+              }
+            }
+            """);
+
+        EfSystemSettingsStore store = CreateStore(BuildConfig());
+        await store.InitializeAsync(legacyPath);
+
+        SystemSettingsDto dto = store.Get();
+        Assert.True(dto.BackgroundParsingEnabled);
+        Assert.Equal(TimeSpan.FromHours(1), dto.Interval);
+        Assert.Equal(4, dto.DjinniPages);
+        Assert.Equal(5, dto.WorkUaPages);
+        Assert.Equal(2, dto.RobotaUaPages);
+        Assert.Equal(3, dto.DouPages);
+        Assert.Equal(TimeSpan.FromSeconds(5), dto.RequestDelay);
+    }
+
+    [Fact]
     public async Task UpdateAsync_FiresConfigurationReloadToken_AndPersistsAudit()
     {
         IConfigurationRoot config = BuildConfig();
@@ -120,6 +183,23 @@ public sealed class EfSystemSettingsStoreTests : IDisposable
         WaterfallDbContext db = scope.ServiceProvider.GetRequiredService<WaterfallDbContext>();
         SystemSettingDB row = Assert.Single(db.SystemSettings);
         Assert.Equal("admin@waterfall.test", row.ModifiedBy);
+    }
+
+    [Theory]
+    [InlineData("""{ "Ingestion": "не об'єкт" }""")]
+    [InlineData("""{ "Other": {} }""")]
+    [InlineData("це не JSON взагалі {{{")]
+    public async Task InitializeAsync_LegacyJsonUnusable_FallsBackToDefaults(string content)
+    {
+        string legacyPath = Path.Combine(_tempDir, EfSystemSettingsStore.LegacyFileName);
+        await File.WriteAllTextAsync(legacyPath, content);
+
+        EfSystemSettingsStore store = CreateStore(BuildConfig());
+        await store.InitializeAsync(legacyPath);
+
+        SystemSettingsDto dto = store.Get();
+        Assert.False(dto.BackgroundParsingEnabled);
+        Assert.Equal(TimeSpan.FromMinutes(30), dto.Interval);
     }
 
     [Theory]

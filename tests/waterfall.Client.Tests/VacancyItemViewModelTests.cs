@@ -947,9 +947,14 @@ public class VacancyItemViewModelTests
     {
         public int SyncCalls { get; private set; }
 
+        public bool ThrowOnResolve { get; set; }
+
         public bool IsSyncing => false;
 
-        public Task<string> ResolveOwnerKeyAsync(CancellationToken ct = default) => Task.FromResult(ownerKey);
+        public Task<string> ResolveOwnerKeyAsync(CancellationToken ct = default) =>
+            ThrowOnResolve
+                ? Task.FromException<string>(new InvalidOperationException("no owner"))
+                : Task.FromResult(ownerKey);
 
         public Task<SavedFavoritesSyncResult> SyncAsync(CancellationToken ct = default)
         {
@@ -1107,6 +1112,76 @@ public class VacancyItemViewModelTests
             ClientSavedVacancyDB tombstone =
                 Assert.Single(await store.GetPendingAsync(ClientSavedVacancyDB.GuestOwnerKey));
             Assert.True(tombstone.IsDeleted);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ToggleSave_FailedPush_KeepsPendingFlag()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            StubFavoritesSync sync = new("user-1", succeed: false);
+
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync);
+            await item.ToggleSaveCommand.ExecuteAsync(null);
+
+            Assert.True(item.IsSaved);
+            Assert.True(item.IsSyncPending);
+            Assert.Equal(1, sync.SyncCalls);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ToggleSave_ResolveOwnerThrows_FallsBackToGuest()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            StubFavoritesSync sync = new("user-1") { ThrowOnResolve = true };
+
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync);
+            await item.ToggleSaveCommand.ExecuteAsync(null);
+
+            Assert.True(item.IsSaved);
+            Assert.Single(await store.GetByOwnerAsync(ClientSavedVacancyDB.GuestOwnerKey));
+            Assert.Equal(0, sync.SyncCalls);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task EditNotes_NoLocalRow_FallsBackToServerPut()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            Guid id = Guid.NewGuid();
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync: null, id: id);
+            item.IsSaved = true;
+
+            await item.EditNotesCommand.ExecuteAsync("  серверна  ");
+
+            Assert.Equal("серверна", item.Notes);
+            Assert.Single(_gateway.UpdateNotesCalls, c => c.VacancyId == id && c.Notes == "серверна");
+            Assert.False(item.IsSyncPending);
         }
         finally
         {

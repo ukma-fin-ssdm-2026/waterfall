@@ -805,6 +805,8 @@ public class LoginViewModelTests
 
         public string? RekeyedTo { get; private set; }
 
+        public bool ThrowOnRekey { get; set; }
+
         public int SyncCalls { get; private set; }
 
         public bool IsSyncing => false;
@@ -819,6 +821,11 @@ public class LoginViewModelTests
 
         public Task<SavedFavoritesSyncResult> RekeyAndSyncGuestAsync(string userOwnerKey, CancellationToken ct = default)
         {
+            if (ThrowOnRekey)
+            {
+                return Task.FromException<SavedFavoritesSyncResult>(new HttpRequestException("offline"));
+            }
+
             RekeyedTo = userOwnerKey;
             return Task.FromResult(new SavedFavoritesSyncResult(true));
         }
@@ -854,6 +861,55 @@ public class LoginViewModelTests
 
             Assert.True(vm.IsLoggedIn);
             Assert.Equal("user-1", sync.RekeyedTo);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Submit_Login_RekeyFails_StillLogsIn()
+    {
+        StubFavoritesSync sync = new() { ThrowOnRekey = true };
+        LoginViewModel vm = new(_gateway, _tokens, _time, favoritesSync: sync);
+
+        _gateway.Auth = () => new AuthResponse { Token = "t", Email = "a@b.c", ExpiresAt = Now.AddMinutes(15) };
+        vm.Email = "a@b.c";
+        vm.Password = "anything";
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsLoggedIn);
+        Assert.False(vm.HasError);
+    }
+
+    [Fact]
+    public async Task ExportProgress_GuestOwner_SkipsLocalMerge()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            Guid pendingId = Guid.NewGuid();
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, pendingId, "гостьова");
+            StubFavoritesSync sync = new() { OwnerKey = ClientSavedVacancyDB.GuestOwnerKey };
+            LoginViewModel vm = new(_gateway, _tokens, _time, savedStore: store, favoritesSync: sync);
+            _gateway.ProgressBackup = new UserProgressBackupDto { Version = 1, ExportedAt = Now };
+
+            string tempPath = Path.Combine(Path.GetTempPath(), $"wf-export-{Guid.NewGuid():N}.json");
+            try
+            {
+                await vm.ExportProgressToAsync(tempPath);
+
+                Assert.Equal($"Прогрес експортовано у {tempPath}.", vm.StatusMessage);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
         }
         finally
         {

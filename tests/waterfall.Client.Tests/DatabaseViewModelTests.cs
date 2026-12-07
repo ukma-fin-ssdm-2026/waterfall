@@ -1,7 +1,9 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
+using Waterfall.Client.Entities;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Common;
 using Waterfall.Client.Models.Vacancies;
@@ -1050,6 +1052,58 @@ public sealed class DatabaseViewModelTests : IDisposable
         Assert.False(vm.CanTrackViews);
         Assert.False(vm.OnlySaved);
         Assert.Equal(2, vm.Vacancies.Count);
+    }
+
+    private sealed class StubFavoritesSync(string ownerKey) : ISavedFavoritesSyncService
+    {
+        public bool IsSyncing => false;
+
+        public Task<string> ResolveOwnerKeyAsync(CancellationToken ct = default) => Task.FromResult(ownerKey);
+
+        public Task<SavedFavoritesSyncResult> SyncAsync(CancellationToken ct = default) =>
+            Task.FromResult(new SavedFavoritesSyncResult(true));
+
+        public Task<SavedFavoritesSyncResult> RekeyAndSyncGuestAsync(string userOwnerKey, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task RefreshAuthStatus_OverlaysLocalSavedIds_OntoDatabaseCards()
+    {
+        List<VacancyDto> items = SampleFourSiteVacancies()
+            .Take(3)
+            .Select(v => v with { IsSaved = false })
+            .ToList();
+        SetupPagedServer(items, pageSize: 25);
+
+        string savedDbPath = Path.Combine(Path.GetTempPath(), $"wf-dbfav-{Guid.NewGuid():N}.db");
+        try
+        {
+            EfLocalSavedVacancyStore savedStore = new(savedDbPath);
+            await savedStore.UpsertLocalSaveAsync("user-1", items[0].Id);
+            StubFavoritesSync sync = new("user-1");
+            InMemoryTokenStore tokens = await CreateJobSeekerTokenStoreAsync();
+
+            using DatabaseViewModel vm = new(
+                _gateway, _messenger, _time,
+                localStore: _localStore,
+                tokenStore: tokens,
+                savedStore: savedStore,
+                favoritesSync: sync);
+            await vm.EnsureLoadedCommand.ExecuteAsync(null);
+            await vm.RefreshAuthStatusAsync();
+
+            Assert.True(Assert.Single(vm.Vacancies, v => v.Id == items[0].Id).IsSaved);
+            Assert.False(Assert.Single(vm.Vacancies, v => v.Id == items[1].Id).IsSaved);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(savedDbPath))
+            {
+                File.Delete(savedDbPath);
+            }
+        }
     }
 
     private async Task<InMemoryTokenStore> CreateJobSeekerTokenStoreAsync()

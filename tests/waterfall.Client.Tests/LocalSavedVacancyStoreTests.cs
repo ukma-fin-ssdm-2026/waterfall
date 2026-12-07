@@ -214,4 +214,73 @@ public sealed class LocalSavedVacancyStoreTests : IDisposable
             File.Delete(_dbPath);
         }
     }
+
+    [Fact]
+    public async Task MarkSynced_ClearsPending_AndIdsListReflectsActiveOnly()
+    {
+        const string owner = "user-1";
+        Guid first = Guid.NewGuid();
+        Guid second = Guid.NewGuid();
+        await _store.UpsertLocalSaveAsync(owner, first, "a");
+        await _store.UpsertLocalSaveAsync(owner, second);
+
+        Assert.Equal(2, await _store.CountActiveAsync(owner));
+        Assert.Equal(2, (await _store.GetSavedVacancyIdsAsync(owner)).Count);
+
+        await _store.MarkSyncedAsync(owner, [first]);
+
+        IReadOnlyList<ClientSavedVacancyDB> pending = await _store.GetPendingAsync(owner);
+        Assert.Equal(second, Assert.Single(pending).VacancyId);
+        Assert.Contains(first, await _store.GetSavedVacancyIdsAsync(owner));
+    }
+
+    [Fact]
+    public async Task UpdateNotes_MissingRow_ReturnsNull_AndKeepsPendingEmpty()
+    {
+        Assert.Null(await _store.UpdateNotesAsync("user-1", Guid.NewGuid(), "x"));
+        Assert.Empty(await _store.GetPendingAsync("user-1"));
+    }
+
+    [Fact]
+    public async Task RekeyGuestToUser_WithoutGuestRows_ReturnsZero()
+    {
+        await _store.UpsertLocalSaveAsync("user-1", Guid.NewGuid());
+
+        Assert.Equal(0, await _store.RekeyGuestToUserAsync("user-1"));
+    }
+
+    [Fact]
+    public async Task FactoryConstructedStore_RoundTrips_AndDisposes()
+    {
+        string factoryPath = Path.Combine(Path.GetTempPath(), $"wf-factory-{Guid.NewGuid():N}.db");
+        try
+        {
+            FakeDbContextFactory factory = new(factoryPath);
+            using EfLocalSavedVacancyStore store = new(factory);
+
+            Guid id = Guid.NewGuid();
+            await store.UpsertLocalSaveAsync("user-1", id);
+
+            Assert.Equal(id, Assert.Single(await store.GetByOwnerAsync("user-1")).Favorite.VacancyId);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(factoryPath))
+            {
+                File.Delete(factoryPath);
+            }
+        }
+    }
+
+    private sealed class FakeDbContextFactory(string dbPath) : IDbContextFactory<ClientWaterfallDbContext>
+    {
+        public ClientWaterfallDbContext CreateDbContext()
+        {
+            DbContextOptions<ClientWaterfallDbContext> options = new DbContextOptionsBuilder<ClientWaterfallDbContext>()
+                .UseSqlite($"Data Source={dbPath};Default Timeout=5")
+                .Options;
+            return new ClientWaterfallDbContext(options);
+        }
+    }
 }

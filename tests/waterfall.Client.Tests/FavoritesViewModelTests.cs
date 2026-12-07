@@ -278,6 +278,30 @@ public class FavoritesViewModelTests
         Assert.Equal("Нотатка: New note", Assert.Single(_vm.Vacancies).NotesDisplay);
     }
 
+    [Fact]
+    public async Task Load_WithoutLocalStore_FallsBackToServer()
+    {
+        _gateway.Saved = () => [Saved("A", 0)];
+
+        await _vm.LoadCommand.ExecuteAsync(null);
+
+        Assert.Single(_vm.Vacancies);
+        Assert.False(_vm.Vacancies[0].IsSyncPending);
+        Assert.Null(_vm.ErrorMessage);
+        Assert.True(_vm.HasLoaded);
+    }
+
+    [Fact]
+    public async Task Load_WithoutLocalStore_ServerError_ShowsMessage()
+    {
+        _gateway.Saved = () => throw new ApiException(null, null, "Немає інтернету");
+
+        await _vm.LoadCommand.ExecuteAsync(null);
+
+        Assert.Equal("Немає інтернету", _vm.ErrorMessage);
+        Assert.False(_vm.HasLoaded);
+    }
+
     private static string NewTempDbPath() => Path.Combine(Path.GetTempPath(), $"wf-fav-{Guid.NewGuid():N}.db");
 
     private static void DeleteTempDb(string dbPath)

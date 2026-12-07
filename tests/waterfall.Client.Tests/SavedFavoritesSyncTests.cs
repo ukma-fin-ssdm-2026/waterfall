@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Data.Sqlite;
 using Waterfall.Client.Entities;
 using Waterfall.Client.Interfaces;
@@ -14,6 +15,7 @@ using Waterfall.Client.Models.SiteSearch;
 using Waterfall.Client.Models.SystemSettings;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
+using Waterfall.Client.ViewModels;
 
 namespace Waterfall.Client.Tests;
 
@@ -206,6 +208,182 @@ public sealed class SavedFavoritesSyncTests : IDisposable
 
     private static string Base64Url(string json) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    [Fact]
+    public async Task SyncAsync_WithoutToken_ReturnsNotLoggedIn()
+    {
+        using SavedFavoritesSyncService service = new(
+            new StubFavoritesGateway(),
+            _savedStore,
+            _vacancyStore,
+            new InMemoryTokenStore());
+
+        SavedFavoritesSyncResult result = await service.SyncAsync();
+
+        Assert.False(result.Succeeded);
+        Assert.NotNull(result.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not-a-jwt")]
+    [InlineData("a.b")]
+    [InlineData("a.a.a")]
+    public async Task ResolveOwnerKeyAsync_InvalidOrMissingToken_ReturnsGuest(string? token)
+    {
+        InMemoryTokenStore tokens = new();
+        if (token is not null)
+        {
+            await tokens.SetTokenAsync(token);
+        }
+
+        using SavedFavoritesSyncService service = new(
+            new StubFavoritesGateway(),
+            _savedStore,
+            _vacancyStore,
+            tokens);
+
+        Assert.Equal(ClientSavedVacancyDB.GuestOwnerKey, await service.ResolveOwnerKeyAsync());
+    }
+
+    [Fact]
+    public async Task ResolveOwnerKeyAsync_TokenWithoutSub_ReturnsGuest()
+    {
+        InMemoryTokenStore tokens = new();
+        await tokens.SetTokenAsync(Base64Url("""{"alg":"none"}""") + "." + Base64Url("""{"role":"JobSeeker"}""") + ".sig");
+
+        using SavedFavoritesSyncService service = new(
+            new StubFavoritesGateway(),
+            _savedStore,
+            _vacancyStore,
+            tokens);
+
+        Assert.Equal(ClientSavedVacancyDB.GuestOwnerKey, await service.ResolveOwnerKeyAsync());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    [InlineData("guest")]
+    public async Task RekeyAndSyncGuestAsync_InvalidOwnerKey_ReturnsError(string? ownerKey)
+    {
+        using SavedFavoritesSyncService service = new(
+            new StubFavoritesGateway(),
+            _savedStore,
+            _vacancyStore,
+            _tokens);
+
+        SavedFavoritesSyncResult result = await service.RekeyAndSyncGuestAsync(ownerKey!);
+
+        Assert.False(result.Succeeded);
+        Assert.NotNull(result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task SyncAsync_PushSaveFails_KeepsPendingAndCountsFailure()
+    {
+        Guid id = Guid.NewGuid();
+        await _savedStore.UpsertLocalSaveAsync(UserId, id, "local");
+
+        StubFavoritesGateway gateway = new()
+        {
+            OnSaveAsync = (_, _, _) => throw new ApiException(HttpStatusCode.InternalServerError, null, "boom"),
+            OnGetSavedAsync = _ => Task.FromResult<IReadOnlyList<SavedVacancyDto>>([])
+        };
+
+        using SavedFavoritesSyncService service = new(gateway, _savedStore, _vacancyStore, _tokens);
+        SavedFavoritesSyncResult result = await service.SyncAsync();
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(1, result.FailedCount);
+        Assert.Single(await _savedStore.GetPendingAsync(UserId));
+    }
+
+    [Fact]
+    public async Task SyncAsync_PushDeleteFails_KeepsTombstone()
+    {
+        Guid id = Guid.NewGuid();
+        await _savedStore.UpsertLocalSaveAsync(UserId, id);
+        await _savedStore.MarkSyncedAsync(UserId, [id]);
+        await _savedStore.MarkDeletedAsync(UserId, id);
+
+        StubFavoritesGateway gateway = new()
+        {
+            OnUnsaveAsync = (_, _) => throw new ApiException(HttpStatusCode.InternalServerError, null, "boom"),
+            OnGetSavedAsync = _ => Task.FromResult<IReadOnlyList<SavedVacancyDto>>([])
+        };
+
+        using SavedFavoritesSyncService service = new(gateway, _savedStore, _vacancyStore, _tokens);
+        SavedFavoritesSyncResult result = await service.SyncAsync();
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(1, result.FailedCount);
+        ClientSavedVacancyDB tombstone = Assert.Single(await _savedStore.GetPendingAsync(UserId));
+        Assert.True(tombstone.IsDeleted);
+    }
+
+    [Fact]
+    public async Task SyncAsync_NotePutFailsAfterConflict_KeepsPending()
+    {
+        Guid id = Guid.NewGuid();
+        await _savedStore.UpsertLocalSaveAsync(UserId, id, "offline note");
+
+        StubFavoritesGateway gateway = new()
+        {
+            OnSaveAsync = (_, _, _) => throw new ApiException(HttpStatusCode.Conflict, null, "saved"),
+            OnUpdateNotesAsync = (_, _, _) => throw new ApiException(HttpStatusCode.InternalServerError, null, "boom"),
+            OnGetSavedAsync = _ => Task.FromResult<IReadOnlyList<SavedVacancyDto>>([])
+        };
+
+        using SavedFavoritesSyncService service = new(gateway, _savedStore, _vacancyStore, _tokens);
+        SavedFavoritesSyncResult result = await service.SyncAsync();
+
+        Assert.False(result.Succeeded);
+        Assert.Single(await _savedStore.GetPendingAsync(UserId));
+    }
+
+    [Fact]
+    public async Task SyncAsync_SendsFavoritesSyncedMessageOnlyWhenStateChanged()
+    {
+        List<FavoritesSyncedMessage> received = [];
+        StrongReferenceMessenger messenger = new();
+        messenger.Register<FavoritesSyncedMessage>(this, (_, m) => received.Add(m));
+
+        Guid syncedId = Guid.NewGuid();
+        DateTimeOffset savedAt = DateTimeOffset.UtcNow;
+        await _savedStore.UpsertLocalSaveAsync(UserId, syncedId, savedAt: savedAt);
+        await _savedStore.MarkSyncedAsync(UserId, [syncedId]);
+
+        StubFavoritesGateway gateway = new()
+        {
+            OnGetSavedAsync = _ => Task.FromResult<IReadOnlyList<SavedVacancyDto>>(
+            [
+                new SavedVacancyDto { VacancyId = syncedId, SavedAt = savedAt }
+            ])
+        };
+
+        using (SavedFavoritesSyncService service = new(gateway, _savedStore, _vacancyStore, _tokens, messenger))
+        {
+            SavedFavoritesSyncResult result = await service.SyncAsync();
+
+            Assert.True(result.Succeeded);
+            Assert.Equal(0, result.PushedSaves);
+            Assert.Equal(0, result.PulledUpdated);
+        }
+
+        Assert.Empty(received);
+    }
+
+    [Fact]
+    public void SyncResult_SupportsWithExpressions()
+    {
+        SavedFavoritesSyncResult result = new SavedFavoritesSyncResult(true) with { PushedSaves = 2 };
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.PushedSaves);
+        Assert.Equal(new SavedFavoritesSyncResult(true, PushedSaves: 2), result);
+    }
 
     public void Dispose()
     {
