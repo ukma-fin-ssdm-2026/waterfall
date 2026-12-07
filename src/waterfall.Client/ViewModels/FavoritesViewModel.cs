@@ -44,11 +44,10 @@ public partial class FavoritesViewModel : ObservableObject
                 {
                     existing.IsSaved = true;
                     existing.IsDismissing = false;
-                    return;
                 }
 
                 vm._isDirty = true;
-                return; // Додані в каталозі з'являться при наступному відкритті вкладки.
+                return; // Додані в каталозі чи оновлені нотатки з'являться при наступному відкритті вкладки.
             }
 
             foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId).ToList())
