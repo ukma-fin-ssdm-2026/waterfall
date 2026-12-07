@@ -1,5 +1,7 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Waterfall.Repository.Entities;
 using Waterfall.Repository.Interfaces;
@@ -26,8 +28,10 @@ public sealed class AuthenticationService : IAuthenticationService
 {
     private const int LockoutStep = 5;
     private const int MaxLockoutStep = 15;
+    private const int RefreshTokenDays = 14;
 
     private readonly IUserRepository _users;
+    private readonly IUserSessionRepository _sessions;
     private readonly ISecurityService _passwordHasher;
     private readonly IJwtTokenService _jwt;
     private readonly ILogger<AuthenticationService> _logger;
@@ -35,12 +39,14 @@ public sealed class AuthenticationService : IAuthenticationService
 
     public AuthenticationService(
         IUserRepository users,
+        IUserSessionRepository sessions,
         ISecurityService passwordHasher,
         IJwtTokenService jwt,
         ILogger<AuthenticationService> logger,
         TimeProvider? time = null)
     {
         _users = users;
+        _sessions = sessions;
         _passwordHasher = passwordHasher;
         _jwt = jwt;
         _logger = logger;
@@ -83,7 +89,7 @@ public sealed class AuthenticationService : IAuthenticationService
         }
 
         _logger.LogInformation("Користувача зареєстровано: {UserId}", entity.Id);
-        return Map(entity);
+        return await IssueSessionAsync(entity, ct);
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
@@ -133,7 +139,7 @@ public sealed class AuthenticationService : IAuthenticationService
         }
 
         _logger.LogInformation("Успішний вхід: {UserId}", user.Id);
-        return Map(user);
+        return await IssueSessionAsync(user, ct);
     }
 
     private async Task RegisterFailedAttemptAsync(UserDB user, DateTimeOffset now, CancellationToken ct)
@@ -171,7 +177,76 @@ public sealed class AuthenticationService : IAuthenticationService
         };
     }
 
-    private AuthResponse Map(UserDB user)
+    public async Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
+    {
+        string hash = HashRefreshToken(request.RefreshToken);
+        UserSessionDB? session = await _sessions.GetByTokenHashAsync(hash, ct);
+        DateTimeOffset now = _time.GetUtcNow();
+
+        if (session is null || session.ExpiresAt <= now)
+        {
+            throw new InvalidCredentialsException();
+        }
+
+        if (session.RevokedAt is not null)
+        {
+            // Повторне використання вже обернутого токена → всі сесії користувача відкликаються (THR-02).
+            await _sessions.RevokeAllForUserAsync(session.UserId, now, ct);
+            _logger.LogWarning("Повторне використання refresh-токена: {UserId}", session.UserId);
+            throw new InvalidCredentialsException();
+        }
+
+        UserDB? user = await _users.GetByIdAsync(session.UserId, ct);
+        if (user is null)
+        {
+            throw new InvalidCredentialsException();
+        }
+
+        string token = GenerateRefreshToken();
+        UserSessionDB next = new()
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            RefreshTokenHash = HashRefreshToken(token),
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(RefreshTokenDays)
+        };
+
+        await _sessions.RotateAsync(session, next, now, ct);
+        _logger.LogInformation("Refresh-токен обернуто: {UserId}", user.Id);
+        return Map(user, token, next.ExpiresAt);
+    }
+
+    public async Task RevokeAsync(Guid userId, string refreshToken, CancellationToken ct = default)
+    {
+        UserSessionDB? session = await _sessions.GetByTokenHashAsync(HashRefreshToken(refreshToken), ct);
+        if (session is null || session.UserId != userId || session.RevokedAt is not null)
+        {
+            return;
+        }
+
+        await _sessions.RevokeAsync(session, _time.GetUtcNow(), ct);
+        _logger.LogInformation("Сесію відкликано: {UserId}", userId);
+    }
+
+    private async Task<AuthResponse> IssueSessionAsync(UserDB user, CancellationToken ct)
+    {
+        string token = GenerateRefreshToken();
+        DateTimeOffset now = _time.GetUtcNow();
+        UserSessionDB session = new()
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            RefreshTokenHash = HashRefreshToken(token),
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(RefreshTokenDays)
+        };
+
+        await _sessions.CreateAsync(session, ct);
+        return Map(user, token, session.ExpiresAt);
+    }
+
+    private AuthResponse Map(UserDB user, string refreshToken, DateTimeOffset refreshExpiresAt)
     {
         UserRole role = Enum.TryParse(user.Role, ignoreCase: true, out UserRole parsed)
             ? parsed
@@ -185,9 +260,20 @@ public sealed class AuthenticationService : IAuthenticationService
             ExpiresAt = expiresAt,
             UserId = user.Id,
             Email = user.Email,
-            Role = role
+            Role = role,
+            RefreshToken = refreshToken,
+            RefreshExpiresAt = refreshExpiresAt
         };
     }
+
+    private static string GenerateRefreshToken() => Convert
+        .ToBase64String(RandomNumberGenerator.GetBytes(32))
+        .TrimEnd('=')
+        .Replace('+', '-')
+        .Replace('/', '_');
+
+    private static string HashRefreshToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
 
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }

@@ -174,5 +174,11 @@ public sealed class AuthRateLimitingTests
                 ? Task.FromResult(new AuthResponse { Token = "token", ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15) })
                 : throw new InvalidCredentialsException();
         }
+
+        public Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task RevokeAsync(Guid userId, string refreshToken, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 }

@@ -148,13 +148,60 @@ public sealed class AuthControllerTests
         Assert.False(auth.LoginCalled);
     }
 
+    [Fact]
+    public async Task Refresh_Success_Returns200_WithBody()
+    {
+        var auth = new StubAuthService(refresh: (_, _) => Task.FromResult(SampleResponse()));
+        var controller = CreateController(auth);
+
+        ActionResult<AuthResponse> result = await controller.Refresh(new RefreshRequest { RefreshToken = "rt" }, CancellationToken.None);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Equal("jwt", ((AuthResponse)ok.Value!).Token);
+        Assert.True(auth.RefreshCalled);
+    }
+
+    [Fact]
+    public async Task Refresh_InvalidToken_Returns401_WithGenericMessage()
+    {
+        var auth = new StubAuthService(refresh: (_, _) => throw new InvalidCredentialsException());
+        var controller = CreateController(auth);
+
+        ActionResult<AuthResponse> result = await controller.Refresh(new RefreshRequest { RefreshToken = "bad" }, CancellationToken.None);
+
+        var unauthorized = Assert.IsType<UnauthorizedObjectResult>(result.Result);
+        var error = Assert.IsType<ApiErrorResponse>(unauthorized.Value);
+        Assert.Equal("UNAUTHORIZED", error.Error.Code);
+    }
+
+    [Fact]
+    public async Task Logout_RevokesSession_Returns204()
+    {
+        Guid userId = Guid.NewGuid();
+        var auth = new StubAuthService();
+        var controller = CreateController(auth);
+        controller.ControllerContext.HttpContext.User = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity(
+            [
+                new System.Security.Claims.Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, userId.ToString())
+            ], "Test"));
+
+        IActionResult result = await controller.Logout(new RefreshRequest { RefreshToken = "rt" }, CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal((userId, "rt"), Assert.Single(auth.Revoked));
+    }
+
     private sealed class StubAuthService(
         Func<RegisterRequest, CancellationToken, Task<AuthResponse>>? register = null,
-        Func<LoginRequest, CancellationToken, Task<AuthResponse>>? login = null)
+        Func<LoginRequest, CancellationToken, Task<AuthResponse>>? login = null,
+        Func<RefreshRequest, CancellationToken, Task<AuthResponse>>? refresh = null)
         : IAuthenticationService
     {
         public bool RegisterCalled { get; private set; }
         public bool LoginCalled { get; private set; }
+        public bool RefreshCalled { get; private set; }
+        public List<(Guid UserId, string Token)> Revoked { get; } = [];
 
         public Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
         {
@@ -166,6 +213,18 @@ public sealed class AuthControllerTests
         {
             LoginCalled = true;
             return (login ?? ((_, _) => throw new NotSupportedException()))(request, ct);
+        }
+
+        public Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
+        {
+            RefreshCalled = true;
+            return (refresh ?? ((_, _) => throw new NotSupportedException()))(request, ct);
+        }
+
+        public Task RevokeAsync(Guid userId, string refreshToken, CancellationToken ct = default)
+        {
+            Revoked.Add((userId, refreshToken));
+            return Task.CompletedTask;
         }
     }
 }

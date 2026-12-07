@@ -48,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IVacancyRepository, EfVacancyRepository>();
         services.AddScoped<ISavedVacancyRepository, EfSavedVacancyRepository>();
         services.AddScoped<IUserRepository, EfUserRepository>();
+        services.AddScoped<IUserSessionRepository, EfUserSessionRepository>();
         services.AddScoped<IGeoLocationCacheRepository, EfGeoLocationCacheRepository>();
         services.AddScoped<ISearchQueryRepository, EfSearchQueryRepository>();
         services.AddScoped<IVacancyViewRepository, EfVacancyViewRepository>();

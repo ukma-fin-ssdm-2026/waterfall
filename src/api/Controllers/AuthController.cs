@@ -118,4 +118,63 @@ public class AuthController : ApiControllerBase
             return StatusCode(StatusCodes.Status429TooManyRequests, error);
         }
     }
+
+    /// <summary>
+    /// Оновити access-JWT за refresh-токеном (THR-02).
+    /// </summary>
+    [HttpPost("refresh")]
+    [EnableRateLimiting(AuthRateLimitingExtensions.PolicyName)]
+    [SwaggerOperation(
+        Summary = "Оновити токен",
+        Description = "Обертає refresh-токен і видає новий access-JWT на 15 хвилин. Повторне використання старого токена відкликає всі сесії користувача.",
+        OperationId = "RefreshToken",
+        Tags = ["Auth"])]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthResponse>> Refresh([FromBody] RefreshRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+        {
+            return ErrorBadRequest("Невалідні дані запиту оновлення токена.");
+        }
+
+        try
+        {
+            return Ok(await _authService.RefreshAsync(request, ct));
+        }
+        catch (InvalidCredentialsException)
+        {
+            return ErrorUnauthorized("Недійсний refresh-токен.");
+        }
+    }
+
+    /// <summary>
+    /// Вийти: відкликати серверну сесію refresh-токена (THR-02).
+    /// </summary>
+    [HttpPost("logout")]
+    [Authorize]
+    [SwaggerOperation(
+        Summary = "Вийти",
+        Description = "Відкликає поточну сесію; подальше оновлення токена з цим refresh-токеном неможливе.",
+        OperationId = "Logout",
+        Tags = ["Auth"])]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Logout([FromBody] RefreshRequest request, CancellationToken ct)
+    {
+        if (CurrentUserId is not Guid userId)
+        {
+            return ErrorUnauthorized("Потрібно увійти в обліковий запис.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return ErrorBadRequest("Невалідні дані запиту виходу.");
+        }
+
+        await _authService.RevokeAsync(userId, request.RefreshToken, ct);
+        return NoContent();
+    }
 }

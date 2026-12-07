@@ -255,6 +255,42 @@ namespace waterfall.Repository.Migrations
                     b.ToTable("UserPersonalData");
                 });
 
+            modelBuilder.Entity("Waterfall.Repository.Entities.UserSessionDB", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RefreshTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("ReplacedBySessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RefreshTokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserSessions");
+                });
+
             modelBuilder.Entity("Waterfall.Repository.Entities.VacancyDB", b =>
                 {
                     b.Property<Guid>("Id")
@@ -467,6 +503,17 @@ namespace waterfall.Repository.Migrations
                 });
 
             modelBuilder.Entity("Waterfall.Repository.Entities.UserPersonalDataDB", b =>
+                {
+                    b.HasOne("Waterfall.Repository.Entities.UserDB", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Waterfall.Repository.Entities.UserSessionDB", b =>
                 {
                     b.HasOne("Waterfall.Repository.Entities.UserDB", "User")
                         .WithMany()

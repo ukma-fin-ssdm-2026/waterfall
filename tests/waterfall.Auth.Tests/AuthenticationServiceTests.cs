@@ -20,7 +20,7 @@ public sealed class AuthenticationServiceTests
         var hasher = new FakePasswordHasher();
         var jwt = new FakeJwtTokenService();
         var logger = new FakeLogger<AuthenticationService>();
-        var service = new AuthenticationService(users, hasher, jwt, logger);
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), hasher, jwt, logger);
 
         AuthResponse response = await service.RegisterAsync(new RegisterRequest
         {
@@ -47,7 +47,7 @@ public sealed class AuthenticationServiceTests
     {
         var users = new FakeUserRepository();
         users.Seed(new UserDB { Id = Guid.NewGuid(), Email = "taken@example.com", PasswordHash = "h", Role = "JobSeeker" });
-        var service = new AuthenticationService(users, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
 
         await Assert.ThrowsAsync<DuplicateEmailException>(() =>
             service.RegisterAsync(new RegisterRequest { Email = "  TAKEN@example.com ", Password = Password }));
@@ -59,7 +59,7 @@ public sealed class AuthenticationServiceTests
     public async Task Register_RaceUniqueViolation_MapsToDuplicateEmail()
     {
         var users = new FakeUserRepository { ThrowUniqueViolationOnCreate = true };
-        var service = new AuthenticationService(users, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
 
         await Assert.ThrowsAsync<DuplicateEmailException>(() =>
             service.RegisterAsync(new RegisterRequest { Email = "racer@example.com", Password = Password }));
@@ -71,7 +71,7 @@ public sealed class AuthenticationServiceTests
         var users = new FakeUserRepository();
         users.Seed(new UserDB { Id = Guid.NewGuid(), Email = "legacy@example.com", PasswordHash = "h", Role = "SuperAdmin" });
         var jwt = new FakeJwtTokenService();
-        var service = new AuthenticationService(users, new FakePasswordHasher(), jwt, new FakeLogger<AuthenticationService>());
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), new FakePasswordHasher(), jwt, new FakeLogger<AuthenticationService>());
 
         AuthResponse response = await service.LoginAsync(new LoginRequest { Email = "legacy@example.com", Password = Password });
 
@@ -84,7 +84,7 @@ public sealed class AuthenticationServiceTests
     {
         const string email = "private.user@example.com";
         var logger = new FakeLogger<AuthenticationService>();
-        var service = new AuthenticationService(new FakeUserRepository(), new FakePasswordHasher(), new FakeJwtTokenService(), logger);
+        var service = new AuthenticationService(new FakeUserRepository(), new FakeUserSessionRepository(), new FakePasswordHasher(), new FakeJwtTokenService(), logger);
 
         AuthResponse response = await service.RegisterAsync(new RegisterRequest { Email = email, Password = Password });
 
@@ -104,7 +104,7 @@ public sealed class AuthenticationServiceTests
         var users = new FakeUserRepository();
         var userId = Guid.NewGuid();
         users.Seed(new UserDB { Id = userId, Email = "seeker@example.com", PasswordHash = "hash_" + Password, Role = "JobSeeker" });
-        var service = new AuthenticationService(users, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
 
         AuthResponse response = await service.LoginAsync(new LoginRequest { Email = " Seeker@Example.com ", Password = Password });
 
@@ -119,7 +119,7 @@ public sealed class AuthenticationServiceTests
     {
         var users = new FakeUserRepository();
         var hasher = new FakePasswordHasher { VerifyFunc = (_, _) => PasswordVerifyResult.Failed };
-        var service = new AuthenticationService(users, hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
 
         InvalidCredentialsException ex = await Assert.ThrowsAsync<InvalidCredentialsException>(() =>
             service.LoginAsync(new LoginRequest { Email = "ghost@example.com", Password = Password }));
@@ -136,7 +136,7 @@ public sealed class AuthenticationServiceTests
         var users = new FakeUserRepository();
         users.Seed(new UserDB { Id = Guid.NewGuid(), Email = "real@example.com", PasswordHash = "hash_correct", Role = "JobSeeker" });
         var hasher = new FakePasswordHasher { VerifyFunc = (_, _) => PasswordVerifyResult.Failed };
-        var service = new AuthenticationService(users, hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
 
         Task<InvalidCredentialsException> wrongPassword = Assert.ThrowsAsync<InvalidCredentialsException>(() =>
             service.LoginAsync(new LoginRequest { Email = "real@example.com", Password = "Wrong99999999" }));
@@ -154,7 +154,7 @@ public sealed class AuthenticationServiceTests
         var user = new UserDB { Id = Guid.NewGuid(), Email = "rehash@example.com", PasswordHash = "old-hash", Role = "JobSeeker" };
         users.Seed(user);
         var hasher = new FakePasswordHasher { VerifyFunc = (_, _) => PasswordVerifyResult.SuccessRehashNeeded };
-        var service = new AuthenticationService(users, hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
 
         await service.LoginAsync(new LoginRequest { Email = "rehash@example.com", Password = Password });
 
@@ -170,7 +170,7 @@ public sealed class AuthenticationServiceTests
         users.Seed(user);
         var hasher = new FakePasswordHasher { VerifyFunc = (_, _) => PasswordVerifyResult.Failed };
         var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var service = new AuthenticationService(users, hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
 
         for (int i = 0; i < 4; i++)
         {
@@ -201,7 +201,7 @@ public sealed class AuthenticationServiceTests
         users.Seed(user);
         var hasher = new FakePasswordHasher { VerifyFunc = (_, _) => PasswordVerifyResult.Failed };
         var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var service = new AuthenticationService(users, hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
 
         for (int i = 0; i < 5; i++)
         {
@@ -230,7 +230,7 @@ public sealed class AuthenticationServiceTests
         };
         users.Seed(user);
         var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var service = new AuthenticationService(users, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
 
         await service.LoginAsync(new LoginRequest { Email = "reset@example.com", Password = Password });
 
@@ -251,13 +251,101 @@ public sealed class AuthenticationServiceTests
         };
         users.Seed(user);
         var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var service = new AuthenticationService(users, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+        var service = new AuthenticationService(users, new FakeUserSessionRepository(), new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
 
         AuthResponse response = await service.LoginAsync(new LoginRequest { Email = "expired@example.com", Password = Password });
 
         Assert.Equal(user.Id, response.UserId);
         Assert.Equal(0, user.FailedLoginAttempts);
         Assert.Null(user.LockedUntil);
+    }
+
+    [Fact]
+    public async Task Register_IssuesRefreshTokenWithFourteenDayExpiry()
+    {
+        var users = new FakeUserRepository();
+        var sessions = new FakeUserSessionRepository();
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, sessions, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        AuthResponse response = await service.RegisterAsync(new RegisterRequest
+        {
+            Email = "fresh@example.com",
+            Password = Password
+        });
+
+        Assert.False(string.IsNullOrWhiteSpace(response.RefreshToken));
+        Assert.Equal(time.Now.AddDays(14), response.RefreshExpiresAt);
+        UserSessionDB stored = Assert.Single(sessions.Sessions);
+        Assert.Equal(response.UserId, stored.UserId);
+        Assert.NotEqual(response.RefreshToken, stored.RefreshTokenHash);
+    }
+
+    [Fact]
+    public async Task Refresh_RotatesSessionAndIssuesNewTokens()
+    {
+        var users = new FakeUserRepository();
+        Guid userId = Guid.NewGuid();
+        users.Seed(new UserDB { Id = userId, Email = "seeker@example.com", PasswordHash = "hash_" + Password, Role = "JobSeeker" });
+        var sessions = new FakeUserSessionRepository();
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, sessions, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        AuthResponse first = await service.LoginAsync(new LoginRequest { Email = "seeker@example.com", Password = Password });
+        AuthResponse second = await service.RefreshAsync(new RefreshRequest { RefreshToken = first.RefreshToken });
+
+        Assert.NotEqual(first.RefreshToken, second.RefreshToken);
+        Assert.Single(sessions.Rotated);
+        Assert.NotNull(sessions.Rotated[0].RevokedAt);
+        Assert.Equal(2, sessions.Sessions.Count);
+    }
+
+    [Fact]
+    public async Task Refresh_ReuseOfRotatedToken_RevokesAllSessions()
+    {
+        var users = new FakeUserRepository();
+        Guid userId = Guid.NewGuid();
+        users.Seed(new UserDB { Id = userId, Email = "reuse@example.com", PasswordHash = "hash_" + Password, Role = "JobSeeker" });
+        var sessions = new FakeUserSessionRepository();
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, sessions, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        AuthResponse first = await service.LoginAsync(new LoginRequest { Email = "reuse@example.com", Password = Password });
+        _ = await service.RefreshAsync(new RefreshRequest { RefreshToken = first.RefreshToken });
+
+        await Assert.ThrowsAsync<InvalidCredentialsException>(() =>
+            service.RefreshAsync(new RefreshRequest { RefreshToken = first.RefreshToken }));
+
+        Assert.Contains(userId, sessions.RevokedUsers);
+    }
+
+    [Fact]
+    public async Task Refresh_ExpiredToken_Throws()
+    {
+        var users = new FakeUserRepository();
+        Guid userId = Guid.NewGuid();
+        users.Seed(new UserDB { Id = userId, Email = "expired@example.com", PasswordHash = "hash", Role = "JobSeeker" });
+        var sessions = new FakeUserSessionRepository();
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, sessions, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        AuthResponse first = await service.LoginAsync(new LoginRequest { Email = "expired@example.com", Password = Password });
+        time.Advance(TimeSpan.FromDays(15));
+
+        await Assert.ThrowsAsync<InvalidCredentialsException>(() =>
+            service.RefreshAsync(new RefreshRequest { RefreshToken = first.RefreshToken }));
+    }
+
+    [Fact]
+    public async Task Revoke_UnknownToken_IsNoOp()
+    {
+        var users = new FakeUserRepository();
+        var sessions = new FakeUserSessionRepository();
+        var service = new AuthenticationService(users, sessions, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>());
+
+        await service.RevokeAsync(Guid.NewGuid(), "unknown-token");
+
+        Assert.Empty(sessions.RevokedUsers);
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
