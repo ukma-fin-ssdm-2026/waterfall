@@ -19,7 +19,7 @@
 | PERF-001 | NFR | Каталог 20 вакансій <1с, 95%, 10k записів | — | Test-03: 10k записів, каталог/фільтр/графіки p95 < 1с<br>**Тест-план:** TP-12 |
 | PERF-002 | NFR | ШІ: індикатор ≤1с, відповідь ≤30с, 90% | — | Test-19: індикатор ≤1с, повна відповідь ≤30с для 90% запитів<br>**Тест-план:** — (кейсу в плані немає) |
 | PERF-003 | NFR | Парсинг ≥500 вакансій/10 хв, ≤2 req/s | — | Test-04: 500 вакансій/10 хв, ≤2 req/s на джерело<br>**Тест-план:** TP-10, TP-11, TP-19 |
-| REL-001 | NFR | 1 джерело down → решта + кеш ≤12 год з міткою | — | Test-05: 1 джерело недоступне → решта успішно, кеш ≤12 год з міткою часу<br>**Тест-план:** TP-10, TP-18 |
+| REL-001 | NFR | 1 джерело down → решта + кеш ≤12 год з міткою | — | Test-05: 1 джерело недоступне → решта успішно, кеш ≤12 год із прапорцем і міткою часу, яку бачить клієнт<br>**Тест-план:** TP-10, TP-18 |
 | REL-002 | NFR | Crash → відновлення ≤10с без втрат | — | Test-12: crash → збережені/фільтри відновлено ≤10с без втрат<br>**Тест-план:** — (кейсу в плані немає) |
 | SEC-001 | NFR | bcrypt/AES-256, 0 секретів у plaintext | — | Test-11: аудит БД/логів, 0 паролів/ключів у відкритому вигляді<br>**Тест-план:** TP-13 |
 | USE-001 | NFR | 90% новачків: пошук → фільтрація → збереження за 2 хвилини | — | Test-08: ≥10 новачків без навчання, ≥90% виконують пошук → фільтрація → збереження за ≤2 хв кожен<br>**Тест-план:** TP-17 |
@@ -37,7 +37,7 @@
 | Test-02 | `EfVacancyRepositoryTests.GetAllAsync_Pagination_SkipsAndTakesExpectedWindow`, `GetAllAsync_NoFilters_*` | виконано |
 | Test-03 | `NonFunctionalPerformanceTests.PERF_001_CatalogPagination_P95Latency_UnderOneSecond_With10kRecords` | виконано (p95 133.18 мс у прогоні 26.10.2026) |
 | Test-04 | `VacancyIngestionServiceTests` (`SampleDump_*`, `Normalize_*`), `BulkUpsertTests`, `JobParserServiceTests` (зокрема `OptionsValidator_RejectsIntrusiveSettings`), `RobotsTxtTests`, `EfVacancyRepositoryTests.BulkUpsertAsync_*` | частково: ≤ 2 req/s гарантує перевірка налаштувань (TP-19), а пропускної здатності 500/10 хв окремим тестом немає |
-| Test-05 | `JobParserServiceTests.BrokenFile_DoesNotStopOtherFiles`, `MissingDirectory_IsLoggedAndSkipped`, `Sites_AndDumps_AreProcessedSeparately`, `Djinni_SiteError_KeepsEarlierPages`, `Crawler_PausesOnlyWhenSiteRefuses` | частково: кеш ≤ 12 год не перевіряється |
+| Test-05 | `JobParserServiceTests.BrokenFile_DoesNotStopOtherFiles`, `MissingDirectory_IsLoggedAndSkipped`, `Sites_AndDumps_AreProcessedSeparately`, `Djinni_SiteError_KeepsEarlierPages`, `Crawler_PausesOnlyWhenSiteRefuses`; `VacancyCacheServiceTests.GetStaleCatalog_WithinTwelveHours_ReturnsSnapshot`, `GetStaleCatalog_AfterTwelveHours_ReturnsNull`, `InvalidateCatalogAsync_ClearsStaleSnapshotAndRefreshTimestamp`; `VacancyServiceTests.GetAllAsync_DatabaseFailure_ReturnsStaleCatalogIfAvailable`, `GetAllAsync_FreshDatabaseResult_IsNotMarkedAsStale`; `VacanciesControllerTests.GetAll_ExposesStaleFlagAndLastRefreshedAtInResponse`; `HttpGatewayServiceTests.GetVacancies_DeserializesStaleCacheMetadata`, `DatabaseViewModelTests.EnsureLoaded_StaleServerResponse_ShowsDedicatedFreshnessText` | виконано: межа 12 год, прапорець, мітка часу та інвалідація перевірені |
 | Test-06 | `EfVacancyRepositoryTests.GetAllAsync_*Filter*` | виконано |
 | Test-07 | `CatalogViewModelTests.NoResults_IsEmpty` | частково: скидання фільтрів не покрито |
 | Test-08 | — | план: ручний сценарій, автотесту немає |

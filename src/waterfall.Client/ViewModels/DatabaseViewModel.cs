@@ -419,8 +419,17 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     [NotifyPropertyChangedFor(nameof(CanUploadLocalChanges))]
     public partial bool ClientUploadsAccepted { get; set; } = true;
 
+    /// <summary>
+    /// Позначка походження каталогу, якщо сервер відповів зі Stale-Cache (REL-001).
+    /// Окрема від StatusBannerText, бо не є помилкою і не зникає разом із нею.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCacheFreshness))]
+    public partial string? CacheFreshnessText { get; set; }
+
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatusBanner => !string.IsNullOrWhiteSpace(StatusBannerText);
+    public bool HasCacheFreshness => !string.IsNullOrWhiteSpace(CacheFreshnessText);
     public bool CanUploadLocalChanges => ClientUploadsAccepted;
     public bool HasUnsyncedChanges => UnsyncedCount > 0 && ClientUploadsAccepted;
     public bool IsEmpty => !IsLoading && FilteredCount == 0;
@@ -747,6 +756,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
         IsLoading = true;
         ErrorMessage = null;
+        CacheFreshnessText = null;
 
         try
         {
@@ -857,6 +867,11 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         HashSet<Guid> seen = [];
 
         PagedResult<VacancyDto> firstPage = await FetchServerPageAsync(1, ct);
+        CacheFreshnessText = firstPage.IsStaleCache
+            ? firstPage.LastRefreshedAt.HasValue
+                ? $"Застарілий кеш каталогу від {firstPage.LastRefreshedAt.Value.ToLocalTime():dd.MM.yyyy HH:mm} — дані можуть бути неактуальними"
+                : "Застарілий кеш каталогу — час останнього оновлення невідомий"
+            : null;
         AppendUnique(firstPage.Items, all, seen);
 
         bool hasMorePages = firstPage.HasNextPage

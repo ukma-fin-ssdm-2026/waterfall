@@ -12,13 +12,16 @@ namespace Waterfall.Services.Tests;
 /// </summary>
 public sealed class VacancyCacheServiceTests : IDisposable
 {
+    private static readonly DateTimeOffset Now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+
     private readonly IMemoryCache _memoryCache;
+    private readonly TestTimeProvider _time = new(Now);
     private readonly VacancyCacheService _cacheService;
 
     public VacancyCacheServiceTests()
     {
         _memoryCache = new MemoryCache(new MemoryCacheOptions());
-        _cacheService = new VacancyCacheService(_memoryCache);
+        _cacheService = new VacancyCacheService(_memoryCache, _time);
     }
 
     public void Dispose()
@@ -116,8 +119,7 @@ public sealed class VacancyCacheServiceTests : IDisposable
         // Assert
         Assert.NotNull(stale);
         Assert.Single(stale.Items);
-        Assert.NotNull(_cacheService.LastCatalogRefreshedAt);
-        Assert.True(_cacheService.LastCatalogRefreshedAt <= DateTimeOffset.UtcNow);
+        Assert.Equal(Now, _cacheService.LastCatalogRefreshedAt);
     }
 
     [Fact]
@@ -287,5 +289,55 @@ public sealed class VacancyCacheServiceTests : IDisposable
 
         // Assert
         Assert.NotNull(_cacheService.GetStaleCatalog());
+    }
+
+    private async Task CapturePlainFirstPageAsync()
+    {
+        PagedResult<VacancyDto> paged = new()
+        {
+            Items = [CreateSampleDto()],
+            TotalCount = 1,
+            Page = 1,
+            PageSize = 10
+        };
+        await _cacheService.SetPagedVacanciesAsync(new VacancyFilterParameters(), paged);
+    }
+
+    [Fact]
+    public async Task GetStaleCatalog_WithinTwelveHours_ReturnsSnapshot()
+    {
+        // Arrange
+        await CapturePlainFirstPageAsync();
+        _time.Advance(TimeSpan.FromHours(11).Add(TimeSpan.FromMinutes(59)));
+
+        // Act + Assert
+        Assert.NotNull(_cacheService.GetStaleCatalog());
+        Assert.Equal(Now, _cacheService.LastCatalogRefreshedAt);
+    }
+
+    [Fact]
+    public async Task GetStaleCatalog_AfterTwelveHours_ReturnsNull()
+    {
+        // Arrange
+        await CapturePlainFirstPageAsync();
+        _time.Advance(TimeSpan.FromHours(12).Add(TimeSpan.FromMinutes(1)));
+
+        // Act + Assert
+        Assert.Null(_cacheService.GetStaleCatalog());
+    }
+
+    [Fact]
+    public async Task InvalidateCatalogAsync_ClearsStaleSnapshotAndRefreshTimestamp()
+    {
+        // Arrange
+        await CapturePlainFirstPageAsync();
+        Assert.NotNull(_cacheService.GetStaleCatalog());
+
+        // Act
+        await _cacheService.InvalidateCatalogAsync();
+
+        // Assert
+        Assert.Null(_cacheService.GetStaleCatalog());
+        Assert.Null(_cacheService.LastCatalogRefreshedAt);
     }
 }

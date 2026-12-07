@@ -2118,6 +2118,14 @@ components:
           description: Розмір сторінки (кількість елементів).
           format: int32
           example: 10
+        isStaleCache:
+          type: boolean
+          description: 'true, якщо відповідь повернута зі Stale-Cache через недоступність БД (REL-001).'
+        lastRefreshedAt:
+          type: string
+          description: 'Час останнього оновлення знімка каталогу, який використано для Stale-Cache (REL-001).'
+          format: date-time
+          nullable: true
         totalPages:
           type: integer
           description: Загальна кількість сторінок.
