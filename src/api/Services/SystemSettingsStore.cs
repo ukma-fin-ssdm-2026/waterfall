@@ -133,6 +133,31 @@ public sealed class EfSystemSettingsStore : ISystemSettingsStore
                 $"Інтервал фонового збору має бути від {IngestionOptionsValidator.MinInterval.TotalMinutes:0} хвилин до доби.");
         }
 
+        foreach ((string Setting, int Pages) in new[]
+                 {
+                     (nameof(request.DjinniPages), request.DjinniPages),
+                     (nameof(request.WorkUaPages), request.WorkUaPages),
+                     (nameof(request.RobotaUaPages), request.RobotaUaPages),
+                     (nameof(request.DouPages), request.DouPages)
+                 })
+        {
+            if (Pages is < 0 or > IngestionOptionsValidator.MaxPages)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(request),
+                    Pages,
+                    $"{Setting} має бути від 0 до {IngestionOptionsValidator.MaxPages}.");
+            }
+        }
+
+        if (request.RequestDelay < IngestionOptionsValidator.MinRequestDelay)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.RequestDelay,
+                $"Пауза між запитами має бути не менше {IngestionOptionsValidator.MinRequestDelay.TotalSeconds} с.");
+        }
+
         await _writeLock.WaitAsync(ct);
         try
         {
@@ -159,6 +184,11 @@ public sealed class EfSystemSettingsStore : ISystemSettingsStore
 
             row.BackgroundParsingEnabled = request.BackgroundParsingEnabled;
             row.Interval = request.Interval;
+            row.DjinniPages = request.DjinniPages;
+            row.WorkUaPages = request.WorkUaPages;
+            row.RobotaUaPages = request.RobotaUaPages;
+            row.DouPages = request.DouPages;
+            row.RequestDelay = request.RequestDelay;
             row.ModifiedAt = _timeProvider.GetUtcNow();
             row.ModifiedBy = modifiedBy;
 

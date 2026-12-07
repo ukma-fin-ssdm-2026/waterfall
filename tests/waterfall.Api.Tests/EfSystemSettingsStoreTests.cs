@@ -81,7 +81,12 @@ public sealed class EfSystemSettingsStoreTests : IDisposable
         await store1.UpdateAsync(new UpdateSystemSettingsRequest
         {
             BackgroundParsingEnabled = false,
-            Interval = TimeSpan.FromHours(6)
+            Interval = TimeSpan.FromHours(6),
+            DjinniPages = 4,
+            WorkUaPages = 1,
+            RobotaUaPages = 1,
+            DouPages = 1,
+            RequestDelay = TimeSpan.FromSeconds(2)
         }, modifiedBy: "admin@waterfall.test");
 
         IConfigurationRoot config2 = BuildConfig();
@@ -115,7 +120,12 @@ public sealed class EfSystemSettingsStoreTests : IDisposable
         SystemSettingsDto updated = await store.UpdateAsync(new UpdateSystemSettingsRequest
         {
             BackgroundParsingEnabled = true,
-            Interval = TimeSpan.FromHours(1)
+            Interval = TimeSpan.FromHours(1),
+            DjinniPages = 2,
+            WorkUaPages = 3,
+            RobotaUaPages = 1,
+            DouPages = 1,
+            RequestDelay = TimeSpan.FromSeconds(2)
         });
 
         Assert.True(updated.BackgroundParsingEnabled);
@@ -171,12 +181,19 @@ public sealed class EfSystemSettingsStoreTests : IDisposable
         SystemSettingsDto updated = await store.UpdateAsync(new UpdateSystemSettingsRequest
         {
             BackgroundParsingEnabled = true,
-            Interval = TimeSpan.FromDays(1)
+            Interval = TimeSpan.FromDays(1),
+            DjinniPages = 4,
+            WorkUaPages = 5,
+            RobotaUaPages = 2,
+            DouPages = 3,
+            RequestDelay = TimeSpan.FromSeconds(3)
         }, modifiedBy: "admin@waterfall.test");
 
         Assert.True(reloaded);
         Assert.True(updated.BackgroundParsingEnabled);
         Assert.Equal(TimeSpan.FromDays(1), updated.Interval);
+        Assert.Equal(4, updated.DjinniPages);
+        Assert.Equal(TimeSpan.FromSeconds(3), updated.RequestDelay);
         Assert.True(config.GetValue<bool>("Ingestion:Enabled"));
 
         using IServiceScope scope = _services.CreateScope();

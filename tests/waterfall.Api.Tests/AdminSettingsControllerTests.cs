@@ -103,22 +103,72 @@ public sealed class AdminSettingsControllerTests : IDisposable
         ActionResult<SystemSettingsDto> result = await controller.Update(new UpdateSystemSettingsRequest
         {
             BackgroundParsingEnabled = true,
-            Interval = TimeSpan.FromDays(1)
+            Interval = TimeSpan.FromDays(1),
+            DjinniPages = 4,
+            WorkUaPages = 5,
+            RobotaUaPages = 2,
+            DouPages = 3,
+            RequestDelay = TimeSpan.FromSeconds(3)
         });
 
         SystemSettingsDto updated = Assert.IsType<SystemSettingsDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.True(updated.BackgroundParsingEnabled);
         Assert.Equal(TimeSpan.FromDays(1), updated.Interval);
+        Assert.Equal(4, updated.DjinniPages);
+        Assert.Equal(5, updated.WorkUaPages);
+        Assert.Equal(2, updated.RobotaUaPages);
+        Assert.Equal(3, updated.DouPages);
+        Assert.Equal(TimeSpan.FromSeconds(3), updated.RequestDelay);
         // Фоновий збір читає саме цей ключ конфігурації
         Assert.True(_configuration.GetValue<bool>("Ingestion:Enabled"));
         Assert.Equal(TimeSpan.FromDays(1), _configuration.GetValue<TimeSpan>("Ingestion:Interval"));
+        Assert.Equal(4, _configuration.GetValue<int>("Ingestion:DjinniPages"));
+        Assert.Equal(TimeSpan.FromSeconds(3), _configuration.GetValue<TimeSpan>("Ingestion:RequestDelay"));
 
         using IServiceScope scope = _services.CreateScope();
         WaterfallDbContext db = scope.ServiceProvider.GetRequiredService<WaterfallDbContext>();
         SystemSettingDB row = Assert.Single(db.SystemSettings);
         Assert.True(row.BackgroundParsingEnabled);
         Assert.Equal(TimeSpan.FromDays(1), row.Interval);
+        Assert.Equal(4, row.DjinniPages);
+        Assert.Equal(TimeSpan.FromSeconds(3), row.RequestDelay);
         Assert.Equal(adminId.ToString(), row.ModifiedBy);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(11)]
+    public async Task Update_PagesOutOfRange_Returns400(int pages)
+    {
+        ActionResult<SystemSettingsDto> result = await Controller(UserRole.Admin).Update(new UpdateSystemSettingsRequest
+        {
+            BackgroundParsingEnabled = false,
+            Interval = TimeSpan.FromHours(1),
+            DjinniPages = pages,
+            WorkUaPages = 1,
+            RobotaUaPages = 1,
+            DouPages = 1,
+            RequestDelay = TimeSpan.FromSeconds(2)
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Update_RequestDelayTooShort_Returns400()
+    {
+        ActionResult<SystemSettingsDto> result = await Controller(UserRole.Admin).Update(new UpdateSystemSettingsRequest
+        {
+            BackgroundParsingEnabled = false,
+            Interval = TimeSpan.FromHours(1),
+            DjinniPages = 1,
+            WorkUaPages = 1,
+            RobotaUaPages = 1,
+            DouPages = 1,
+            RequestDelay = TimeSpan.FromMilliseconds(400)
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 
     [Theory]

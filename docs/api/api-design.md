@@ -113,7 +113,7 @@
 | **GET** | `/api/v1/vacancies/{id}` | Деталі вакансії за ID | — | `200 OK` (`VacancyDto`) | `404 Not Found` |
 | **POST** | `/api/v1/vacancies/sync` | Двостороння синхронізація бази вакансій (клієнт ↔ сервер) | `VacancySyncRequestDto` | `200 OK` (`VacancySyncResponseDto`) | `400 Bad Request`, `401 Unauthorized` |
 | **GET** | `/api/v1/admin/settings` | Системні налаштування сервера (фоновий збір) — лише роль `Admin` | — | `200 OK` (`SystemSettingsDto`) | `401 Unauthorized`, `403 Forbidden` |
-| **PUT** | `/api/v1/admin/settings` | Увімкнути/вимкнути фоновий збір і задати інтервал (10 хв – 1 доба); зберігається в таблиці `SystemSettings` сервера (раніше `appsettings.Admin.json`, імпортується автоматично) — лише роль `Admin` | `UpdateSystemSettingsRequest` | `200 OK` (`SystemSettingsDto`) | `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
+| **PUT** | `/api/v1/admin/settings` | Увімкнути/вимкнути фоновий збір, задати інтервал (10 хв – 1 доба), сторінки сайтів (0–10) і паузу між запитами (≥0,5 с); зберігається в таблиці `SystemSettings` сервера (раніше `appsettings.Admin.json`, імпортується автоматично) — лише роль `Admin` | `UpdateSystemSettingsRequest` | `200 OK` (`SystemSettingsDto`) | `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
 | **GET** | `/api/v1/saved-vacancies` | Перелік збережених вакансій | — (JWT) | `200 OK` (`List<SavedVacancyDto>`) | `401 Unauthorized` |
 | **GET** | `/api/v1/saved-vacancies/{id}` | Отримання збереженої вакансії | — (JWT) | `200 OK` (`SavedVacancyDto`) | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/saved-vacancies` | Додавання вакансії до збережених | `SaveVacancyRequest` | `201 Created` (+ `Location`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found`, `409 Conflict` |
