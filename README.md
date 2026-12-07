@@ -116,7 +116,7 @@
 * **Node.js та npm** (тільки для MCP-сервера, див. нижче).
 
 #### Крок 0a. Секрети - JWT ключ
-API вимагає ключ `Jwt:Key` (мінімум 32 символи). Він живе **лише** у змінній середовища `Jwt__Key` або у .NET User Secrets. Без ключа сервер падає на старті з `InvalidOperationException`; регенерація docs (`--generate-openapi-and-exit`) перевірку пропускає.
+API вимагає ключі `Jwt:Key`, а також 'Security:EncryptionKey' (обидва мінімум 32 символи). Вони живуть **лише** у змінних середовища `Jwt__Key`/`Security__EncryptionKey` або у .NET User Secrets. Без ключа сервер падає на старті з `InvalidOperationException`; регенерація docs (`--generate-openapi-and-exit`) перевірку пропускає.
 
 Генерація надійного ключа (≥256 біт; свіжий на кожне середовище):
 ```bash
@@ -135,16 +135,19 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 Застосувати ключ — локальна розробка:
 ```bash
 dotnet user-secrets set "Jwt:Key" "<вставити згенероване>" --project src/api
+dotnet user-secrets set "Security:EncryptionKey" "<вставити згенероване>" --project src/api
 ```
 
 Застосувати ключ — продакшн / CI:
 ```bash
 # Linux/macOS:
 export Jwt__Key="<вставити згенероване>"
+export Security__EncryptionKey="<вставити згенероване>"
 ```
 ```powershell
 # Windows PowerShell:
 $env:Jwt__Key = "<вставити згенероване>"
+$env:Security__EncryptionKey = "<вставити згенероване>"
 ```
 
 #### Крок 0b. Секрети - LLM-ключі (необов'язково)
