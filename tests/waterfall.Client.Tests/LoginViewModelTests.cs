@@ -590,5 +590,157 @@ public class LoginViewModelTests
         Assert.Equal(1, authMessageCount);
         Assert.Equal(1, _gateway.PersonalStatsCalls);
     }
+
+    [Fact]
+    public async Task ExportAndImportProgress_RoundTripViaFile_CallsGatewayAndRefreshesStats()
+    {
+        _tokens.Token = Jwt($$"""{"sub":"66666666-6666-6666-6666-66666666666a","email":"seeker@example.com","role":"JobSeeker","exp":{{Unix(Now.AddHours(1))}}}""");
+        Guid vacancyId = Guid.NewGuid();
+        _gateway.ProgressBackup = new Waterfall.Client.Models.Profile.UserProgressBackupDto
+        {
+            Version = 1,
+            ExportedAt = Now,
+            SavedVacancies =
+            [
+                new Waterfall.Client.Models.Profile.SavedVacancyBackupDto
+                {
+                    VacancyId = vacancyId,
+                    Notes = "Цікава вакансія",
+                    SavedAt = Now.AddDays(-1)
+                }
+            ],
+            Searches =
+            [
+                new Waterfall.Client.Models.Profile.SearchQueryBackupDto
+                {
+                    QueryText = "C# .NET",
+                    SearchedAt = Now.AddHours(-2)
+                }
+            ],
+            Views =
+            [
+                new Waterfall.Client.Models.Profile.VacancyViewBackupDto
+                {
+                    VacancyId = vacancyId,
+                    ViewedAt = Now.AddHours(-1)
+                }
+            ]
+        };
+        _gateway.ImportResult = new Waterfall.Client.Models.Profile.ImportProgressResultDto
+        {
+            SavedImported = 1,
+            SearchesImported = 1,
+            ViewsImported = 1,
+            TotalImported = 3
+        };
+
+        StrongReferenceMessenger messenger = new();
+        List<UserProgressImportedMessage> progressMessages = [];
+        messenger.Register<UserProgressImportedMessage>(this, (_, msg) => progressMessages.Add(msg));
+        LoginViewModel vm = new(_gateway, _tokens, _time, messenger: messenger);
+        await vm.RestoreSessionCommand.ExecuteAsync(null);
+        int statsCallsBeforeImport = _gateway.PersonalStatsCalls;
+
+        string tempPath = Path.Combine(Path.GetTempPath(), $"waterfall-progress-{Guid.NewGuid():N}.json");
+        try
+        {
+            await vm.ExportProgressToAsync(tempPath);
+
+            Assert.Equal(1, _gateway.ExportProgressCalls);
+            Assert.True(File.Exists(tempPath));
+            Assert.Contains(tempPath, vm.StatusMessage);
+
+            _gateway.PersonalStats = new Waterfall.Client.Models.Profile.UserStatsDto
+            {
+                SavedVacanciesCount = 1,
+                TotalSearches = 1,
+                RecentSearches = ["C# .NET"]
+            };
+
+            await vm.ImportProgressFromAsync(tempPath);
+
+            Assert.Equal(1, _gateway.ImportProgressCalls);
+            Assert.NotNull(_gateway.ImportedBackup);
+            Assert.Single(_gateway.ImportedBackup!.SavedVacancies);
+            Assert.Equal("Цікава вакансія", _gateway.ImportedBackup.SavedVacancies[0].Notes);
+            Assert.Equal(statsCallsBeforeImport + 1, _gateway.PersonalStatsCalls);
+            Assert.Equal(1, vm.SavedVacanciesCount);
+            Assert.Contains("збережених 1, пошуків 1, переглядів 1", vm.StatusMessage);
+            UserProgressImportedMessage importMessage = Assert.Single(progressMessages);
+            Assert.Equal((1, 1, 1), (importMessage.SavedImported, importMessage.SearchesImported, importMessage.ViewsImported));
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ImportProgressFromAsync_WhenLoggedOutOrBadJson_ShowsErrorAndSkipsGateway()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), $"waterfall-bad-{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, "{ not valid json");
+
+            await _vm.ImportProgressFromAsync(tempPath);
+            Assert.Equal(0, _gateway.ImportProgressCalls);
+            Assert.Contains("увійдіть", _vm.StatusMessage, StringComparison.OrdinalIgnoreCase);
+
+            _tokens.Token = Jwt($$"""{"sub":"66666666-6666-6666-6666-66666666666a","email":"seeker@example.com","role":"JobSeeker","exp":{{Unix(Now.AddHours(1))}}}""");
+            LoginViewModel loggedInVm = new(_gateway, _tokens, _time);
+            await loggedInVm.RestoreSessionCommand.ExecuteAsync(null);
+
+            await loggedInVm.ImportProgressFromAsync(tempPath);
+            Assert.Equal(0, _gateway.ImportProgressCalls);
+            Assert.Contains("пошкоджений JSON", loggedInVm.StatusMessage);
+
+            await File.WriteAllTextAsync(tempPath, """{"version":99}""");
+            await loggedInVm.ImportProgressFromAsync(tempPath);
+            Assert.Equal(0, _gateway.ImportProgressCalls);
+            Assert.Contains("невідомий формат або версію", loggedInVm.StatusMessage);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ImportProgress_NothingImported_DoesNotNotifyOtherTabs()
+    {
+        _tokens.Token = Jwt($$"""{"sub":"66666666-6666-6666-6666-66666666666a","email":"seeker@example.com","role":"JobSeeker","exp":{{Unix(Now.AddHours(1))}}}""");
+        _gateway.ImportResult = new Waterfall.Client.Models.Profile.ImportProgressResultDto { TotalImported = 0 };
+        string tempPath = Path.Combine(Path.GetTempPath(), $"waterfall-empty-{Guid.NewGuid():N}.json");
+
+        StrongReferenceMessenger messenger = new();
+        List<UserProgressImportedMessage> progressMessages = [];
+        messenger.Register<UserProgressImportedMessage>(this, (_, msg) => progressMessages.Add(msg));
+        LoginViewModel vm = new(_gateway, _tokens, _time, messenger: messenger);
+
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, """{"version":1}""");
+            await vm.RestoreSessionCommand.ExecuteAsync(null);
+            await vm.ImportProgressFromAsync(tempPath);
+
+            Assert.Equal(1, _gateway.ImportProgressCalls);
+            Assert.Empty(progressMessages);
+            Assert.Contains("не знайдено нових даних", vm.StatusMessage);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
 }
 

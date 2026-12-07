@@ -81,7 +81,7 @@ paths:
       tags:
         - AiConsultant
       summary: Надіслати репліку ШІ-консультанту та отримати відповідь потоком SSE.
-      description: "Послідовність подій: `meta`, `vacancies`, багато `delta`, завершальна `done`.\r\nПомилки до початку стрімінгу повертаються звичайним JSON (400/401/403/404/429/503),\r\nпісля початку — термінальною подією `error`."
+      description: "Послідовність подій: `meta`, `vacancies`, багато `delta`, завершальна `done`.\nПомилки до початку стрімінгу повертаються звичайним JSON (400/401/403/404/429/503),\nпісля початку — термінальною подією `error`."
       operationId: SendAiConsultantMessage
       requestBody:
         description: Текст запиту та (необов'язково) id поточного діалогу.
@@ -179,7 +179,7 @@ paths:
       tags:
         - AiConsultant
       summary: Проаналізувати вибрані вакансії за профілем користувача та стрімити розбір через SSE.
-      description: "Послідовність подій: `relevance` (детерміновані оцінки 0..100, обчислені без LLM),\r\nдалі багато `delta` і завершальна `done` (`{}`).\r\nПомилки до початку стрімінгу повертаються звичайним JSON: 400 (не 1..3 вакансії), 401, 403, 404\r\n(хоч однієї вакансії немає в каталозі), 429 (спільний ліміт із `/messages`).\r\n\r\nСвідоме відхилення від контракту #5: 503 `LLM_UNAVAILABLE` тут НЕ повертається перед\r\nстрімінгом. Оцінка релевантності не потребує LLM, тому сервер спершу віддає корисну подію\r\n`relevance`, а відмову провайдера повідомляє термінальною подією `error` з кодом\r\n`LLM_UNAVAILABLE` (REL-003: відмова ШІ не забирає вже обчислений результат)."
+      description: "Послідовність подій: `relevance` (детерміновані оцінки 0..100, обчислені без LLM),\nдалі багато `delta` і завершальна `done` (`{}`).\nПомилки до початку стрімінгу повертаються звичайним JSON: 400 (не 1..3 вакансії), 401, 403, 404\n(хоч однієї вакансії немає в каталозі), 429 (спільний ліміт із `/messages`).\n\nСвідоме відхилення від контракту #5: 503 `LLM_UNAVAILABLE` тут НЕ повертається перед\nстрімінгом. Оцінка релевантності не потребує LLM, тому сервер спершу віддає корисну подію\n`relevance`, а відмову провайдера повідомляє термінальною подією `error` з кодом\n`LLM_UNAVAILABLE` (REL-003: відмова ШІ не забирає вже обчислений результат)."
       operationId: AnalyzeVacancies
       requestBody:
         description: Від 1 до 3 ідентифікаторів вакансій каталогу.
@@ -686,6 +686,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/profile/progress:
+    get:
+      tags:
+        - Progress
+      summary: 'Експортувати збережені вакансії, історію пошуку й переглядів у JSON.'
+      description: 'Повертає версійований знімок прогресу: збережені вакансії з нотатками, пошукові запити, перегляди та informational statistics. Адреса профілю не входить до backup.'
+      operationId: ExportUserProgress
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProgressBackupDto'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+    post:
+      tags:
+        - Progress
+      summary: Злити знімок прогресу у профіль поточного користувача.
+      description: 'Додає відсутні закладки, пошукові запити й перегляди; повторний імпорт не створює дублікатів. Статистика перераховується на сервері.'
+      operationId: ImportUserProgress
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserProgressBackupDto'
+          text/json:
+            schema:
+              $ref: '#/components/schemas/UserProgressBackupDto'
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/UserProgressBackupDto'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportProgressResultDto'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/v1/saved-vacancies:
     get:
       tags:
@@ -854,7 +910,7 @@ paths:
       tags:
         - SiteSearches
       summary: Запустити пошук на сайті за фільтрами.
-      description: "Повертає ідентифікатор пошуку; стан і результат — через GET /api/v1/site-searches/{id}.\r\nТакий самий пошук протягом 3 годин віддається з бази без звернення до сайту (fromCache = true)."
+      description: "Повертає ідентифікатор пошуку; стан і результат — через GET /api/v1/site-searches/{id}.\nТакий самий пошук протягом 3 годин віддається з бази без звернення до сайту (fromCache = true)."
       operationId: StartSiteSearch
       requestBody:
         description: 'Сайт, фільтри в позначеннях сайту та кількість сторінок (1–5).'
@@ -926,7 +982,7 @@ paths:
       tags:
         - SiteSearches
       summary: Запустити одночасний пошук на кількох сайтах (1–4) з індивідуальними фільтрами для кожного сайту.
-      description: "Запускає паралельний обхід обраних сайтів (Djinni, DOU, Work.ua, Robota.ua).\r\nПрогрес кожного сайту та об'єднаний результат доступні через GET /api/v1/site-searches/batch/{id}."
+      description: "Запускає паралельний обхід обраних сайтів (Djinni, DOU, Work.ua, Robota.ua).\nПрогрес кожного сайту та об'єднаний результат доступні через GET /api/v1/site-searches/batch/{id}."
       operationId: StartMultiSiteSearch
       requestBody:
         description: Перелік запитів (по одному на кожен обраний сайт із власними налаштуваннями).
@@ -1004,7 +1060,7 @@ paths:
       tags:
         - Vacancies
       summary: Отримати список вакансій із фільтрацією та пагінацією.
-      description: "Повертає список вакансій за заданими параметрами пошуку (назва, навички), фільтрами категорій,\r\nмінімальної зарплати та джерела агрегації."
+      description: "Повертає список вакансій за заданими параметрами пошуку (назва, навички), фільтрами категорій,\nмінімальної зарплати та джерела агрегації."
       operationId: GetVacancies
       parameters:
         - name: Page
@@ -1076,7 +1132,7 @@ paths:
           example: 3+ роки
         - name: MaxExperienceMonths
           in: query
-          description: "Верхня межа мінімального досвіду в місяцях, включно з межею (0 — без досвіду, 12 — від року).\r\nВакансії з невідомим досвідом не відсіюються: невідоме не означає «забагато»."
+          description: "Верхня межа мінімального досвіду в місяцях, включно з межею (0 — без досвіду, 12 — від року).\nВакансії з невідомим досвідом не відсіюються: невідоме не означає «забагато»."
           schema:
             maximum: 600
             minimum: 0
@@ -1086,7 +1142,7 @@ paths:
           example: 24
         - name: WorkFormat
           in: query
-          description: "Фільтр за форматом роботи. Прапорці: можна вибрати кілька форматів — повертаються вакансії,\r\nякі дозволяють будь-який із них."
+          description: "Фільтр за форматом роботи. Прапорці: можна вибрати кілька форматів — повертаються вакансії,\nякі дозволяють будь-який із них."
           schema:
             $ref: '#/components/schemas/WorkFormat'
           example: Remote
@@ -1110,7 +1166,7 @@ paths:
           example: Київ
         - name: Skills
           in: query
-          description: "Навички для пошуку. Кожен термін має знайтися в тегах або в тексті вакансії, терміни поєднуються через AND.\r\nПриймається і повторюваний параметр (`?skills=C%23&skills=.NET`), і список через кому (`?skills=C%23,.NET`)."
+          description: "Навички для пошуку. Кожен термін має знайтися в тегах або в тексті вакансії, терміни поєднуються через AND.\nПриймається і повторюваний параметр (`?skills=C%23&skills=.NET`), і список через кому (`?skills=C%23,.NET`)."
           schema:
             type: array
             items:
@@ -1129,7 +1185,7 @@ paths:
           example: Djinni
         - name: OnlyActive
           in: query
-          description: "Ознака вибірки тільки активних вакансій (за замовчуванням true).\r\nЯкщо false — повертає як активні, так і закриті (архівні) вакансії."
+          description: "Ознака вибірки тільки активних вакансій (за замовчуванням true).\nЯкщо false — повертає як активні, так і закриті (архівні) вакансії."
           schema:
             type: boolean
             example: true
@@ -1218,7 +1274,7 @@ paths:
       tags:
         - Vacancies
       summary: Двостороння синхронізація бази вакансій між локальною БД клієнта та сервером.
-      description: "Клієнт надсилає до 500 вакансій за один запит (Waterfall.Services.Models.Vacancies.VacancySyncRequestDto.MaxClientVacanciesPerRequest),\r\nзібраних або змінених в офлайні; запити з понад 500 вакансіями відхиляються зі статусом 400 Bad Request.\r\nСервер об'єднує їх зі своєю базою (дедуплікація за Source+ExternalId / Id / SourceUrl, Last-Write-Wins за LastSeenAt)\r\nта повертає всі актуальні вакансії сервера (або зміни з моменту LastSyncedAt).\r\nВакансії клієнта зберігаються лише з VacancySync:AcceptClientVacancies = true; за замовчуванням (false) сервер їх ігнорує й лише віддає свої."
+      description: "Клієнт надсилає до 500 вакансій за один запит (Waterfall.Services.Models.Vacancies.VacancySyncRequestDto.MaxClientVacanciesPerRequest),\nзібраних або змінених в офлайні; запити з понад 500 вакансіями відхиляються зі статусом 400 Bad Request.\nСервер об'єднує їх зі своєю базою (дедуплікація за Source+ExternalId / Id / SourceUrl, Last-Write-Wins за LastSeenAt)\nта повертає всі актуальні вакансії сервера (або зміни з моменту LastSyncedAt).\nВакансії клієнта зберігаються лише з VacancySync:AcceptClientVacancies = true; за замовчуванням (false) сервер їх ігнорує й лише віддає свої."
       operationId: SyncVacancies
       requestBody:
         description: Несинхронізовані локальні вакансії клієнта (до 500 записів) та мітка часу останньої синхронізації.
@@ -1270,7 +1326,7 @@ components:
             - 11111111-1111-1111-1111-111111111111
             - 22222222-2222-2222-2222-222222222222
       additionalProperties: false
-      description: "Тіло запиту на аналіз вакансій (FR-010): від 1 до 3 ідентифікаторів вакансій каталогу.\r\nІм'я поля — snake_case, як у контракті API (клієнт MAUI надсилає саме його)."
+      description: "Тіло запиту на аналіз вакансій (FR-010): від 1 до 3 ідентифікаторів вакансій каталогу.\nІм'я поля — snake_case, як у контракті API (клієнт MAUI надсилає саме його)."
     AIConsultantMessageRequest:
       required:
         - text
@@ -1289,7 +1345,7 @@ components:
           description: Текст запиту природною мовою (1..1000 символів).
           example: Хочу віддалену роботу на Python для джуніора
       additionalProperties: false
-      description: "Тіло запиту до ШІ-консультанта: нова репліка в діалозі.\r\nІмена полів — snake_case, як у контракті API (клієнт MAUI надсилає саме їх)."
+      description: "Тіло запиту до ШІ-консультанта: нова репліка в діалозі.\nІмена полів — snake_case, як у контракті API (клієнт MAUI надсилає саме їх)."
     ApiErrorResponse:
       type: object
       properties:
@@ -1430,6 +1486,33 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    ImportProgressResultDto:
+      type: object
+      properties:
+        savedImported:
+          type: integer
+          format: int32
+        searchesImported:
+          type: integer
+          format: int32
+        viewsImported:
+          type: integer
+          format: int32
+        savedSkipped:
+          type: integer
+          format: int32
+        searchesSkipped:
+          type: integer
+          format: int32
+        viewsSkipped:
+          type: integer
+          format: int32
+        totalImported:
+          type: integer
+          format: int32
+          readOnly: true
+      additionalProperties: false
+      description: 'Підсумок імпорту: скільки записів додано й скільки пропущено як дублікати/невалідні.'
     JobSource:
       enum:
         - Unknown
@@ -1706,6 +1789,19 @@ components:
           example: Подати резюме у понеділок
       additionalProperties: false
       description: Модель запиту на збереження вакансії у закладки («лайк»).
+    SavedVacancyBackupDto:
+      type: object
+      properties:
+        vacancyId:
+          type: string
+          format: uuid
+        notes:
+          type: string
+          nullable: true
+        savedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
     SavedVacancyDto:
       type: object
       properties:
@@ -1732,6 +1828,16 @@ components:
           format: date-time
       additionalProperties: false
       description: DTO представлення збереженої вакансії («лайку» / закладки) для клієнтів API.
+    SearchQueryBackupDto:
+      type: object
+      properties:
+        queryText:
+          type: string
+          nullable: true
+        searchedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
     SiteSearchItemStatusDto:
       type: object
       properties:
@@ -1832,7 +1938,7 @@ components:
           type: boolean
           description: 'Лише Work.ua: читати тільки сторінки списку, без сторінки кожної вакансії. Пошук займає секунди замість хвилини на сторінку, але опис — 1–2 рядки з картки, без навичок, досвіду й графіка.'
       additionalProperties: false
-      description: "Запит «знайти вакансії на сайті за фільтрами»: сервер читає сайт, зберігає знайдене в базу й повертає результат.\r\nЗначення фільтрів — у позначеннях самого сайту, як їх подає застосунок."
+      description: "Запит «знайти вакансії на сайті за фільтрами»: сервер читає сайт, зберігає знайдене в базу й повертає результат.\nЗначення фільтрів — у позначеннях самого сайту, як їх подає застосунок."
     SiteSearchStatusDto:
       type: object
       properties:
@@ -1966,13 +2072,41 @@ components:
           nullable: true
       additionalProperties: false
       description: DTO для передачі адреси користувача.
+    UserProgressBackupDto:
+      type: object
+      properties:
+        version:
+          type: integer
+          format: int32
+        exportedAt:
+          type: string
+          format: date-time
+        savedVacancies:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedVacancyBackupDto'
+          nullable: true
+        searches:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchQueryBackupDto'
+          nullable: true
+        views:
+          type: array
+          items:
+            $ref: '#/components/schemas/VacancyViewBackupDto'
+          nullable: true
+        stats:
+          $ref: '#/components/schemas/UserStatsDto'
+      additionalProperties: false
+      description: "Переносний знімок прогресу користувача для FR-013. Вміст PII (нотатки, текст пошуку, перегляди),\nтому віддається лише власнику за JWT і ніколи не пишеться в логи."
     UserRole:
       enum:
         - JobSeeker
         - Analyst
         - Admin
       type: string
-      description: "Роль користувача платформи (FR-008): 0 = JobSeeker (шукач роботи, за замовчуванням),\r\n1 = Analyst (доступ до агрегованої аналітики), 2 = Admin (лише системні налаштування сервера)."
+      description: "Роль користувача платформи (FR-008): 0 = JobSeeker (шукач роботи, за замовчуванням),\n1 = Analyst (доступ до агрегованої аналітики), 2 = Admin (лише системні налаштування сервера)."
     UserStatsDto:
       type: object
       properties:
@@ -2003,7 +2137,7 @@ components:
           description: Останні пошукові запити (новіші спершу).
           nullable: true
       additionalProperties: false
-      description: "Відповідь `GET api/v1/profile/stats` — статистика активності користувача (FR-007, US-008).\r\nПоведінкові ПД (data-model.md §5): повертається лише самому користувачеві (THR-12)."
+      description: "Відповідь `GET api/v1/profile/stats` — статистика активності користувача (FR-007, US-008).\nПоведінкові ПД (data-model.md §5): повертається лише самому користувачеві (THR-12)."
     VacancyDto:
       type: object
       properties:
@@ -2121,7 +2255,7 @@ components:
           description: 'Ознака активності (true — активна, false — закрита/архівна).'
         isSaved:
           type: boolean
-          description: "Ознака збереження вакансії поточним користувачем у закладки.\r\nОбчислюється динамічно за таблицею збережених вакансій."
+          description: "Ознака збереження вакансії поточним користувачем у закладки.\nОбчислюється динамічно за таблицею збережених вакансій."
         isViewed:
           type: boolean
           description: Поточний користувач уже переглядав вакансію (розгортав подробиці чи відкривав на сайті); заповнює пошук на сайтах.
@@ -2174,7 +2308,7 @@ components:
           description: Чи існує наступна сторінка.
           readOnly: true
       additionalProperties: false
-      description: "Стандартизована обгортка для пагінованих відповідей списків (вимога курсу SSDM-2026).\r\nМістить сторінку елементів та метадані пагінації."
+      description: "Стандартизована обгортка для пагінованих відповідей списків (вимога курсу SSDM-2026).\nМістить сторінку елементів та метадані пагінації."
     VacancySyncItemDto:
       type: object
       properties:
@@ -2270,7 +2404,7 @@ components:
           type: boolean
           description: true — повернути повний зліпок бази сервера незалежно від LastSyncedAt.
       additionalProperties: false
-      description: "Запит двосторонньої синхронізації бази вакансій: клієнт передає локально зібрані або змінені\r\nв офлайні вакансії, а сервер об'єднує їх зі своєю БД і повертає актуальні серверні записи."
+      description: "Запит двосторонньої синхронізації бази вакансій: клієнт передає локально зібрані або змінені\nв офлайні вакансії, а сервер об'єднує їх зі своєю БД і повертає актуальні серверні записи."
     VacancySyncResponseDto:
       type: object
       properties:
@@ -2305,6 +2439,16 @@ components:
           format: int32
       additionalProperties: false
       description: 'Відповідь двосторонньої синхронізації вакансій: об''єднані дані сервера та статистика обміну.'
+    VacancyViewBackupDto:
+      type: object
+      properties:
+        vacancyId:
+          type: string
+          format: uuid
+        viewedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
     ValidationErrorDetail:
       type: object
       properties:
@@ -2326,7 +2470,7 @@ components:
         - Hybrid
         - Office
       type: string
-      description: "Формат роботи вакансії. Прапорці, бо джерела описують формат словами, і вакансія може дозволяти кілька\r\n(«Віддалено або офіс у Києві»): фільтр каталогу тоді працює як «будь-який із вибраних»."
+      description: "Формат роботи вакансії. Прапорці, бо джерела описують формат словами, і вакансія може дозволяти кілька\n(«Віддалено або офіс у Києві»): фільтр каталогу тоді працює як «будь-який із вибраних»."
   securitySchemes:
     Bearer:
       type: http
@@ -2348,6 +2492,8 @@ tags:
     description: Геокодування та постійний геокеш адрес
   - name: Profile
     description: Керування персональними даними та локаційними налаштуваннями профілю
+  - name: Progress
+    description: Експорт і відновлення прогресу користувача (FR-013)
   - name: SavedVacancies
     description: Керування вподобаними («лайкнутими») вакансіями для рекомендацій та статистики
   - name: SiteSearches
