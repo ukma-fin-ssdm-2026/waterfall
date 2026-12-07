@@ -14,6 +14,7 @@ public partial class AIConsultantPage : ContentPage, IHostedPage
     private readonly AIConsultantViewModel _viewModel;
     private AIChatMessageViewModel? _trackedMessage;
     private bool _isPinnedToBottom = true;
+    private bool _scrollDispatchPending;
     private DateTime _lastAutoScrollUtc = DateTime.MinValue;
 
     public AIConsultantPage(AIConsultantViewModel viewModel)
@@ -102,6 +103,10 @@ public partial class AIConsultantPage : ContentPage, IHostedPage
         {
             ScrollToBottom(animated: false, force: false);
         }
+        else if (e.PropertyName == nameof(AIChatMessageViewModel.IsStreaming) && sender is AIChatMessageViewModel { IsStreaming: false })
+        {
+            ScrollToBottom(animated: false, force: true);
+        }
     }
 
     private void OnMessagesScrolled(object? sender, ScrolledEventArgs e)
@@ -113,21 +118,29 @@ public partial class AIConsultantPage : ContentPage, IHostedPage
     private void ScrollToBottom(bool animated, bool force)
     {
         DateTime now = DateTime.UtcNow;
-        if (!force && (now - _lastAutoScrollUtc) < StreamScrollThrottle)
+        if (!force && (_scrollDispatchPending || (now - _lastAutoScrollUtc) < StreamScrollThrottle))
         {
             return;
         }
 
         _lastAutoScrollUtc = now;
+        _scrollDispatchPending = true;
         Dispatcher.Dispatch(async () =>
         {
-            if (!_isPinnedToBottom)
+            try
             {
-                return;
-            }
+                if (!_isPinnedToBottom)
+                {
+                    return;
+                }
 
-            double targetY = Math.Max(0, MessagesScroll.ContentSize.Height - MessagesScroll.Height);
-            await MessagesScroll.ScrollToAsync(0, targetY, animated);
+                double targetY = Math.Max(0, MessagesScroll.ContentSize.Height - MessagesScroll.Height);
+                await MessagesScroll.ScrollToAsync(0, targetY, animated);
+            }
+            finally
+            {
+                _scrollDispatchPending = false;
+            }
         });
     }
 

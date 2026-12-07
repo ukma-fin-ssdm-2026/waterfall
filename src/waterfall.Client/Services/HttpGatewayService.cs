@@ -399,13 +399,13 @@ public sealed class HttpGatewayService : IHttpGatewayService
     /// </summary>
     private async IAsyncEnumerable<AiStreamEvent> ReadEventsAsync(HttpRequestMessage request, [EnumeratorCancellation] CancellationToken ct)
     {
-        using HttpResponseMessage response = await SendStreamingCoreAsync(request, ct);
-        using Stream stream = await response.Content.ReadAsStreamAsync(ct);
+        using HttpResponseMessage response = await SendStreamingCoreAsync(request, ct).ConfigureAwait(false);
+        using Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
 
         // SseParser (System.Net.ServerSentEvents) сам дотримується фреймінгу: багаторядкові data:,
         // коментарі (": keep-alive") ігноруються, подія віддається на порожньому рядку.
         SseParser<string> parser = SseParser.Create(stream);
-        await foreach (SseItem<string> item in parser.EnumerateAsync(ct))
+        await foreach (SseItem<string> item in parser.EnumerateAsync(ct).ConfigureAwait(false))
         {
             AiStreamEvent? streamEvent = ParseEvent(item, response.StatusCode);
             if (streamEvent is not null)
@@ -457,7 +457,7 @@ public sealed class HttpGatewayService : IHttpGatewayService
         {
             using (request)
             {
-                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             }
         }
         catch (HttpRequestException ex)

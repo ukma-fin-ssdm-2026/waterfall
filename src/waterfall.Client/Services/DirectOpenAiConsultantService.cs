@@ -112,7 +112,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         bool canUseTools = _toolsSupported && _localVacancies is not null;
         if (!canUseTools)
         {
-            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct))
+            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct).ConfigureAwait(false))
             {
                 yield return fallbackEvent;
             }
@@ -138,7 +138,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                 bool hasNext;
                 try
                 {
-                    hasNext = await enumerator.MoveNextAsync();
+                    hasNext = await enumerator.MoveNextAsync().ConfigureAwait(false);
                 }
                 catch (ToolCallingNotSupportedException) when (round == 0 && pendingTurn.Count == 1)
                 {
@@ -172,7 +172,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 
                 foreach (OpenAiToolCall call in pass.ToolCalls)
                 {
-                    (string toolOutput, AiVacanciesEvent? vacanciesEvent) = await ExecuteToolCallAsync(call, ct);
+                    (string toolOutput, AiVacanciesEvent? vacanciesEvent) = await ExecuteToolCallAsync(call, ct).ConfigureAwait(false);
                     if (vacanciesEvent is not null && vacanciesEvent.Items.Count > 0)
                     {
                         yield return vacanciesEvent;
@@ -209,7 +209,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 
         if (fellBackToPlainChat)
         {
-            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct))
+            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct).ConfigureAwait(false))
             {
                 yield return fallbackEvent;
             }
@@ -232,7 +232,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         ];
 
         StreamPassResult pass = new();
-        await foreach (AiStreamEvent streamEvent in StreamSinglePassAsync(messages, apiKey, tools: null, pass, ct))
+        await foreach (AiStreamEvent streamEvent in StreamSinglePassAsync(messages, apiKey, tools: null, pass, ct).ConfigureAwait(false))
         {
             yield return streamEvent;
         }
@@ -254,7 +254,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         string userPayload = text;
         if (_history.Count == 0 && _localVacancies is not null)
         {
-            SearchExecutionResult fallbackSearch = await RunLocalSearchAsync(new SearchVacanciesToolArgs { Search = text }, ct);
+            SearchExecutionResult fallbackSearch = await RunLocalSearchAsync(new SearchVacanciesToolArgs { Search = text }, ct).ConfigureAwait(false);
             if (fallbackSearch.Matches.Count > 0)
             {
                 yield return new AiVacanciesEvent { Items = fallbackSearch.Matches, Exact = true };
@@ -266,7 +266,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         List<OpenAiChatMessage> messages = BuildChatMessages(pendingTurn);
         StreamPassResult pass = new();
 
-        await foreach (AiStreamEvent streamEvent in StreamSinglePassAsync(messages, apiKey, tools: null, pass, ct))
+        await foreach (AiStreamEvent streamEvent in StreamSinglePassAsync(messages, apiKey, tools: null, pass, ct).ConfigureAwait(false))
         {
             yield return streamEvent;
         }
@@ -385,7 +385,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 
             try
             {
-                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             }
             catch (HttpRequestException ex)
             {
@@ -411,7 +411,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                 break;
             }
 
-            string? providerMsg = await TryReadProviderErrorAsync(response, ct);
+            string? providerMsg = await TryReadProviderErrorAsync(response, ct).ConfigureAwait(false);
             HttpStatusCode failedStatus = response.StatusCode;
             response.Dispose();
 
@@ -439,10 +439,10 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         using (response)
         {
             Dictionary<int, ToolCallAccumulator> toolAccumulators = [];
-            using Stream stream = await response.Content.ReadAsStreamAsync(ct);
+            using Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             SseParser<string> parser = SseParser.Create(stream);
 
-            await foreach (SseItem<string> item in parser.EnumerateAsync(ct))
+            await foreach (SseItem<string> item in parser.EnumerateAsync(ct).ConfigureAwait(false))
             {
                 string data = item.Data.Trim();
                 if (string.IsNullOrEmpty(data))
@@ -544,7 +544,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             args = new SearchVacanciesToolArgs();
         }
 
-        SearchExecutionResult searchResult = await RunLocalSearchAsync(args, ct);
+        SearchExecutionResult searchResult = await RunLocalSearchAsync(args, ct).ConfigureAwait(false);
         if (searchResult.Matches.Count == 0)
         {
             return ("У локальній базі не знайдено вакансій за цими критеріями.", null);
@@ -568,8 +568,12 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                 .AppendLine(".");
         }
 
+        string? requestedCurrency = string.IsNullOrWhiteSpace(args.SalaryCurrency)
+            ? null
+            : NormalizeSalaryCurrency(args.SalaryCurrency);
+
         sb.AppendLine($"Знайдено вакансій ({searchResult.Matches.Count}):");
-        sb.Append(FormatVacancyListForTool(searchResult.Matches));
+        sb.Append(FormatVacancyListForTool(searchResult.Matches, requestedCurrency));
         return (sb.ToString(), vacanciesEvent);
     }
 
@@ -583,7 +587,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         IReadOnlyList<VacancyDto> all;
         try
         {
-            all = await _localVacancies.GetAllAsync(ct);
+            all = await _localVacancies.GetAllAsync(ct).ConfigureAwait(false);
         }
         catch
         {
@@ -788,12 +792,12 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     private static string ClampForHistory(string text) =>
         text.Length <= MaxStoredAssistantChars ? text : text[..MaxStoredAssistantChars] + "…";
 
-    private static string FormatVacancyListForTool(IReadOnlyList<VacancyDto> vacancies)
+    private static string FormatVacancyListForTool(IReadOnlyList<VacancyDto> vacancies, string? requestedCurrency = null)
     {
         StringBuilder sb = new();
         for (int i = 0; i < vacancies.Count; i++)
         {
-            sb.Append(i + 1).Append(". ").AppendLine(FormatVacancySummary(vacancies[i]));
+            sb.Append(i + 1).Append(". ").AppendLine(FormatVacancySummary(vacancies[i], requestedCurrency));
         }
 
         return sb.ToString().TrimEnd();
@@ -821,13 +825,13 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         return sb.ToString();
     }
 
-    private static string FormatVacancySummary(VacancyDto v)
+    private static string FormatVacancySummary(VacancyDto v, string? requestedCurrency = null)
     {
         List<string> parts = [v.Title];
         if (!string.IsNullOrWhiteSpace(v.Company)) parts.Add($"компанія: {v.Company}");
         if (!string.IsNullOrWhiteSpace(v.Location)) parts.Add($"локація: {v.Location}");
         if (v.WorkFormat != WorkFormat.None) parts.Add($"формат: {v.WorkFormat}");
-        string? salary = FormatSalary(v);
+        string? salary = FormatSalary(v, requestedCurrency);
         if (salary is not null) parts.Add($"зарплата: {salary}");
         if (!string.IsNullOrWhiteSpace(v.Experience)) parts.Add($"досвід: {v.Experience}");
         else if (v.ExperienceMonths is int months) parts.Add($"досвід: {months} міс.");
@@ -835,10 +839,10 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         return string.Join(" | ", parts);
     }
 
-    private static string? FormatSalary(VacancyDto v)
+    private static string? FormatSalary(VacancyDto v, string? requestedCurrency = null)
     {
         string currency = string.IsNullOrWhiteSpace(v.Currency) ? string.Empty : $" {v.Currency.Trim()}";
-        return (v.SalaryMin, v.SalaryMax) switch
+        string? raw = (v.SalaryMin, v.SalaryMax) switch
         {
             ({ } min, { } max) when min == max => $"{min:0}{currency}",
             ({ } min, { } max) => $"{min:0}–{max:0}{currency}",
@@ -846,6 +850,30 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             (null, { } max) => $"до {max:0}{currency}",
             _ => null
         };
+
+        if (raw is null || string.IsNullOrWhiteSpace(requestedCurrency))
+        {
+            return raw;
+        }
+
+        string nativeCurrency = NormalizeSalaryCurrency(v.Currency);
+        if (string.Equals(nativeCurrency, requestedCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            return raw;
+        }
+
+        decimal? convMin = v.SalaryMin is { } sMin ? Math.Round(VacancyFilterEngine.ConvertAmount(sMin, v.Currency, requestedCurrency)) : null;
+        decimal? convMax = v.SalaryMax is { } sMax ? Math.Round(VacancyFilterEngine.ConvertAmount(sMax, v.Currency, requestedCurrency)) : null;
+        string? converted = (convMin, convMax) switch
+        {
+            ({ } min, { } max) when min == max => $"~{min:0} {requestedCurrency}",
+            ({ } min, { } max) => $"~{min:0}–{max:0} {requestedCurrency}",
+            ({ } min, null) => $"~від {min:0} {requestedCurrency}",
+            (null, { } max) => $"~до {max:0} {requestedCurrency}",
+            _ => null
+        };
+
+        return converted is null ? raw : $"{raw} ({converted})";
     }
 
     private static string? FormatFinishReasonNote(string? finishReason) => finishReason?.Trim().ToLowerInvariant() switch
@@ -859,7 +887,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     {
         try
         {
-            OpenAiErrorEnvelope? envelope = await response.Content.ReadFromJsonAsync(Json.OpenAiErrorEnvelope, ct);
+            OpenAiErrorEnvelope? envelope = await response.Content.ReadFromJsonAsync(Json.OpenAiErrorEnvelope, ct).ConfigureAwait(false);
             return string.IsNullOrWhiteSpace(envelope?.Error?.Message) ? null : envelope.Error.Message.Trim();
         }
         catch

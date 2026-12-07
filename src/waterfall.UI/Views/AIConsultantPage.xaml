@@ -131,7 +131,16 @@
                                                VerticalOptions="Center" />
                                     </HorizontalStackLayout>
 
-                                    <Label FormattedText="{Binding Text, Converter={StaticResource MarkdownConverter}}"
+                                    <!-- Під час активного SSE-стрімінгу показуємо простий текст без O(n²) перебудови FormattedString/COM-обгорток на WinUI -->
+                                    <Label Text="{Binding Text}"
+                                           IsVisible="{Binding IsStreaming}"
+                                           TextColor="{DynamicResource White}"
+                                           FontSize="14"
+                                           LineBreakMode="WordWrap" />
+
+                                    <!-- Після завершення стрімінгу (та для статичних повідомлень) одноразово рендеримо Markdown -->
+                                    <Label FormattedText="{Binding MarkdownText, Converter={StaticResource MarkdownConverter}}"
+                                           IsVisible="{Binding IsNotStreaming}"
                                            LineBreakMode="WordWrap" />
 
                                     <!-- Оцінка релевантності вакансії з результату /analyze (FR-010) -->

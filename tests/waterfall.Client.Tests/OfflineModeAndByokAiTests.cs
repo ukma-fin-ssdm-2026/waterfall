@@ -422,6 +422,81 @@ public class OfflineModeAndByokAiTests
         AiVacanciesEvent matched = Assert.Single(events.OfType<AiVacanciesEvent>());
         Assert.True(matched.Exact);
         Assert.Equal("PayWave", Assert.Single(matched.Items).Company);
+
+        // Переконуємося, що tool-відповідь містить приблизний гривневий еквівалент для EUR-вакансії.
+        Assert.Equal(2, handler.Requests.Count);
+        using JsonDocument secondReq = JsonDocument.Parse(handler.Requests[1].Body!);
+        string toolContent = secondReq.RootElement
+            .GetProperty("messages")
+            .EnumerateArray()
+            .Last(m => m.GetProperty("role").GetString() == "tool")
+            .GetProperty("content")
+            .GetString()!;
+        Assert.Contains("2100–2600 EUR (~94500–117000 UAH)", toolContent);
+    }
+
+    [Fact]
+    public async Task AIConsultantViewModel_LongStream_ThrottlesTextUpdatesAndDefersMarkdownUntilDone()
+    {
+        FakeGateway gateway = new();
+        InMemoryApiEndpointStore endpointStore = new(new Uri("http://localhost:3000"));
+        endpointStore.SetOfflineMode(true);
+        InMemoryLocalAiConfigStore aiConfig = new();
+        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+
+        SteppingTimeProvider clock = new();
+        const int tokenCount = 1_500;
+        BurstOfflineAi burstAi = new(tokenCount, clock, TimeSpan.FromMilliseconds(10));
+
+        AIConsultantViewModel vm = new(
+            gateway,
+            new WeakReferenceMessenger(),
+            time: clock,
+            apiEndpointStore: endpointStore,
+            localAiConfig: aiConfig,
+            offlineAi: burstAi);
+
+        int textNotifications = 0;
+        int markdownNotificationsDuringStream = 0;
+        int markdownNotificationsTotal = 0;
+        AIChatMessageViewModel? streamedReply = null;
+
+        vm.Messages.CollectionChanged += (_, e) =>
+        {
+            if (e.NewItems is null) return;
+            foreach (AIChatMessageViewModel msg in e.NewItems)
+            {
+                if (!msg.IsBot) continue;
+                streamedReply = msg;
+                msg.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(AIChatMessageViewModel.Text))
+                    {
+                        textNotifications++;
+                    }
+                    else if (args.PropertyName == nameof(AIChatMessageViewModel.MarkdownText))
+                    {
+                        markdownNotificationsTotal++;
+                        if (msg.IsStreaming)
+                        {
+                            markdownNotificationsDuringStream++;
+                        }
+                    }
+                };
+            }
+        };
+
+        vm.InputText = "Розпиши 12-тижневий план підготовки";
+        await vm.SendMessageCommand.ExecuteAsync(null);
+
+        Assert.NotNull(streamedReply);
+        Assert.False(streamedReply!.IsStreaming);
+        Assert.True(streamedReply.IsNotStreaming);
+        Assert.Equal(streamedReply.Text, streamedReply.MarkdownText);
+        Assert.Equal(tokenCount, streamedReply.Text.Split("• ", StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.InRange(textNotifications, 1, 165); // ~10 Гц за 15 симульованих секунд замість 1500
+        Assert.Equal(0, markdownNotificationsDuringStream);
+        Assert.Equal(1, markdownNotificationsTotal);
     }
 
     [Fact]
@@ -455,7 +530,9 @@ public class OfflineModeAndByokAiTests
 
         Assert.False(vm.IsThinking);
         Assert.True(vm.IsNotThinking);
+        Assert.False(vm.Messages.Last().IsStreaming);
         Assert.Equal("Початок відповіді...", vm.Messages.Last().Text);
+        Assert.Equal("Початок відповіді...", vm.Messages.Last().MarkdownText);
     }
 
     [Fact]
@@ -591,6 +668,42 @@ public class OfflineModeAndByokAiTests
         await vm.ClearLocalAiConfigCommand.ExecuteAsync(null);
         Assert.False(vm.HasSavedAiApiKey);
         Assert.Null(await aiConfig.GetApiKeyAsync());
+    }
+
+    private sealed class SteppingTimeProvider : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public void Advance(TimeSpan delta) => _ticks += delta.Ticks;
+    }
+
+    private sealed class BurstOfflineAi(int tokenCount, SteppingTimeProvider clock, TimeSpan perToken) : IOfflineAiConsultantService
+    {
+        public async IAsyncEnumerable<AiStreamEvent> SendMessageAsync(
+            string text,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.Yield();
+            for (int i = 1; i <= tokenCount; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return new AiDeltaEvent { Text = $"• **Тиждень {i}**: практика `C#` та системного дизайну\n" };
+                clock.Advance(perToken);
+            }
+
+            yield return new AiDoneEvent();
+        }
+
+        public async IAsyncEnumerable<AiStreamEvent> AnalyzeVacanciesAsync(
+            IReadOnlyList<VacancyDto> vacancies,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public void ResetConversation() { }
     }
 
     private sealed class CancellableOfflineAi(TaskCompletionSource firstChunkSent) : IOfflineAiConsultantService

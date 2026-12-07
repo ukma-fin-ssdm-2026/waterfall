@@ -3,6 +3,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Net;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -18,6 +19,9 @@ namespace Waterfall.Client.ViewModels;
 /// </summary>
 public partial class AIChatMessageViewModel : ObservableObject
 {
+    private readonly StringBuilder _pendingDeltas = new();
+    private long _lastFlushTimestamp;
+
     public AIChatMessageViewModel()
     {
         // Картки додаються по одній після події vacancies, тож «є вакансії» треба перерахувати.
@@ -25,10 +29,42 @@ public partial class AIChatMessageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Текст повідомлення; відповідь ШІ дописується фрагментами SSE-потоку (delta) у реальному часі.
+    /// Текст повідомлення; під час SSE-потоку оновлюється батчами, щоб не блокувати UI-потік.
     /// </summary>
     [ObservableProperty]
     public partial string Text { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Ознака активного SSE-стрімінгу: поки true, UI показує простий текст без O(n²) перебудови
+    /// <c>FormattedString</c>/COM-обгорток на WinUI; після завершення Markdown рендериться одноразово.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotStreaming))]
+    public partial bool IsStreaming { get; set; }
+
+    public bool IsNotStreaming => !IsStreaming;
+
+    /// <summary>
+    /// Джерело тексту для Markdown-конвертера; під час стрімінгу лишається порожнім і не викликає
+    /// повторного парсингу на кожному токені.
+    /// </summary>
+    public string MarkdownText => IsStreaming ? string.Empty : Text;
+
+    partial void OnTextChanged(string value)
+    {
+        if (!IsStreaming)
+        {
+            OnPropertyChanged(nameof(MarkdownText));
+        }
+    }
+
+    partial void OnIsStreamingChanged(bool value)
+    {
+        if (!value)
+        {
+            OnPropertyChanged(nameof(MarkdownText));
+        }
+    }
 
     public bool IsUser { get; init; }
     public bool IsBot => !IsUser;
@@ -83,14 +119,84 @@ public partial class AIChatMessageViewModel : ObservableObject
     public partial bool ShowSettingsAction { get; set; }
 
     /// <summary>
+    /// Позначає повідомлення як активний стрім (перемикає UI на легкий plain-text Label).
+    /// </summary>
+    public void BeginStreaming()
+    {
+        _lastFlushTimestamp = 0;
+        IsStreaming = true;
+    }
+
+    /// <summary>
+    /// Буферизує фрагмент SSE-потоку і скидає його в <see cref="Text"/> не частіше ніж раз на
+    /// <paramref name="flushInterval"/> (перший токен показується одразу).
+    /// </summary>
+    public void AppendStreamDelta(string chunk, TimeSpan flushInterval, TimeProvider time)
+    {
+        if (string.IsNullOrEmpty(chunk))
+        {
+            return;
+        }
+
+        _pendingDeltas.Append(chunk);
+        long now = time.GetTimestamp();
+        if (_lastFlushTimestamp == 0 || time.GetElapsedTime(_lastFlushTimestamp, now) >= flushInterval)
+        {
+            FlushPendingDeltas(now);
+        }
+    }
+
+    /// <summary>
+    /// Негайно переносить накопичені фрагменти потоку в <see cref="Text"/>.
+    /// </summary>
+    public void FlushPendingDeltas() => FlushPendingDeltas(0);
+
+    /// <summary>
+    /// Завершує стрімінг: дописує залишок буфера й одноразово вмикає Markdown-рендеринг.
+    /// </summary>
+    public void EndStreaming()
+    {
+        FlushPendingDeltas();
+        if (IsStreaming)
+        {
+            IsStreaming = false;
+        }
+    }
+
+    /// <summary>
     /// Дописує фрагмент відповіді (SSE delta) у кінець тексту.
     /// </summary>
-    public void AppendText(string chunk) => Text += chunk;
+    public void AppendText(string chunk)
+    {
+        FlushPendingDeltas();
+        Text += chunk;
+    }
 
     /// <summary>
     /// Додає окремий абзац (пояснення сервера, текст помилки після вже показаних вакансій).
     /// </summary>
-    public void AppendBlock(string text) => Text = string.IsNullOrEmpty(Text) ? text : $"{Text}\n\n{text}";
+    public void AppendBlock(string text)
+    {
+        FlushPendingDeltas();
+        Text = string.IsNullOrEmpty(Text) ? text : $"{Text}\n\n{text}";
+    }
+
+    private void FlushPendingDeltas(long timestamp)
+    {
+        if (_pendingDeltas.Length == 0)
+        {
+            return;
+        }
+
+        string addition = _pendingDeltas.ToString();
+        _pendingDeltas.Clear();
+        if (timestamp != 0)
+        {
+            _lastFlushTimestamp = timestamp;
+        }
+
+        Text = string.IsNullOrEmpty(Text) ? addition : Text + addition;
+    }
 
     private void OnMatchedVacanciesChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
         OnPropertyChanged(nameof(HasVacancies));
@@ -125,6 +231,12 @@ public partial class AIConsultantViewModel : ObservableObject
 
     private const string JobSeekerOnlyMessage =
         "ШІ-консультант доступний лише користувачам із роллю «Шукач роботи».";
+
+    /// <summary>
+    /// Мінімальний інтервал оновлення тексту відповіді під час SSE-стрімінгу (~10 Гц),
+    /// щоб не перевантажувати UI-потік на швидких моделях.
+    /// </summary>
+    private static readonly TimeSpan StreamFlushInterval = TimeSpan.FromMilliseconds(100);
 
     private readonly IHttpGatewayService _gateway;
     private readonly IMessenger _messenger;
@@ -284,17 +396,19 @@ public partial class AIConsultantViewModel : ObservableObject
                         _sessionId = meta.SessionId;
                         break;
                     case AiVacanciesEvent vacancies:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.FlushPendingDeltas();
                         FillVacancies(reply, vacancies);
                         break;
                     case AiDeltaEvent delta:
-                        reply ??= AddBotMessage();
-                        reply.AppendText(delta.Text);
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.AppendStreamDelta(delta.Text, StreamFlushInterval, _time);
                         break;
                     case AiDoneEvent:
+                        reply?.FlushPendingDeltas();
                         break;
                     case AiErrorEvent error:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
                         reply.AppendBlock(StreamErrorMessage(error));
                         reply.ShowCatalogAction = true;
                         break;
@@ -324,6 +438,7 @@ public partial class AIConsultantViewModel : ObservableObject
         }
         finally
         {
+            reply?.EndStreaming();
             FinishStream(cts);
         }
     }
@@ -408,15 +523,19 @@ public partial class AIConsultantViewModel : ObservableObject
                 switch (streamEvent)
                 {
                     case AiRelevanceEvent relevance:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.FlushPendingDeltas();
                         reply.RelevanceText = FormatRelevance(relevance, batch);
                         break;
                     case AiDeltaEvent delta:
-                        reply ??= AddBotMessage();
-                        reply.AppendText(delta.Text);
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.AppendStreamDelta(delta.Text, StreamFlushInterval, _time);
+                        break;
+                    case AiDoneEvent:
+                        reply?.FlushPendingDeltas();
                         break;
                     case AiErrorEvent error:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
                         reply.AppendBlock(StreamErrorMessage(error));
                         reply.ShowCatalogAction = true;
                         break;
@@ -440,6 +559,7 @@ public partial class AIConsultantViewModel : ObservableObject
         }
         finally
         {
+            reply?.EndStreaming();
             FinishStream(cts);
         }
     }
@@ -654,9 +774,14 @@ public partial class AIConsultantViewModel : ObservableObject
 
     private static AIChatMessageViewModel BotMessage(string text) => new() { IsUser = false, Text = text };
 
-    private AIChatMessageViewModel AddBotMessage()
+    private AIChatMessageViewModel AddBotMessage(bool streaming = false)
     {
         AIChatMessageViewModel message = new() { IsUser = false };
+        if (streaming)
+        {
+            message.BeginStreaming();
+        }
+
         Messages.Add(message);
         return message;
     }
