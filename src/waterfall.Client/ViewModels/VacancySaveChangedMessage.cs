@@ -7,3 +7,8 @@ namespace Waterfall.Client.ViewModels;
 /// Отримувачі — вкладки, що показують ту саму вакансію в окремих картках.
 /// </summary>
 public sealed record VacancySaveChangedMessage(Guid VacancyId, bool IsSaved);
+
+/// <summary>
+/// Синхронізація «Обраного» із сервером змінила локальний стан (повідомляє вкладки для оновлення списку).
+/// </summary>
+public sealed record FavoritesSyncedMessage();
