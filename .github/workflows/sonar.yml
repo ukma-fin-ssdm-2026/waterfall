@@ -64,6 +64,7 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.scanner.scanAll=true \
             /d:sonar.exclusions="**/coverage-report/**,**/TestResults/**" \
+            /d:sonar.coverage.exclusions="scripts/**" \
             /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
           dotnet build waterfall.ci.slnx -c Release --nologo -m:2
           dotnet test waterfall.ci.slnx -c Release --no-build --nologo -m:2 \

@@ -20,14 +20,30 @@ import argparse
 import concurrent.futures
 import dataclasses
 import json
+import math
 import os
 import re
 import sys
+import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+
+ALLOWED_API_HOSTS: dict[str, str] = {
+    "openrouter.ai": "openrouter.ai",
+    "api.openai.com": "api.openai.com",
+    "api.anthropic.com": "api.anthropic.com",
+    "api.deepseek.com": "api.deepseek.com",
+    "generativelanguage.googleapis.com": "generativelanguage.googleapis.com",
+    "api.mistral.ai": "api.mistral.ai",
+    "api.groq.com": "api.groq.com",
+    "localhost": "localhost",
+    "127.0.0.1": "127.0.0.1",
+}
 
 DEFAULT_MATRIX: list[tuple[str, str]] = [
     ("openai/gpt-6.1-terra", "none"),
@@ -403,8 +419,31 @@ class ModelBenchmarkResult:
     transcript: list[dict[str, Any]] = field(default_factory=list)
 
 
+def validate_base_url(raw_url: str) -> str:
+    parsed = urllib.parse.urlparse(raw_url.strip())
+    safe_host = ALLOWED_API_HOSTS.get((parsed.hostname or "").lower())
+    if safe_host is None:
+        raise ValueError(f"Unsupported API host. Allowed hosts: {sorted(ALLOWED_API_HOSTS)}")
+    is_local = safe_host in {"localhost", "127.0.0.1"}
+    if parsed.scheme == "https":
+        safe_scheme = "https"
+    elif is_local and parsed.scheme == "http":
+        safe_scheme = "http"
+    else:
+        raise ValueError("Only HTTPS is allowed for remote hosts.")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Base URL must not contain credentials, query string, or fragment.")
+    safe_netloc = f"{safe_host}:{int(parsed.port)}" if parsed.port else safe_host
+    segments = [seg for seg in parsed.path.split("/") if seg and seg not in (".", "..")]
+    if any(not re.fullmatch(r"[A-Za-z0-9._-]+", seg) for seg in segments):
+        raise ValueError("Base URL path contains invalid characters.")
+    clean_path = "/" + "/".join(segments) if segments else ""
+    return urllib.parse.urlunparse((safe_scheme, safe_netloc, clean_path, "", "", ""))
+
+
 def fetch_models_catalog(base_url: str, api_key: str) -> dict[str, dict[str, Any]]:
-    url = base_url.rstrip("/") + "/models"
+    safe_base = validate_base_url(base_url)
+    url = safe_base + "/models"
     req = urllib.request.Request(url, method="GET")
     if api_key:
         req.add_header("Authorization", f"Bearer {api_key}")
@@ -445,7 +484,8 @@ def stream_chat_pass(
     tools: list[dict[str, Any]] | None,
     timeout_s: float,
 ) -> PassStats:
-    url = base_url.rstrip("/") + "/chat/completions"
+    safe_base = validate_base_url(base_url)
+    url = safe_base + "/chat/completions"
     include_effort = effort not in ("", "default")
     include_stream_options = True
     stats = PassStats()
@@ -582,7 +622,7 @@ def estimate_cost(pass_list: list[PassStats], model_meta: dict[str, Any] | None)
         p_cache = float(pricing.get("input_cache_read") or (p_in * 0.25))
     except (TypeError, ValueError):
         return None
-    if p_in == 0.0 and p_out == 0.0:
+    if math.isclose(p_in, 0.0, abs_tol=1e-12) and math.isclose(p_out, 0.0, abs_tol=1e-12):
         return None
     total = 0.0
     for p in pass_list:
@@ -1038,14 +1078,19 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--out", default="")
     args = parser.parse_args()
+    try:
+        base_url = validate_base_url(args.base_url)
+    except ValueError as ex:
+        print(f"Error: invalid --base-url: {ex}", file=sys.stderr)
+        return 2
 
     api_key = os.environ.get("BENCH_API_KEY") or os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
-    if not api_key and "localhost" not in args.base_url and "127.0.0.1" not in args.base_url:
+    if not api_key and "localhost" not in base_url and "127.0.0.1" not in base_url:
         print("Error: set BENCH_API_KEY in environment.", file=sys.stderr)
         return 2
 
     matrix = parse_matrix_arg(args.matrix) if args.matrix else DEFAULT_MATRIX
-    catalog = fetch_models_catalog(args.base_url, api_key)
+    catalog = fetch_models_catalog(base_url, api_key)
 
     resolved_matrix: list[tuple[str, str]] = []
     for model, effort in matrix:
@@ -1066,12 +1111,12 @@ def main() -> int:
 
     suite_fn = run_hard_suite if args.hard else run_standard_suite
     suite_name = "HARD (17-pt, 7-turn + 3-vacancy analysis)" if args.hard else "STANDARD (6-pt)"
-    print(f"Running {suite_name} across {len(resolved_matrix)} entries on {args.base_url} (concurrency={args.concurrency})...")
+    print(f"Running {suite_name} across {len(resolved_matrix)} entries on {base_url} (concurrency={args.concurrency})...")
 
     results: list[ModelBenchmarkResult] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
         futures = {
-            pool.submit(suite_fn, args.base_url, api_key, model, effort, catalog.get(model), args.timeout): (model, effort)
+            pool.submit(suite_fn, base_url, api_key, model, effort, catalog.get(model), args.timeout): (model, effort)
             for model, effort in resolved_matrix
         }
         for fut in concurrent.futures.as_completed(futures):
@@ -1084,9 +1129,20 @@ def main() -> int:
     print_markdown_table(results)
 
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as f:
+        cwd_root = Path.cwd().resolve()
+        tmp_root = Path(tempfile.gettempdir()).resolve()
+        candidate = Path(args.out).expanduser()
+        resolved_out = candidate.resolve() if candidate.is_absolute() else (cwd_root / candidate).resolve()
+        if not (resolved_out.is_relative_to(cwd_root) or resolved_out.is_relative_to(tmp_root)):
+            print(f"ERROR: --out path must be inside working directory or temp directory: {resolved_out}", file=sys.stderr)
+            return 2
+        if resolved_out.suffix.lower() != ".json":
+            print(f"ERROR: --out path must end with .json: {resolved_out}", file=sys.stderr)
+            return 2
+        resolved_out.parent.mkdir(parents=True, exist_ok=True)
+        with resolved_out.open("w", encoding="utf-8") as f:
             json.dump([dataclasses.asdict(r) for r in results], f, ensure_ascii=False, indent=2)
-        print(f"Saved detailed JSON results to {args.out}")
+        print(f"Saved detailed JSON results to {resolved_out}")
 
     return 0
 

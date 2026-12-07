@@ -189,39 +189,39 @@ public partial class SystemSettingsViewModel : ObservableObject
     /// <summary>Чи увімкнено явний офлайн-режим (без підключення до Waterfall API).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOnlineMode))]
-    private bool _isOfflineMode;
+    public partial bool IsOfflineMode { get; set; }
 
     public bool IsOnlineMode => !IsOfflineMode;
 
     /// <summary>OpenAI-сумісний Base URL для BYOK ШІ в офлайн-режимі.</summary>
     [ObservableProperty]
-    private string _aiBaseUrlInput = ILocalAiConfigStore.DefaultBaseUrl;
+    public partial string AiBaseUrlInput { get; set; } = ILocalAiConfigStore.DefaultBaseUrl;
 
     /// <summary>Назва моделі для BYOK ШІ в офлайн-режимі.</summary>
     [ObservableProperty]
-    private string _aiModelInput = ILocalAiConfigStore.DefaultModel;
+    public partial string AiModelInput { get; set; } = ILocalAiConfigStore.DefaultModel;
 
     /// <summary>Поле введення нового API-ключа (очищається одразу після збереження).</summary>
     [ObservableProperty]
-    private string _aiApiKeyInput = string.Empty;
+    public partial string AiApiKeyInput { get; set; } = string.Empty;
 
     /// <summary>Чи збережено API-ключ у захищеному сховищі.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AiApiKeyPlaceholder))]
     [NotifyPropertyChangedFor(nameof(AiStatusBadgeText))]
-    private bool _hasSavedAiApiKey;
+    public partial bool HasSavedAiApiKey { get; set; }
 
     /// <summary>Повідомлення статусу збереження налаштувань BYOK ШІ.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAiStatusMessage))]
     [NotifyPropertyChangedFor(nameof(ShowAiSuccessBanner))]
     [NotifyPropertyChangedFor(nameof(ShowAiErrorBanner))]
-    private string? _aiStatusMessage;
+    public partial string? AiStatusMessage { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowAiSuccessBanner))]
     [NotifyPropertyChangedFor(nameof(ShowAiErrorBanner))]
-    private bool _isAiStatusSuccess;
+    public partial bool IsAiStatusSuccess { get; set; }
 
     public bool HasAiStatusMessage => !string.IsNullOrWhiteSpace(AiStatusMessage);
 

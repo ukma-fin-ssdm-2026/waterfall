@@ -670,6 +670,436 @@ public class OfflineModeAndByokAiTests
         Assert.Null(await aiConfig.GetApiKeyAsync());
     }
 
+    [Fact]
+    public async Task SystemSettingsViewModel_LoadsExistingLocalAiConfigAndSurfacesValidationError()
+    {
+        InMemoryApiEndpointStore endpointStore = new(new Uri("http://localhost:3000"));
+        InMemoryLocalAiConfigStore aiConfig = new();
+        await aiConfig.SaveAsync("https://api.openai.com/v1", "gpt-4o-mini", "sk-existing");
+
+        SystemSettingsViewModel vm = new(
+            new FakeGateway(),
+            new InMemoryTokenStore(),
+            null,
+            null,
+            apiEndpointStore: endpointStore,
+            localAiConfigStore: aiConfig);
+
+        await vm.LoadLocalAiConfigAsync();
+
+        Assert.Equal("https://api.openai.com/v1", vm.AiBaseUrlInput);
+        Assert.Equal("gpt-4o-mini", vm.AiModelInput);
+        Assert.True(vm.HasSavedAiApiKey);
+        Assert.Equal("Ключ збережено", vm.AiStatusBadgeText);
+        Assert.Contains("Збережено", vm.AiApiKeyPlaceholder);
+
+        vm.AiBaseUrlInput = "not-a-valid-url";
+        await vm.SaveLocalAiConfigCommand.ExecuteAsync(null);
+
+        Assert.True(vm.ShowAiErrorBanner);
+        Assert.False(vm.ShowAiSuccessBanner);
+        Assert.NotNull(vm.AiStatusMessage);
+        Assert.Equal("https://api.openai.com/v1/", aiConfig.BaseUrl.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task SystemSettingsViewModel_WithoutOptionalStores_HandlesOfflineToggleAndAiActionsGracefully()
+    {
+        SystemSettingsViewModel vm = new(new FakeGateway(), new InMemoryTokenStore(), null, null);
+
+        vm.SetOfflineMode(true);
+        Assert.True(vm.IsOfflineMode);
+        Assert.False(vm.IsOnlineMode);
+        Assert.Equal("Не налаштовано", vm.AiStatusBadgeText);
+        Assert.Contains("sk-...", vm.AiApiKeyPlaceholder);
+
+        await vm.LoadLocalAiConfigAsync();
+        await vm.ClearLocalAiConfigCommand.ExecuteAsync(null);
+        await vm.SaveLocalAiConfigCommand.ExecuteAsync(null);
+
+        Assert.True(vm.ShowAiErrorBanner);
+        Assert.Contains("недоступні", vm.AiStatusMessage);
+    }
+
+    [Fact]
+    public async Task AIConsultantViewModel_OfflineAnalyzeVacancies_PromptsWhenMissingAndStreamsWhenConfigured()
+    {
+        FakeGateway gateway = new();
+        InMemoryApiEndpointStore endpointStore = new(new Uri("http://localhost:3000"));
+        endpointStore.SetOfflineMode(true);
+        VacancyDto vacancy = new() { Id = Guid.NewGuid(), Title = "Backend .NET", Company = "CloudCo", Skills = ["C#"] };
+
+        // 1. Missing offline AI service -> reports unavailable client with Settings action.
+        AIConsultantViewModel missingVm = new(
+            gateway,
+            new WeakReferenceMessenger(),
+            navigation: new StubNavigation(),
+            apiEndpointStore: endpointStore);
+
+        await missingVm.AnalyzeVacancyCommand.ExecuteAsync(vacancy);
+        Assert.Contains("не налаштовано", missingVm.Messages.Last().Text);
+        Assert.True(missingVm.Messages.Last().ShowSettingsAction);
+
+        // 2. Configured BYOK -> streams analysis without requiring login JWT.
+        InMemoryLocalAiConfigStore aiConfig = new();
+        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+        RecordingHandler handler = new()
+        {
+            NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Сильний збіг за C#.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                    "data: [DONE]\n\n",
+                    Encoding.UTF8,
+                    "text/event-stream")
+            }
+        };
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService offlineAi = new(http, aiConfig);
+
+        AIConsultantViewModel vm = new(
+            gateway,
+            new WeakReferenceMessenger(),
+            tokens: new InMemoryTokenStore(),
+            apiEndpointStore: endpointStore,
+            localAiConfig: aiConfig,
+            offlineAi: offlineAi);
+
+        await vm.AnalyzeVacanciesCommand.ExecuteAsync([vacancy]);
+
+        Assert.Equal("Сильний збіг за C#.", vm.Messages.Last().Text);
+        Assert.False(vm.Messages.Last().IsStreaming);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_AnalyzeVacancies_StreamsMultipleVacanciesTruncatesLongDescriptionsAndNotesLengthCutoff()
+    {
+        RecordingHandler handler = new()
+        {
+            NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Порівняння двох ролей.\"},\"finish_reason\":\"length\"}]}\n\n" +
+                    "data: [DONE]\n\n",
+                    Encoding.UTF8,
+                    "text/event-stream")
+            }
+        };
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config);
+        string longDescription = new('A', 1_500);
+        VacancyDto v1 = new()
+        {
+            Id = Guid.NewGuid(),
+            Title = "Senior .NET",
+            Company = "Alpha",
+            Location = "Київ",
+            WorkFormat = WorkFormat.Hybrid,
+            SalaryMin = 4000,
+            SalaryMax = 4000,
+            Currency = "USD",
+            Experience = "3+ роки",
+            Description = longDescription
+        };
+        VacancyDto v2 = new()
+        {
+            Id = Guid.NewGuid(),
+            Title = "Middle .NET",
+            Company = "Beta",
+            SalaryMin = 2500,
+            Currency = "USD",
+            ExperienceMonths = 24
+        };
+
+        List<AiStreamEvent> events = [];
+        await foreach (AiStreamEvent e in service.AnalyzeVacanciesAsync([v1, v2]))
+        {
+            events.Add(e);
+        }
+
+        string combined = string.Concat(events.OfType<AiDeltaEvent>().Select(d => d.Text));
+        Assert.Contains("Порівняння двох ролей.", combined);
+        Assert.Contains("обрізано", combined);
+        Assert.Single(events.OfType<AiDoneEvent>());
+        Assert.DoesNotContain(longDescription, handler.Requests[0].Body!);
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_RejectsMissingApiKeyOnRemoteHostButAllowsLocalhost()
+    {
+        RecordingHandler handler = new()
+        {
+            NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Локальна відповідь\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                    "data: [DONE]\n\n",
+                    Encoding.UTF8,
+                    "text/event-stream")
+            }
+        };
+        using HttpClient http = new(handler);
+
+        // Remote HTTPS host without API key must fail before sending HTTP request.
+        InMemoryLocalAiConfigStore remoteNoKey = new();
+        DirectOpenAiConsultantService remoteService = new(http, remoteNoKey);
+        AiConsultantException unauth = await Assert.ThrowsAsync<AiConsultantException>(async () =>
+        {
+            await foreach (AiStreamEvent _ in remoteService.SendMessageAsync("Привіт")) { }
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+        Assert.Empty(handler.Requests);
+
+        // Localhost HTTP provider (e.g. Ollama/LM Studio) works without API key.
+        InMemoryLocalAiConfigStore localConfig = new();
+        await localConfig.SaveAsync("http://localhost:11434/v1", "llama3.2", string.Empty);
+        DirectOpenAiConsultantService localService = new(http, localConfig);
+        List<AiStreamEvent> localEvents = [];
+        await foreach (AiStreamEvent e in localService.SendMessageAsync("Привіт"))
+        {
+            localEvents.Add(e);
+        }
+
+        Assert.Equal("Локальна відповідь", string.Concat(localEvents.OfType<AiDeltaEvent>().Select(d => d.Text)));
+        Assert.Null(handler.Requests[0].Authorization);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "NOT_FOUND", "404")]
+    [InlineData(HttpStatusCode.TooManyRequests, AiConsultantException.RateLimitedCode, "ліміт")]
+    [InlineData(HttpStatusCode.InternalServerError, AiConsultantException.LlmUnavailableCode, "Upstream boom")]
+    public async Task DirectOpenAiConsultantService_MapsProviderHttpErrorsToTypedExceptions(
+        HttpStatusCode status,
+        string expectedCode,
+        string expectedMessageFragment)
+    {
+        RecordingHandler handler = new()
+        {
+            NextResponse = () => new HttpResponseMessage(status)
+            {
+                Content = new StringContent("""{"error":{"message":"Upstream boom"}}""", Encoding.UTF8, "application/json")
+            }
+        };
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config);
+
+        AiConsultantException ex = await Assert.ThrowsAsync<AiConsultantException>(async () =>
+        {
+            await foreach (AiStreamEvent _ in service.SendMessageAsync("Привіт")) { }
+        });
+
+        Assert.Equal(status, ex.StatusCode);
+        Assert.Equal(expectedCode, ex.Code);
+        Assert.Contains(expectedMessageFragment, ex.Message);
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_MapsNetworkAndTimeoutFailuresToUnavailableException()
+    {
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+
+        using HttpClient netFailHttp = new(new ThrowingHandler(() => new HttpRequestException("DNS failed")));
+        DirectOpenAiConsultantService netFailService = new(netFailHttp, config);
+        AiConsultantException netEx = await Assert.ThrowsAsync<AiConsultantException>(async () =>
+        {
+            await foreach (AiStreamEvent _ in netFailService.SendMessageAsync("Привіт")) { }
+        });
+        Assert.True(netEx.IsLlmUnavailable);
+        Assert.Contains("з'єднатися", netEx.Message);
+
+        using HttpClient timeoutHttp = new(new ThrowingHandler(() => new TaskCanceledException("Timed out")));
+        DirectOpenAiConsultantService timeoutService = new(timeoutHttp, config);
+        AiConsultantException timeoutEx = await Assert.ThrowsAsync<AiConsultantException>(async () =>
+        {
+            await foreach (AiStreamEvent _ in timeoutService.SendMessageAsync("Привіт")) { }
+        });
+        Assert.True(timeoutEx.IsLlmUnavailable);
+        Assert.Contains("вчасно", timeoutEx.Message);
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_SearchTool_RelaxesMaxSalaryExperienceFormatAndLocationWhenStrictHasNoMatches()
+    {
+        RecordingHandler handler = new();
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+        InMemoryLocalVacancies localVacancies = new(
+        [
+            new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                Title = "Senior Go Engineer",
+                Company = "Steppe",
+                Location = "Львів",
+                FullAddress = "вул. Наукова, Львів",
+                WorkFormat = WorkFormat.Office,
+                SalaryMin = 4000,
+                SalaryMax = 5000,
+                Currency = "USD",
+                ExperienceMonths = 60,
+                Skills = ["Go"]
+            }
+        ]);
+
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config, localVacancies);
+
+        int call = 0;
+        handler.NextResponse = () =>
+        {
+            call++;
+            return call == 1
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_relax\",\"type\":\"function\",\"function\":{\"name\":\"search_vacancies\",\"arguments\":\"{\\\"skills\\\":[\\\"Go\\\"],\\\"max_salary\\\":2000,\\\"max_experience_months\\\":12,\\\"work_format\\\":\\\"hybrid\\\",\\\"location\\\":\\\"Київ\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Показано найближчу Go-вакансію.\"},\"finish_reason\":\"content_filter\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                };
+        };
+
+        List<AiStreamEvent> events = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Go гібрид Київ до 2000"))
+        {
+            events.Add(e);
+        }
+
+        AiVacanciesEvent vacancies = Assert.Single(events.OfType<AiVacanciesEvent>());
+        Assert.False(vacancies.Exact);
+        Assert.Equal("Steppe", Assert.Single(vacancies.Items).Company);
+        Assert.Equal(["max_salary", "max_experience_months", "work_format", "location"], vacancies.Relaxed);
+
+        string text = string.Concat(events.OfType<AiDeltaEvent>().Select(d => d.Text));
+        Assert.Contains("фільтром безпеки", text);
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_HandlesUnknownToolAndMalformedToolJsonWithoutCrashing()
+    {
+        RecordingHandler handler = new();
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+        InMemoryLocalVacancies emptyStore = new([]);
+
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config, emptyStore);
+
+        int call = 0;
+        handler.NextResponse = () =>
+        {
+            call++;
+            return call == 1
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: not-valid-json\n\n" +
+                        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"unknown_tool\",\"arguments\":\"{}\"}},{\"index\":1,\"id\":\"c2\",\"type\":\"function\",\"function\":{\"name\":\"search_vacancies\",\"arguments\":\"{broken\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"База порожня.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                };
+        };
+
+        List<AiStreamEvent> events = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Шукай"))
+        {
+            events.Add(e);
+        }
+
+        Assert.Equal("База порожня.", string.Concat(events.OfType<AiDeltaEvent>().Select(d => d.Text)));
+        Assert.Empty(events.OfType<AiVacanciesEvent>());
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Contains("unknown_tool", handler.Requests[1].Body!);
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_CapsRunawayStreamsAndTrimsOldHistoryOnUserBoundary()
+    {
+        string hugeChunk = new('X', 17_000);
+        RecordingHandler handler = new()
+        {
+            NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    $"data: {{\"choices\":[{{\"delta\":{{\"content\":\"{hugeChunk}\"}}}}]}}\n\n" +
+                    $"data: {{\"choices\":[{{\"delta\":{{\"content\":\"{hugeChunk}\"}}}}]}}\n\n" +
+                    $"data: {{\"choices\":[{{\"delta\":{{\"content\":\"SHOULD_NOT_EMIT\"}}}}]}}\n\n" +
+                    "data: [DONE]\n\n",
+                    Encoding.UTF8,
+                    "text/event-stream")
+            }
+        };
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config);
+
+        List<AiStreamEvent> firstEvents = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Довгий запит"))
+        {
+            firstEvents.Add(e);
+        }
+
+        string streamed = string.Concat(firstEvents.OfType<AiDeltaEvent>().Select(d => d.Text));
+        Assert.DoesNotContain("SHOULD_NOT_EMIT", streamed);
+        Assert.Contains("обрізано", streamed);
+
+        // Send 14 short turns to trigger CommitTurnToHistory (>24 messages) and confirm trimming stays valid.
+        handler.NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Ок.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                "data: [DONE]\n\n",
+                Encoding.UTF8,
+                "text/event-stream")
+        };
+
+        for (int turn = 1; turn <= 14; turn++)
+        {
+            await foreach (AiStreamEvent _ in service.SendMessageAsync($"Хід {turn}")) { }
+        }
+
+        using JsonDocument lastReq = JsonDocument.Parse(handler.Requests[^1].Body!);
+        List<string> roles = lastReq.RootElement
+            .GetProperty("messages")
+            .EnumerateArray()
+            .Select(m => m.GetProperty("role").GetString()!)
+            .ToList();
+        Assert.Equal("system", roles[0]);
+        Assert.Equal("user", roles[1]);
+        Assert.True(roles.Count <= 26);
+    }
+
+    private sealed class ThrowingHandler(Func<Exception> exceptionFactory) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw exceptionFactory();
+    }
+
     private sealed class SteppingTimeProvider : TimeProvider
     {
         private long _ticks;

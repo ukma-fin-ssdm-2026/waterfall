@@ -287,7 +287,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         yield return new AiDoneEvent();
     }
 
-    private List<OpenAiChatMessage> BuildChatMessages(IReadOnlyList<OpenAiChatMessage> pendingTurn)
+    private List<OpenAiChatMessage> BuildChatMessages(List<OpenAiChatMessage> pendingTurn)
     {
         List<OpenAiChatMessage> messages = new(1 + _history.Count + pendingTurn.Count)
         {
@@ -667,7 +667,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     private static List<VacancyDto> FilterAndRank(
         IReadOnlyList<VacancyDto> all,
         string? search,
-        IReadOnlyList<string> skills,
+        List<string> skills,
         WorkFormat? workFormat,
         decimal? minSalary,
         decimal? maxSalary,

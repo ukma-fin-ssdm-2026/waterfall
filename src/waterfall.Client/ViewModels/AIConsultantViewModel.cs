@@ -345,20 +345,8 @@ public partial class AIConsultantViewModel : ObservableObject
         bool useOfflineAi = _apiEndpointStore?.IsOfflineMode == true;
         if (useOfflineAi)
         {
-            if (_offlineAi is null || _localAiConfig is null)
+            if (!await TryEnsureOfflineAiReadyAsync())
             {
-                AIChatMessageViewModel missing = BotMessage("Локальний ШІ-клієнт не налаштовано.");
-                missing.ShowSettingsAction = _navigation is not null;
-                Messages.Add(missing);
-                return;
-            }
-
-            await _localAiConfig.EnsureLoadedAsync();
-            if (!_localAiConfig.IsConfigured)
-            {
-                AIChatMessageViewModel promptConfig = BotMessage("Для ШІ в офлайн-режимі вкажіть API-ключ і модель у Налаштуваннях.");
-                promptConfig.ShowSettingsAction = _navigation is not null;
-                Messages.Add(promptConfig);
                 return;
             }
         }
@@ -388,7 +376,7 @@ public partial class AIConsultantViewModel : ObservableObject
                 ? _offlineAi!.SendMessageAsync(prompt, cts.Token)
                 : _gateway.SendAiMessageAsync(_sessionId, prompt, cts.Token);
 
-            await foreach (AiStreamEvent streamEvent in stream)
+            await foreach (AiStreamEvent streamEvent in stream.WithCancellation(cts.Token))
             {
                 switch (streamEvent)
                 {
@@ -478,20 +466,8 @@ public partial class AIConsultantViewModel : ObservableObject
         bool useOfflineAi = _apiEndpointStore?.IsOfflineMode == true;
         if (useOfflineAi)
         {
-            if (_offlineAi is null || _localAiConfig is null)
+            if (!await TryEnsureOfflineAiReadyAsync())
             {
-                AIChatMessageViewModel missing = BotMessage("Локальний ШІ-клієнт не налаштовано.");
-                missing.ShowSettingsAction = _navigation is not null;
-                Messages.Add(missing);
-                return;
-            }
-
-            await _localAiConfig.EnsureLoadedAsync();
-            if (!_localAiConfig.IsConfigured)
-            {
-                AIChatMessageViewModel promptConfig = BotMessage("Для ШІ в офлайн-режимі вкажіть API-ключ і модель у Налаштуваннях.");
-                promptConfig.ShowSettingsAction = _navigation is not null;
-                Messages.Add(promptConfig);
                 return;
             }
         }
@@ -518,7 +494,7 @@ public partial class AIConsultantViewModel : ObservableObject
                 ? _offlineAi!.AnalyzeVacanciesAsync(batch, cts.Token)
                 : _gateway.AnalyzeVacanciesAsync(batch.Select(v => v.Id).ToList(), cts.Token);
 
-            await foreach (AiStreamEvent streamEvent in stream)
+            await foreach (AiStreamEvent streamEvent in stream.WithCancellation(cts.Token))
             {
                 switch (streamEvent)
                 {
@@ -657,6 +633,28 @@ public partial class AIConsultantViewModel : ObservableObject
         }
 
         return session.Role == UserRole.JobSeeker ? null : JobSeekerOnlyMessage;
+    }
+
+    private async Task<bool> TryEnsureOfflineAiReadyAsync()
+    {
+        if (_offlineAi is null || _localAiConfig is null)
+        {
+            AIChatMessageViewModel missing = BotMessage("Локальний ШІ-клієнт не налаштовано.");
+            missing.ShowSettingsAction = _navigation is not null;
+            Messages.Add(missing);
+            return false;
+        }
+
+        await _localAiConfig.EnsureLoadedAsync(CancellationToken.None);
+        if (!_localAiConfig.IsConfigured)
+        {
+            AIChatMessageViewModel promptConfig = BotMessage("Для ШІ в офлайн-режимі вкажіть API-ключ і модель у Налаштуваннях.");
+            promptConfig.ShowSettingsAction = _navigation is not null;
+            Messages.Add(promptConfig);
+            return false;
+        }
+
+        return true;
     }
 
     private CancellationTokenSource StartStream()
