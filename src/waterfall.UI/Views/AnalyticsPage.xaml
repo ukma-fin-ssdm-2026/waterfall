@@ -106,7 +106,7 @@
                             <Label Text="Недостатньо даних для розрахунку аналітики"
                                    FontFamily="OpenSansSemibold"
                                    Style="{StaticResource ErrorLabel}" />
-                            <Label Text="За обраними фільтрами у базі менше 5 активних вакансій. Спробуйте розширити період або категорію."
+                            <Label Text="{Binding InsufficientMessage}"
                                    Style="{StaticResource ErrorLabel}"
                                    FontSize="12" />
                             <Button Text="Скинути фільтри аналітики"
@@ -133,8 +133,12 @@
                     </Border>
 
                     <!-- Зведені індикатори вибірки -->
-                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="{Binding HasEnoughData}">
-                        <Border Style="{StaticResource StatCard}">
+                    <Grid ColumnDefinitions="{OnIdiom Phone='*,*', Default='*,*,*,*'}"
+                          RowDefinitions="{OnIdiom Phone='Auto,Auto', Default='Auto'}"
+                          ColumnSpacing="10"
+                          RowSpacing="10"
+                          IsVisible="{Binding HasEnoughData}">
+                        <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource StatCard}">
                             <VerticalStackLayout Spacing="6">
                                 <Label Text="Вибірка"
                                        Style="{StaticResource MutedLabel}"
@@ -149,7 +153,24 @@
                             </VerticalStackLayout>
                         </Border>
 
-                        <Border Grid.Column="1" Style="{StaticResource StatCard}">
+                        <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource StatCard}">
+                            <VerticalStackLayout Spacing="6">
+                                <Label Text="Середня ЗП"
+                                       Style="{StaticResource MutedLabel}"
+                                       FontSize="12" />
+                                <Label Text="{Binding AverageSalaryText}"
+                                       FontFamily="OpenSansSemibold"
+                                       FontSize="22"
+                                       TextColor="{DynamicResource Primary}" />
+                                <Label Text="у основній валюті"
+                                       Style="{StaticResource MutedLabel}"
+                                       FontSize="10" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <Border Grid.Row="{OnIdiom Phone=1, Default=0}"
+                                Grid.Column="{OnIdiom Phone=0, Default=2}"
+                                Style="{StaticResource StatCard}">
                             <VerticalStackLayout Spacing="6">
                                 <Label Text="Прозорість ЗП"
                                        Style="{StaticResource MutedLabel}"
@@ -164,7 +185,9 @@
                             </VerticalStackLayout>
                         </Border>
 
-                        <Border Grid.Column="2" Style="{StaticResource StatCard}">
+                        <Border Grid.Row="{OnIdiom Phone=1, Default=0}"
+                                Grid.Column="{OnIdiom Phone=1, Default=3}"
+                                Style="{StaticResource StatCard}">
                             <VerticalStackLayout Spacing="6">
                                 <Label Text="Поріг входу ≤ 1 р."
                                        Style="{StaticResource MutedLabel}"
@@ -179,6 +202,25 @@
                             </VerticalStackLayout>
                         </Border>
                     </Grid>
+
+                    <Label Text="{Binding SampleNoteText}"
+                           IsVisible="{Binding HasSampleNote}"
+                           Style="{StaticResource MutedLabel}"
+                           FontSize="11.5"
+                           Margin="2,-6,0,0" />
+
+                    <!-- Динаміка публікацій -->
+                    <Border Style="{StaticResource VacancyCard}" Margin="0" IsVisible="{Binding HasEnoughData}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Динаміка публікацій"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="15"
+                                   TextColor="{DynamicResource White}" />
+                            <GraphicsView x:Name="PublicationsChart"
+                                          HeightRequest="190"
+                                          HorizontalOptions="Fill" />
+                        </VerticalStackLayout>
+                    </Border>
 
                     <!-- 1. Зарплати за грейдами -->
                     <Border Style="{StaticResource VacancyCard}" Margin="0" IsVisible="{Binding HasEnoughData}">
@@ -201,6 +243,19 @@
                                    FontSize="15"
                                    TextColor="{DynamicResource White}" />
                             <GraphicsView x:Name="TopPayingTechChart"
+                                          HeightRequest="190"
+                                          HorizontalOptions="Fill" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- 2b. Топ-5 технологій за попитом -->
+                    <Border Style="{StaticResource VacancyCard}" Margin="0" IsVisible="{Binding HasEnoughData}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Топ-5 технологій за попитом"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="15"
+                                   TextColor="{DynamicResource White}" />
+                            <GraphicsView x:Name="TopDemandTechChart"
                                           HeightRequest="190"
                                           HorizontalOptions="Fill" />
                         </VerticalStackLayout>

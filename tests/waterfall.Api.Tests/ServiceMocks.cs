@@ -40,6 +40,8 @@ public sealed class FakeVacancyService : IVacancyService
 {
     public List<VacancyDto> Vacancies { get; } = [];
     public List<(VacancyFilterParameters Filter, Guid? UserId)> GetAllCalls { get; } = [];
+    public bool StaleResult { get; set; }
+    public DateTimeOffset? LastRefreshedAt { get; set; }
     public List<(Guid Id, Guid? UserId)> GetByIdCalls { get; } = [];
 
     public Task<PagedResult<VacancyDto>> GetAllAsync(VacancyFilterParameters filter, CancellationToken ct = default, Guid? userId = null)
@@ -55,7 +57,9 @@ public sealed class FakeVacancyService : IVacancyService
             Items = items,
             TotalCount = Vacancies.Count,
             Page = filter.Page,
-            PageSize = filter.PageSize
+            PageSize = filter.PageSize,
+            IsStaleCache = StaleResult,
+            LastRefreshedAt = LastRefreshedAt
         };
         return Task.FromResult(paged);
     }
@@ -84,9 +88,14 @@ public sealed class FakeVacancyService : IVacancyService
 public sealed class FakeSavedVacancyService : ISavedVacancyService
 {
     public List<SavedVacancyDto> SavedVacancies { get; } = [];
+
+    /// <summary>Власники закладок для перевірки ізоляції користувачів (якщо не задано — поточний користувач).</summary>
+    public Dictionary<Guid, Guid> Owners { get; } = [];
+
     public List<(Guid UserId, bool OnlyActive)> GetAllCalls { get; } = [];
     public List<(Guid Id, Guid UserId)> GetByIdCalls { get; } = [];
     public List<(SaveVacancyRequest Request, Guid UserId)> SaveCalls { get; } = [];
+    public List<(Guid VacancyId, Guid UserId, string? Notes)> UpdateNotesCalls { get; } = [];
     public List<(Guid Id, Guid UserId)> DeleteCalls { get; } = [];
 
     public Task<IReadOnlyList<SavedVacancyDto>> GetAllAsync(Guid userId, bool onlyActive = true, CancellationToken ct = default)
@@ -120,6 +129,26 @@ public sealed class FakeSavedVacancyService : ISavedVacancyService
         };
         SavedVacancies.Add(saved);
         return Task.FromResult(saved);
+    }
+
+    public Task<SavedVacancyDto?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default)
+    {
+        UpdateNotesCalls.Add((vacancyId, userId, notes));
+        if (Owners.TryGetValue(vacancyId, out Guid owner) && owner != userId)
+        {
+            return Task.FromResult<SavedVacancyDto?>(null);
+        }
+
+        SavedVacancyDto? match = SavedVacancies.FirstOrDefault(s => s.VacancyId == vacancyId || s.Id == vacancyId);
+        if (match is null)
+        {
+            return Task.FromResult<SavedVacancyDto?>(null);
+        }
+
+        SavedVacancyDto updated = match with { Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim() };
+        int index = SavedVacancies.IndexOf(match);
+        SavedVacancies[index] = updated;
+        return Task.FromResult<SavedVacancyDto?>(updated);
     }
 
     public Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken ct = default)
@@ -170,6 +199,32 @@ public sealed class FakeUserStatsService : IUserStatsService
     {
         ClearSearchHistoryCalls.Add(userId);
         return Task.FromResult(ClearSearchHistoryCalls.Count > 0);
+    }
+}
+
+public sealed class FakeUserProgressService : IUserProgressService
+{
+    public UserProgressBackupDto BackupToReturn { get; set; } = new();
+    public ImportProgressResultDto ImportResult { get; set; } = new() { SavedImported = 1 };
+    public Exception? Error { get; set; }
+    public List<(string Action, Guid UserId)> Calls { get; } = [];
+    public UserProgressBackupDto? ImportedBackup { get; private set; }
+
+    public Task<UserProgressBackupDto> ExportAsync(Guid userId, CancellationToken ct = default)
+    {
+        Calls.Add(("export", userId));
+        return Error is not null
+            ? Task.FromException<UserProgressBackupDto>(Error)
+            : Task.FromResult(BackupToReturn);
+    }
+
+    public Task<ImportProgressResultDto> ImportAsync(Guid userId, UserProgressBackupDto backup, CancellationToken ct = default)
+    {
+        Calls.Add(("import", userId));
+        ImportedBackup = backup;
+        return Error is not null
+            ? Task.FromException<ImportProgressResultDto>(Error)
+            : Task.FromResult(ImportResult);
     }
 }
 

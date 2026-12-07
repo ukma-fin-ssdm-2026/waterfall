@@ -70,6 +70,23 @@ public sealed class VacanciesControllerTests
     }
 
     [Fact]
+    public async Task GetAll_ExposesStaleFlagAndLastRefreshedAtInResponse()
+    {
+        // Arrange
+        DateTimeOffset refreshedAt = DateTimeOffset.UtcNow.AddHours(-3);
+        _vacancyService.StaleResult = true;
+        _vacancyService.LastRefreshedAt = refreshedAt;
+
+        // Act
+        ActionResult<PagedResult<VacancyDto>> result = await _controller.GetAll(new VacancyFilterParameters(), CancellationToken.None);
+
+        // Assert
+        PagedResult<VacancyDto> paged = Assert.IsType<PagedResult<VacancyDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.True(paged.IsStaleCache);
+        Assert.Equal(refreshedAt, paged.LastRefreshedAt);
+    }
+
+    [Fact]
     public async Task GetById_WhenFound_ReturnsOkWithVacancyDto()
     {
         // Arrange

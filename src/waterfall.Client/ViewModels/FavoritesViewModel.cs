@@ -39,17 +39,29 @@ public partial class FavoritesViewModel : ObservableObject
         {
             if (message.IsSaved)
             {
+                VacancyItemViewModel? existing = vm.Vacancies.FirstOrDefault(v => v.Id == message.VacancyId);
+                if (existing is not null)
+                {
+                    existing.IsSaved = true;
+                    existing.IsDismissing = false;
+                }
+
                 vm._isDirty = true;
-                return; // Додані в каталозі з'являться при наступному відкритті вкладки.
+                return; // Додані в каталозі чи оновлені нотатки з'являться при наступному відкритті вкладки.
             }
 
             foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId).ToList())
             {
-                item.Detach();
-                vm.Vacancies.Remove(item);
+                item.IsSaved = false;
+                _ = item.DismissAsync(
+                    () => !item.IsSaved && vm.Vacancies.Contains(item),
+                    () =>
+                    {
+                        item.Detach();
+                        vm.Vacancies.Remove(item);
+                        vm.OnCountChanged();
+                    });
             }
-
-            vm.OnCountChanged();
         });
 
         messenger.Register<FavoritesViewModel, VacancyViewedMessage>(this, static (vm, message) =>
@@ -63,6 +75,15 @@ public partial class FavoritesViewModel : ObservableObject
         messenger.Register<FavoritesViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
         {
             vm._isDirty = true;
+        });
+
+        // Імпорт прогресу (FR-013) додає збережені на сервері — список вкладки треба оновити при відкритті.
+        messenger.Register<FavoritesViewModel, UserProgressImportedMessage>(this, static (vm, message) =>
+        {
+            if (message.SavedImported > 0)
+            {
+                vm._isDirty = true;
+            }
         });
     }
 

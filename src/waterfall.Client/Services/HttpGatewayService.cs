@@ -130,6 +130,17 @@ public sealed class HttpGatewayService : IHttpGatewayService
             Json.SavedVacancyDto,
             ct);
 
+    public Task<SavedVacancyDto> UpdateSavedNotesAsync(Guid vacancyId, string? notes, CancellationToken ct = default) =>
+        SendAsync(
+            new HttpRequestMessage(HttpMethod.Put, $"api/v1/saved-vacancies/{vacancyId}")
+            {
+                Content = JsonContent.Create(
+                    new UpdateSavedNotesRequest { Notes = notes },
+                    Json.UpdateSavedNotesRequest)
+            },
+            Json.SavedVacancyDto,
+            ct);
+
     public async Task UnsaveVacancyAsync(Guid vacancyId, CancellationToken ct = default)
     {
         using HttpResponseMessage response = await SendCoreAsync(new HttpRequestMessage(HttpMethod.Delete, $"api/v1/saved-vacancies/{vacancyId}"), ct);
@@ -195,6 +206,15 @@ public sealed class HttpGatewayService : IHttpGatewayService
             return null;
         }
     }
+
+    public Task<UserProgressBackupDto> ExportProgressAsync(CancellationToken ct = default) =>
+        SendAsync(new HttpRequestMessage(HttpMethod.Get, "api/v1/profile/progress"), Json.UserProgressBackupDto, ct);
+
+    public Task<ImportProgressResultDto> ImportProgressAsync(UserProgressBackupDto backup, CancellationToken ct = default) =>
+        SendAsync(
+            Post("api/v1/profile/progress", backup, Json.UserProgressBackupDto),
+            Json.ImportProgressResultDto,
+            ct);
 
     public async Task<UserStatsDto?> GetPersonalStatsAsync(CancellationToken ct = default)
     {

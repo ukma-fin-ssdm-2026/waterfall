@@ -132,7 +132,14 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
 
             if (vm.UnifiedHideViewed && message.IsViewed && message.Explicit)
             {
-                _ = vm.DismissViewedItemAsync(message.VacancyId);
+                _ = vm.DismissPagedItemAsync(
+                    vm._vacancies,
+                    vm._filteredDtos,
+                    message.VacancyId,
+                    item => vm.UnifiedHideViewed && item.IsViewed,
+                    count => vm.TotalCount = count,
+                    vm.CreateVacancyItemViewModel,
+                    nameof(IsEmpty));
             }
         });
 
@@ -3091,30 +3098,6 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
             {
                 _filteredDtos[i] = update(_filteredDtos[i]);
             }
-        }
-    }
-
-    private async Task DismissViewedItemAsync(Guid vacancyId)
-    {
-        VacancyItemViewModel? item = Vacancies.FirstOrDefault(v => v.Id == vacancyId);
-        if (item is null)
-        {
-            return;
-        }
-
-        item.IsDismissing = true;
-        await Task.Delay(300, CancellationToken.None);
-
-        if (UnifiedHideViewed && item.IsViewed)
-        {
-            _filteredDtos.RemoveAll(dto => dto.Id == vacancyId);
-            TotalCount = _filteredDtos.Count;
-            Pager.UpdateTotalCount(_filteredDtos.Count);
-            ShowCurrentPage();
-        }
-        else
-        {
-            item.IsDismissing = false;
         }
     }
 

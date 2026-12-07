@@ -6,6 +6,7 @@ using Waterfall.Repository.Entities;
 using Waterfall.Repository.Interfaces;
 using Waterfall.Services.Interfaces;
 using Waterfall.Services.Models.Common;
+using Waterfall.Services.Models.Profile;
 using Waterfall.Services.Models.Vacancies;
 
 namespace Waterfall.Services.Tests;
@@ -202,6 +203,7 @@ public sealed class FakeSavedVacancyRepository : ISavedVacancyRepository
     public List<SavedVacancyDB> SavedVacancies { get; } = [];
     public List<Guid> ExistsCalls { get; } = [];
     public List<Guid> DeleteCalls { get; } = [];
+    public List<(Guid VacancyId, Guid UserId, string? Notes)> UpdateNotesCalls { get; } = [];
 
     public Task<IReadOnlyList<SavedVacancyDB>> GetAllAsync(Guid userId, bool onlyActive = true, CancellationToken ct = default)
     {
@@ -228,6 +230,19 @@ public sealed class FakeSavedVacancyRepository : ISavedVacancyRepository
 
         SavedVacancies.Add(entity);
         return Task.FromResult(entity);
+    }
+
+    public Task<SavedVacancyDB?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default)
+    {
+        UpdateNotesCalls.Add((vacancyId, userId, notes));
+        SavedVacancyDB? match = SavedVacancies.FirstOrDefault(s => s.VacancyId == vacancyId && s.UserId == userId);
+        if (match is null)
+        {
+            return Task.FromResult<SavedVacancyDB?>(null);
+        }
+
+        match.Notes = notes;
+        return Task.FromResult<SavedVacancyDB?>(match);
     }
 
     public Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken ct = default)
@@ -353,6 +368,15 @@ public sealed class FakeSearchQueryRepository : ISearchQueryRepository
         return Task.FromResult(items);
     }
 
+    public Task<IReadOnlyList<SearchQueryDB>> GetAllForUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        IReadOnlyList<SearchQueryDB> items = Queries
+            .Where(q => q.UserId == userId)
+            .OrderByDescending(q => q.SearchedAt)
+            .ToList();
+        return Task.FromResult(items);
+    }
+
     public Task<SearchQueryDB?> GetLatestAsync(Guid userId, CancellationToken ct = default)
     {
         SearchQueryDB? latest = Queries
@@ -455,4 +479,28 @@ public sealed class FakeUserRepository : IUserRepository
 
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Мінімальна підміна статистики для тестів експорту прогресу (FR-013).</summary>
+public sealed class FakeUserStatsService : IUserStatsService
+{
+    public int GetStatsCalls { get; private set; }
+    public UserStatsDto StatsToReturn { get; set; } = new();
+
+    public Task<UserStatsDto> GetStatsAsync(Guid userId, CancellationToken ct = default)
+    {
+        GetStatsCalls++;
+        return Task.FromResult(StatsToReturn);
+    }
+
+    public Task<UserStatsRecordResult> RecordSearchAsync(Guid userId, string query, CancellationToken ct = default) =>
+        Task.FromResult(UserStatsRecordResult.Recorded);
+
+    public Task<UserStatsRecordResult> RecordVacancyViewAsync(Guid userId, Guid vacancyId, CancellationToken ct = default) =>
+        Task.FromResult(UserStatsRecordResult.Recorded);
+
+    public Task<UserStatsRecordResult> UnmarkVacancyViewAsync(Guid userId, Guid vacancyId, CancellationToken ct = default) =>
+        Task.FromResult(UserStatsRecordResult.Recorded);
+
+    public Task<bool> ClearSearchHistoryAsync(Guid userId, CancellationToken ct = default) => Task.FromResult(true);
 }

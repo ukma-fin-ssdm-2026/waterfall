@@ -45,6 +45,15 @@ public class EfSearchQueryRepository : ISearchQueryRepository
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<SearchQueryDB>> GetAllForUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        return await _context.SearchQueries
+            .AsNoTracking()
+            .Where(q => q.UserId == userId)
+            .OrderByDescending(q => q.SearchedAt)
+            .ToListAsync(ct);
+    }
+
     public async Task<SearchQueryDB?> GetLatestAsync(Guid userId, CancellationToken ct = default)
     {
         return await _context.SearchQueries

@@ -31,6 +31,10 @@ public sealed record AnalyticsShareItem(
     double SharePercent,
     string DisplayLabel);
 
+public sealed record PublicationPointItem(
+    string Label,
+    int Count);
+
 /// <summary>
 /// Вкладка «Аналітика» (FR-003, FR-008): 5 аналітичних розрізів за реальними вакансіями БД,
 /// миттєве перемальовування графіків при зміні фільтрів та перевірка ролі Аналітика.
@@ -38,6 +42,9 @@ public sealed record AnalyticsShareItem(
 public partial class AnalyticsViewModel : ObservableObject
 {
     public const string AllCategoriesOption = "Всі категорії";
+    private const string SmallSampleMessage = "За обраними фільтрами у базі менше 5 активних вакансій. Спробуйте розширити період або категорію.";
+    private const string NoSalaryMessage = "Жодна вакансія у вибірці не має вказаної зарплати, тому фінансовий звіт недоступний.";
+    private static readonly CultureInfo UkrainianCulture = CultureInfo.GetCultureInfo("uk-UA");
 
     private readonly IAuthTokenStore _tokens;
     private readonly IHttpGatewayService _gateway;
@@ -83,10 +90,22 @@ public partial class AnalyticsViewModel : ObservableObject
     public partial int TotalVacancies { get; set; }
 
     [ObservableProperty]
+    public partial string AverageSalaryText { get; set; } = "—";
+
+    [ObservableProperty]
     public partial string SalaryTransparencyText { get; set; } = "—";
 
     [ObservableProperty]
     public partial string EntryLevelText { get; set; } = "—";
+
+    [ObservableProperty]
+    public partial string InsufficientMessage { get; set; } = SmallSampleMessage;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSampleNote))]
+    public partial string? SampleNoteText { get; set; }
+
+    public bool HasSampleNote => !string.IsNullOrEmpty(SampleNoteText);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsInsufficientData))]
@@ -132,6 +151,10 @@ public partial class AnalyticsViewModel : ObservableObject
     public ObservableCollection<AnalyticsShareItem> Sources { get; } = [];
 
     public ObservableCollection<AnalyticsShareItem> TopCompanies { get; } = [];
+
+    public ObservableCollection<PublicationPointItem> PublicationsByMonth { get; } = [];
+
+    public ObservableCollection<AnalyticsShareItem> MostDemandedTechnologies { get; } = [];
 
     partial void OnSelectedCategoryChanged(string value)
     {
@@ -216,6 +239,10 @@ public partial class AnalyticsViewModel : ObservableObject
             ErrorMessage = null;
             HasEnoughData = false;
             HasLoaded = false;
+            SampleNoteText = null;
+            AverageSalaryText = "—";
+            SalaryTransparencyText = "—";
+            EntryLevelText = "—";
             ClearCollections();
             ChartsUpdated?.Invoke(this, EventArgs.Empty);
             return false;
@@ -263,15 +290,25 @@ public partial class AnalyticsViewModel : ObservableObject
 
             TotalVacancies = result.TotalVacancies;
             HasEnoughData = result.HasEnoughData;
+            SampleNoteText = result.SampleTruncated
+                ? "Вибірку обмежено останніми 2 000 активними вакансіями бази."
+                : null;
 
             ClearCollections();
             if (!result.HasEnoughData)
             {
+                InsufficientMessage = result.TotalVacancies < 5
+                    ? SmallSampleMessage
+                    : NoSalaryMessage;
+                AverageSalaryText = "—";
                 SalaryTransparencyText = "—";
                 EntryLevelText = "—";
             }
             else
             {
+                AverageSalaryText = result.AverageSalary is { } avg
+                    ? FormatMoney(avg, result.PrimaryCurrency)
+                    : "—";
                 SalaryTransparencyText = $"{result.SalaryTransparencyPercent.ToString("0.#", CultureInfo.InvariantCulture)}%";
                 EntryLevelText = $"{result.EntryLevelPercent.ToString("0.#", CultureInfo.InvariantCulture)}% ({result.EntryLevelCount})";
 
@@ -294,6 +331,13 @@ public partial class AnalyticsViewModel : ObservableObject
                         t.VacanciesCount));
                 }
 
+                foreach (PublicationPointDto p in result.PublicationsByMonth)
+                {
+                    string label = new DateOnly(p.Year, p.Month, 1).ToString("MMM", UkrainianCulture);
+                    PublicationsByMonth.Add(new PublicationPointItem(label, p.Count));
+                }
+
+                PopulateShares(MostDemandedTechnologies, result.MostDemandedTechnologies);
                 PopulateShares(WorkFormats, result.WorkFormats);
                 PopulateShares(TopCities, result.TopCities);
                 PopulateShares(Sources, result.Sources);
@@ -356,6 +400,8 @@ public partial class AnalyticsViewModel : ObservableObject
         TopCities.Clear();
         Sources.Clear();
         TopCompanies.Clear();
+        PublicationsByMonth.Clear();
+        MostDemandedTechnologies.Clear();
     }
 
     private static void PopulateShares(ObservableCollection<AnalyticsShareItem> target, IReadOnlyList<CategoryShareDto> source)
