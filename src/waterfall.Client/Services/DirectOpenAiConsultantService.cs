@@ -28,6 +28,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     private const int DefaultSearchLimit = 6;
     private const int MaxSearchLimit = 10;
     private const int MaxToolRounds = 2;
+    private const string DefaultReasoningEffort = "low";
 
     private const string ChatSystemPrompt =
         """
@@ -81,6 +82,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     private readonly ILocalVacancyStore? _localVacancies;
     private readonly List<OpenAiChatMessage> _history = [];
     private bool _toolsSupported = true;
+    private bool _reasoningEffortSupported = true;
     private string? _lastConfigFingerprint;
 
     public DirectOpenAiConsultantService(
@@ -102,7 +104,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         await _config.EnsureLoadedAsync(ct);
         string? apiKey = await _config.GetApiKeyAsync(ct);
         EnsureReady(apiKey);
-        ResetToolSupportIfConfigChanged();
+        ResetProviderCapabilitiesIfConfigChanged();
 
         bool canUseTools = _toolsSupported && _localVacancies is not null;
         if (!canUseTools)
@@ -218,6 +220,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         await _config.EnsureLoadedAsync(ct);
         string? apiKey = await _config.GetApiKeyAsync(ct);
         EnsureReady(apiKey);
+        ResetProviderCapabilitiesIfConfigChanged();
 
         List<OpenAiChatMessage> messages =
         [
@@ -314,13 +317,14 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         }
     }
 
-    private void ResetToolSupportIfConfigChanged()
+    private void ResetProviderCapabilitiesIfConfigChanged()
     {
         string fingerprint = $"{_config.BaseUrl.AbsoluteUri}|{_config.Model}";
         if (!string.Equals(_lastConfigFingerprint, fingerprint, StringComparison.Ordinal))
         {
             _lastConfigFingerprint = fingerprint;
             _toolsSupported = true;
+            _reasoningEffortSupported = true;
         }
     }
 
@@ -353,66 +357,84 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         [EnumeratorCancellation] CancellationToken ct)
     {
         Uri endpoint = new(_config.BaseUrl, "chat/completions");
-        OpenAiChatRequest payload = new()
-        {
-            Model = _config.Model,
-            Messages = messages,
-            Stream = true,
-            Tools = tools,
-            ToolChoice = tools is not null ? "auto" : null
-        };
-
-        using HttpRequestMessage request = new(HttpMethod.Post, endpoint)
-        {
-            Content = JsonContent.Create(payload, Json.OpenAiChatRequest)
-        };
-        request.Headers.Accept.ParseAdd("text/event-stream");
-        if (!string.IsNullOrWhiteSpace(apiKey))
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-        }
-
         HttpResponseMessage response;
-        try
+        while (true)
         {
-            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new AiConsultantException(
-                null,
-                null,
-                "Не вдалося з'єднатися з провайдером ШІ. Перевірте Base URL і мережу в Налаштуваннях.",
-                AiConsultantException.LlmUnavailableCode,
-                ex);
-        }
-        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            throw new AiConsultantException(
-                null,
-                null,
-                "Провайдер ШІ не відповів вчасно.",
-                AiConsultantException.LlmUnavailableCode,
-                ex);
+            OpenAiChatRequest payload = new()
+            {
+                Model = _config.Model,
+                Messages = messages,
+                Stream = true,
+                ReasoningEffort = _reasoningEffortSupported ? DefaultReasoningEffort : null,
+                Tools = tools,
+                ToolChoice = tools is not null ? "auto" : null
+            };
+
+            using HttpRequestMessage request = new(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(payload, Json.OpenAiChatRequest)
+            };
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+            }
+
+            try
+            {
+                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new AiConsultantException(
+                    null,
+                    null,
+                    "Не вдалося з'єднатися з провайдером ШІ. Перевірте Base URL і мережу в Налаштуваннях.",
+                    AiConsultantException.LlmUnavailableCode,
+                    ex);
+            }
+            catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+            {
+                throw new AiConsultantException(
+                    null,
+                    null,
+                    "Провайдер ШІ не відповів вчасно.",
+                    AiConsultantException.LlmUnavailableCode,
+                    ex);
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                break;
+            }
+
+            string? providerMsg = await TryReadProviderErrorAsync(response, ct);
+            HttpStatusCode failedStatus = response.StatusCode;
+            response.Dispose();
+
+            if (_reasoningEffortSupported &&
+                failedStatus == HttpStatusCode.BadRequest &&
+                providerMsg is not null &&
+                providerMsg.Contains("reasoning", StringComparison.OrdinalIgnoreCase))
+            {
+                _reasoningEffortSupported = false;
+                continue;
+            }
+
+            if (tools is not null &&
+                failedStatus == HttpStatusCode.BadRequest &&
+                providerMsg is not null &&
+                (providerMsg.Contains("tool", StringComparison.OrdinalIgnoreCase) ||
+                 providerMsg.Contains("function", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ToolCallingNotSupportedException(providerMsg);
+            }
+
+            throw BuildProviderException(failedStatus, providerMsg);
         }
 
         using (response)
         {
-            if (!response.IsSuccessStatusCode)
-            {
-                string? providerMsg = await TryReadProviderErrorAsync(response, ct);
-                if (tools is not null &&
-                    response.StatusCode == HttpStatusCode.BadRequest &&
-                    providerMsg is not null &&
-                    (providerMsg.Contains("tool", StringComparison.OrdinalIgnoreCase) ||
-                     providerMsg.Contains("function", StringComparison.OrdinalIgnoreCase)))
-                {
-                    throw new ToolCallingNotSupportedException(providerMsg);
-                }
-
-                throw BuildProviderException(response.StatusCode, providerMsg);
-            }
-
             Dictionary<int, ToolCallAccumulator> toolAccumulators = [];
             using Stream stream = await response.Content.ReadAsStreamAsync(ct);
             SseParser<string> parser = SseParser.Create(stream);

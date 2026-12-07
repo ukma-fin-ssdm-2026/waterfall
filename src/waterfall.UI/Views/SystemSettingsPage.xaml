@@ -306,7 +306,7 @@
                             <Border Style="{StaticResource CompactFieldBorder}">
                                 <Entry Style="{StaticResource CompactEntry}"
                                        Text="{Binding AiModelInput}"
-                                       Placeholder="google/gemini-2.5-flash"
+                                       Placeholder="openai/gpt-6.1-terra"
                                        IsSpellCheckEnabled="False"
                                        IsTextPredictionEnabled="False"
                                        SemanticProperties.Description="Назва моделі ШІ" />

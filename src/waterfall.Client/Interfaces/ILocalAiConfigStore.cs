@@ -9,7 +9,7 @@ namespace Waterfall.Client.Interfaces;
 public interface ILocalAiConfigStore
 {
     public const string DefaultBaseUrl = "https://openrouter.ai/api/v1";
-    public const string DefaultModel = "google/gemini-2.5-flash";
+    public const string DefaultModel = "openai/gpt-6.1-terra";
 
     /// <summary>Базова адреса OpenAI-сумісного API (завжди закінчується на «/»).</summary>
     Uri BaseUrl { get; }
@@ -17,7 +17,7 @@ public interface ILocalAiConfigStore
     /// <summary>Адреса для відображення у UI без кінцевого «/».</summary>
     string DisplayBaseUrl => BaseUrl.AbsoluteUri.TrimEnd('/');
 
-    /// <summary>Ідентифікатор моделі (наприклад, <c>google/gemini-2.5-flash</c> або <c>gpt-4o-mini</c>).</summary>
+    /// <summary>Ідентифікатор моделі (наприклад, <c>openai/gpt-6.1-terra</c> або <c>gpt-6.1-terra</c>).</summary>
     string Model { get; }
 
     /// <summary>Чи заборонено cleartext HTTP для віддалених хостів (на Android).</summary>

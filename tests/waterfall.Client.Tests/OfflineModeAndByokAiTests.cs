@@ -77,7 +77,7 @@ public class OfflineModeAndByokAiTests
     {
         InMemoryLocalAiConfigStore store = new(restrictRemoteCleartextHttp: true);
 
-        (bool noKeyOk, string? noKeyErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "");
+        (bool noKeyOk, string? noKeyErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "");
         Assert.False(noKeyOk);
         Assert.Contains("API-ключ", noKeyErr);
 
@@ -85,7 +85,7 @@ public class OfflineModeAndByokAiTests
         Assert.False(remoteHttpOk);
         Assert.Contains("https://", remoteHttpErr);
 
-        (bool savedOk, string? savedErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "or-secret-123");
+        (bool savedOk, string? savedErr) = await store.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "or-secret-123");
         Assert.True(savedOk);
         Assert.Null(savedErr);
         Assert.True(store.HasApiKey);
@@ -110,7 +110,7 @@ public class OfflineModeAndByokAiTests
     {
         RecordingHandler handler = new();
         InMemoryLocalAiConfigStore config = new();
-        await config.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "sk-test-token");
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-test-token");
 
         InMemoryLocalVacancies localVacancies = new(
         [
@@ -210,6 +210,7 @@ public class OfflineModeAndByokAiTests
         Assert.Empty(turn2Events.OfType<AiVacanciesEvent>());
         Assert.Equal(3, handler.Requests.Count);
         Assert.DoesNotContain("max_tokens", handler.Requests[0].Body);
+        Assert.Contains("\"reasoning_effort\":\"low\"", handler.Requests[0].Body);
 
         JsonElement req2Messages = JsonDocument.Parse(handler.Requests[1].Body!).RootElement.GetProperty("messages");
         JsonElement req3Messages = JsonDocument.Parse(handler.Requests[2].Body!).RootElement.GetProperty("messages");
@@ -231,7 +232,7 @@ public class OfflineModeAndByokAiTests
     {
         RecordingHandler handler = new();
         InMemoryLocalAiConfigStore config = new();
-        await config.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "sk-test-token");
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-test-token");
 
         InMemoryLocalVacancies localVacancies = new(
         [
@@ -335,13 +336,53 @@ public class OfflineModeAndByokAiTests
     }
 
     [Fact]
+    public async Task DirectOpenAiConsultantService_WhenProviderRejectsReasoningEffort_RetriesWithoutIt()
+    {
+        RecordingHandler handler = new();
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("http://localhost:11434/v1", "non-reasoning-model", "");
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config);
+
+        int call = 0;
+        handler.NextResponse = () =>
+        {
+            call++;
+            return call == 1
+                ? new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"Unsupported parameter: reasoning_effort"}}""", Encoding.UTF8, "application/json")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Працює без reasoning_effort.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                };
+        };
+
+        List<AiStreamEvent> events = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Привіт"))
+        {
+            events.Add(e);
+        }
+
+        Assert.Equal("Працює без reasoning_effort.", string.Concat(events.OfType<AiDeltaEvent>().Select(d => d.Text)));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Contains("\"reasoning_effort\":\"low\"", handler.Requests[0].Body);
+        Assert.DoesNotContain("reasoning_effort", handler.Requests[1].Body);
+    }
+
+    [Fact]
     public async Task AIConsultantViewModel_StopStreamingCommand_CancelsActiveStreamAndKeepsPartialReply()
     {
         FakeGateway gateway = new();
         InMemoryApiEndpointStore endpointStore = new(new Uri("http://localhost:3000"));
         endpointStore.SetOfflineMode(true);
         InMemoryLocalAiConfigStore aiConfig = new();
-        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "sk-live");
+        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-live");
 
         TaskCompletionSource firstChunkSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellableOfflineAi fakeOfflineAi = new(firstChunkSent);
@@ -453,7 +494,7 @@ public class OfflineModeAndByokAiTests
         Assert.Equal(1, navigation.SettingsNavigations);
 
         // 2. Configured BYOK -> bypasses JWT/JobSeeker guard and streams directly from LLM provider.
-        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "sk-live");
+        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6.1-terra", "sk-live");
         llmHandler.NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(
@@ -489,7 +530,7 @@ public class OfflineModeAndByokAiTests
         Assert.True(endpointStore.IsOfflineMode);
 
         vm.AiBaseUrlInput = "https://openrouter.ai/api/v1";
-        vm.AiModelInput = "google/gemini-2.5-flash";
+        vm.AiModelInput = "openai/gpt-6.1-terra";
         vm.AiApiKeyInput = "sk-secret";
         await vm.SaveLocalAiConfigCommand.ExecuteAsync(null);
 
