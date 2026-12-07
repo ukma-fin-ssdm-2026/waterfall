@@ -207,6 +207,15 @@ public sealed class HttpGatewayService : IHttpGatewayService
         }
     }
 
+    public Task<UserProgressBackupDto> ExportProgressAsync(CancellationToken ct = default) =>
+        SendAsync(new HttpRequestMessage(HttpMethod.Get, "api/v1/profile/progress"), Json.UserProgressBackupDto, ct);
+
+    public Task<ImportProgressResultDto> ImportProgressAsync(UserProgressBackupDto backup, CancellationToken ct = default) =>
+        SendAsync(
+            Post("api/v1/profile/progress", backup, Json.UserProgressBackupDto),
+            Json.ImportProgressResultDto,
+            ct);
+
     public async Task<UserStatsDto?> GetPersonalStatsAsync(CancellationToken ct = default)
     {
         try

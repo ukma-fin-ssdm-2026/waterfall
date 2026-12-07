@@ -46,7 +46,9 @@ ID кейсів (TP-xx) вписано в стовпець «Тестові ви
 | TP-25 | Двостороння синхронізація БД вакансій: офлайн-збір DOU/Djinni, обмін клієнт ↔ сервер без дублів, Last-Write-Wins і апгрейд старої SQLite схеми | Інтеграційний | Позитивний / Негативний | Автотест: `VacancySyncTests`, `DatabaseViewModelTests.OfflineFallback_*`, `EfVacancyRepositoryTests.SyncMergeAsync_*`, `VacancyServiceTests.SyncVacanciesAsync_*`, `VacanciesControllerTests.Sync_*` | Денис | US-013 (Test-48…50) |
 | TP-26 | Редагування нотатки до збереженої вакансії: власник змінює/очищує нотатку через PUT, `saved_at` не змінюється; >500 символів → 400; картка «Обраного» оновлюється | Модульний / Інтеграційний | Позитивний / Негативний | Автотест: `SavedVacanciesControllerTests.UpdateNotes_*`, `SavedVacanciesIntegrationTests.UpdateNotes_*`, `SavedVacancyServiceTests.UpdateNotes_*`, `EfSavedVacancyRepositoryTests.UpdateNotesAsync_*`, `VacancyItemViewModelTests.EditNotesAsync_*`, `FavoritesViewModelTests.EditingNote_*`, `HttpGatewayServiceTests.UpdateSavedNotes_*` | — | US-003 (Test-51) |
 
-З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-26) автоматизовані й виконуються у CI.
+| TP-28 | Експорт/імпорт прогресу користувача: JSON-знімок без адреси, ідемпотентний merge, відхилення 400 при перевищенні лімітів чи невідомій версії, файловий round-trip у `LoginViewModel` | Модульний / Інтеграційний | Позитивний / Негативний | Автотест: `UserProgressServiceTests`, `ProgressControllerTests`, `EfSearchQueryRepositoryTests.GetAllForUserAsync_*`, `LoginViewModelTests.ExportAndImportProgress_*`, `LoginViewModelTests.ImportProgress_NothingImported_DoesNotNotifyOtherTabs`, `FavoritesViewModelTests.EnsureLoaded_AfterProgressImport_*` | Денис | FR-013 (Test-52) |
+
+З усіх кейсів лише приймальний юзабіліті-кейс **TP-17** є ручним; решта (TP-01…TP-16, TP-18…TP-28) автоматизовані й виконуються у CI.
 
 ## Прогалини простежуваності (оновлено)
 

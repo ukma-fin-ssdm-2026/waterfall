@@ -7,6 +7,7 @@ using Waterfall.Client.Models.Ai;
 using Waterfall.Client.Models.Analytics;
 using Waterfall.Client.Models.Auth;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Profile;
 using Waterfall.Client.Models.SavedVacancies;
 using Waterfall.Client.Models.SiteSearch;
 using Waterfall.Client.Models.SystemSettings;
@@ -467,6 +468,40 @@ internal sealed class FakeGateway : IHttpGatewayService
     {
         PersonalStatsCalls++;
         return Task.FromResult(PersonalStats);
+    }
+
+    /// <summary>Знімок, який повертає ExportProgressAsync.</summary>
+    public UserProgressBackupDto ProgressBackup { get; set; } = new();
+
+    /// <summary>Результат, який повертає ImportProgressAsync.</summary>
+    public ImportProgressResultDto ImportResult { get; set; } = new()
+    {
+        SavedImported = 1,
+        SearchesImported = 1,
+        ViewsImported = 1,
+        TotalImported = 3
+    };
+
+    public Exception? ProgressError { get; set; }
+    public int ExportProgressCalls { get; private set; }
+    public int ImportProgressCalls { get; private set; }
+    public UserProgressBackupDto? ImportedBackup { get; private set; }
+
+    public Task<UserProgressBackupDto> ExportProgressAsync(CancellationToken ct = default)
+    {
+        ExportProgressCalls++;
+        return ProgressError is not null
+            ? Task.FromException<UserProgressBackupDto>(ProgressError)
+            : Task.FromResult(ProgressBackup);
+    }
+
+    public Task<ImportProgressResultDto> ImportProgressAsync(UserProgressBackupDto backup, CancellationToken ct = default)
+    {
+        ImportProgressCalls++;
+        ImportedBackup = backup;
+        return ProgressError is not null
+            ? Task.FromException<ImportProgressResultDto>(ProgressError)
+            : Task.FromResult(ImportResult);
     }
 
     public Task<bool> RecordSearchAsync(string query, CancellationToken ct = default)

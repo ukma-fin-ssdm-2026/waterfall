@@ -185,4 +185,34 @@ public sealed class EfSearchQueryRepositoryTests : IDisposable
         Assert.Equal(0, await repo.GetCountAsync(user.Id));
         Assert.Equal(1, await repo.GetCountAsync(otherUser.Id));
     }
+
+    [Fact]
+    public async Task GetAllForUserAsync_ReturnsAllQueriesNewestFirst_ExcludesOtherUsers()
+    {
+        // Arrange
+        await using WaterfallDbContext db = _fixture.CreateContext();
+        UserDB user = CreateUser("owner@example.com");
+        UserDB otherUser = CreateUser("other@example.com");
+        db.Users.AddRange(user, otherUser);
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        for (int i = 1; i <= 15; i++)
+        {
+            db.SearchQueries.Add(CreateQuery(user.Id, $"q{i}", now.AddMinutes(-20 + i)));
+        }
+        db.SearchQueries.Add(CreateQuery(otherUser.Id, "чужий запит", now));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        EfSearchQueryRepository repo = new(db);
+
+        // Act
+        IReadOnlyList<SearchQueryDB> all = await repo.GetAllForUserAsync(user.Id);
+
+        // Assert — повертаються всі 15 (без ліміту), від найновіших до найстаріших, без чужих записів
+        Assert.Equal(15, all.Count);
+        Assert.Equal("q15", all[0].QueryText);
+        Assert.Equal("q1", all[^1].QueryText);
+        Assert.DoesNotContain(all, q => q.UserId == otherUser.Id);
+    }
 }
