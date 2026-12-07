@@ -3,11 +3,18 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:Waterfall.Client.ViewModels;assembly=waterfall.Client"
              xmlns:controls="clr-namespace:waterfall.UI.Controls"
+             xmlns:conv="clr-namespace:waterfall.UI.Converters"
              xmlns:res="clr-namespace:waterfall.UI.Resources"
              x:Class="waterfall.UI.Views.AIConsultantPage"
              x:DataType="vm:AIConsultantViewModel"
              Title="ШІ-консультант"
              BackgroundColor="{DynamicResource DarkBg2}">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:MarkdownFormattedStringConverter x:Key="MarkdownConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
 
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
 
@@ -65,131 +72,133 @@
                    Style="{StaticResource ErrorLabel}" />
         </Border>
 
-        <!-- Список повідомлень діалогу (US-005) -->
-        <CollectionView x:Name="MessagesView"
-                        Grid.Row="3"
-                        ItemsSource="{Binding Messages}"
-                        SelectionMode="None"
-                        Margin="12,0">
-            <CollectionView.ItemTemplate>
-                <DataTemplate x:DataType="vm:AIChatMessageViewModel">
-                    <Grid Margin="0,6" ColumnDefinitions="Auto,*,Auto">
+        <!-- Список повідомлень діалогу (US-005): ScrollView + BindableLayout уникає обрізання висоти в WinUI CollectionView під час стрімінгу -->
+        <ScrollView x:Name="MessagesScroll"
+                    Grid.Row="3"
+                    Scrolled="OnMessagesScrolled">
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Messages}"
+                                 Spacing="4"
+                                 Padding="12,4,12,12">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AIChatMessageViewModel">
+                        <Grid Margin="0,6" ColumnDefinitions="Auto,*,Auto">
 
-                        <!-- Повідомлення користувача (праворуч, акцентний теракот) -->
-                        <Border Grid.Column="1"
-                                Grid.ColumnSpan="2"
-                                IsVisible="{Binding IsUser}"
-                                HorizontalOptions="End"
-                                MaximumWidthRequest="480"
-                                StrokeShape="RoundRectangle 16"
-                                StrokeThickness="0"
-                                BackgroundColor="{DynamicResource Primary}"
-                                Padding="14,10">
-                            <VerticalStackLayout Spacing="4">
-                                <Label Text="{Binding Text}"
-                                       TextColor="{DynamicResource OnPrimary}"
-                                       FontSize="14" />
-                                <Label Text="{Binding TimeText}"
-                                       TextColor="{DynamicResource OnPrimary}"
-                                       Opacity="0.78"
-                                       FontSize="10"
-                                       HorizontalOptions="End" />
-                            </VerticalStackLayout>
-                        </Border>
-
-                        <!-- Повідомлення ШІ-асистента (ліворуч) -->
-                        <Border Grid.Column="0"
-                                Grid.ColumnSpan="2"
-                                IsVisible="{Binding IsBot}"
-                                HorizontalOptions="Start"
-                                MaximumWidthRequest="540"
-                                StrokeShape="RoundRectangle 16"
-                                StrokeThickness="1"
-                                Stroke="{DynamicResource CardBorder}"
-                                BackgroundColor="{DynamicResource DarkBg1}"
-                                Padding="14,12">
-                            <VerticalStackLayout Spacing="8">
-                                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-                                    <Label Text="{x:Static res:Icons.Bot}"
-                                           FontFamily="Lucide"
+                            <!-- Повідомлення користувача (праворуч, акцентний теракот) -->
+                            <Border Grid.Column="1"
+                                    Grid.ColumnSpan="2"
+                                    IsVisible="{Binding IsUser}"
+                                    HorizontalOptions="End"
+                                    MaximumWidthRequest="480"
+                                    StrokeShape="RoundRectangle 16"
+                                    StrokeThickness="0"
+                                    BackgroundColor="{DynamicResource Primary}"
+                                    Padding="14,10">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding Text}"
+                                           TextColor="{DynamicResource OnPrimary}"
                                            FontSize="14"
-                                           TextColor="{DynamicResource Primary}"
-                                           VerticalOptions="Center" />
-                                    <Label Text="Waterfall AI"
-                                           FontFamily="OpenSansSemibold"
-                                           FontSize="13"
-                                           TextColor="{DynamicResource Primary}"
-                                           VerticalOptions="Center" />
-                                </HorizontalStackLayout>
+                                           LineBreakMode="WordWrap" />
+                                    <Label Text="{Binding TimeText}"
+                                           TextColor="{DynamicResource OnPrimary}"
+                                           Opacity="0.78"
+                                           FontSize="10"
+                                           HorizontalOptions="End" />
+                                </VerticalStackLayout>
+                            </Border>
 
-                                <Label Text="{Binding Text}"
-                                       TextColor="{DynamicResource White}"
-                                       FontSize="14" />
+                            <!-- Повідомлення ШІ-асистента (ліворуч) -->
+                            <Border Grid.Column="0"
+                                    Grid.ColumnSpan="2"
+                                    IsVisible="{Binding IsBot}"
+                                    HorizontalOptions="Start"
+                                    MaximumWidthRequest="580"
+                                    StrokeShape="RoundRectangle 16"
+                                    StrokeThickness="1"
+                                    Stroke="{DynamicResource CardBorder}"
+                                    BackgroundColor="{DynamicResource DarkBg1}"
+                                    Padding="14,12">
+                                <VerticalStackLayout Spacing="8">
+                                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                        <Label Text="{x:Static res:Icons.Bot}"
+                                               FontFamily="Lucide"
+                                               FontSize="14"
+                                               TextColor="{DynamicResource Primary}"
+                                               VerticalOptions="Center" />
+                                        <Label Text="Waterfall AI"
+                                               FontFamily="OpenSansSemibold"
+                                               FontSize="13"
+                                               TextColor="{DynamicResource Primary}"
+                                               VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
 
-                                <!-- Оцінка релевантності вакансії з результату /analyze (FR-010) -->
-                                <Label Text="{Binding RelevanceText}"
-                                       IsVisible="{Binding HasRelevance}"
-                                       FontFamily="OpenSansSemibold"
-                                       FontSize="13"
-                                       TextColor="{DynamicResource Primary}" />
+                                    <Label FormattedText="{Binding Text, Converter={StaticResource MarkdownConverter}}"
+                                           LineBreakMode="WordWrap" />
 
-                                <!-- Позначка розбіжності за US-005 AC-3 (<100%) -->
-                                <Border IsVisible="{Binding HasDisclaimer}"
-                                        Style="{StaticResource ErrorBanner}"
-                                        Margin="0,4">
-                                    <Label Text="{Binding MatchDisclaimer}"
-                                           Style="{StaticResource ErrorLabel}"
-                                           FontSize="12" />
-                                </Border>
-
-                                <!-- Які саме критерії знято, щоб знайти хоч щось (US-005 AC-3) -->
-                                <Label Text="{Binding RelaxedFilters}"
-                                       IsVisible="{Binding HasRelaxedFilters}"
-                                       Style="{StaticResource MutedLabel}"
-                                       FontSize="11" />
-
-                                <!-- Вкладені рекомендовані вакансії (US-005 AC-1) -->
-                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding MatchedVacancies}"
-                                                     IsVisible="{Binding HasVacancies}"
-                                                     Spacing="6"
-                                                     Margin="0,6,0,0">
-                                    <Label Text="Знайдені відповідні вакансії:"
+                                    <!-- Оцінка релевантності вакансії з результату /analyze (FR-010) -->
+                                    <Label Text="{Binding RelevanceText}"
+                                           IsVisible="{Binding HasRelevance}"
                                            FontFamily="OpenSansSemibold"
                                            FontSize="13"
                                            TextColor="{DynamicResource Primary}" />
-                                    <BindableLayout.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:VacancyItemViewModel">
-                                            <controls:VacancyCard />
-                                        </DataTemplate>
-                                    </BindableLayout.ItemTemplate>
+
+                                    <!-- Позначка розбіжності за US-005 AC-3 (<100%) -->
+                                    <Border IsVisible="{Binding HasDisclaimer}"
+                                            Style="{StaticResource ErrorBanner}"
+                                            Margin="0,4">
+                                        <Label Text="{Binding MatchDisclaimer}"
+                                               Style="{StaticResource ErrorLabel}"
+                                               FontSize="12" />
+                                    </Border>
+
+                                    <!-- Які саме критерії знято, щоб знайти хоч щось (US-005 AC-3) -->
+                                    <Label Text="{Binding RelaxedFilters}"
+                                           IsVisible="{Binding HasRelaxedFilters}"
+                                           Style="{StaticResource MutedLabel}"
+                                           FontSize="11" />
+
+                                    <!-- Вкладені рекомендовані вакансії (US-005 AC-1) -->
+                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding MatchedVacancies}"
+                                                         IsVisible="{Binding HasVacancies}"
+                                                         Spacing="6"
+                                                         Margin="0,6,0,0">
+                                        <Label Text="Знайдені відповідні вакансії:"
+                                               FontFamily="OpenSansSemibold"
+                                               FontSize="13"
+                                               TextColor="{DynamicResource Primary}" />
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:VacancyItemViewModel">
+                                                <controls:VacancyCard />
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
+
+                                    <!-- REL-003: запасний шлях, коли ШІ недоступний або вичерпано ліміт запитів -->
+                                    <HorizontalStackLayout Spacing="12">
+                                        <Button Text="Перейти до каталогу"
+                                                IsVisible="{Binding ShowCatalogAction}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AIConsultantViewModel}}, Path=GoToCatalogCommand}"
+                                                Style="{StaticResource LinkButton}"
+                                                HorizontalOptions="Start"
+                                                FontSize="12" />
+                                        <Button Text="Налаштувати ШІ"
+                                                IsVisible="{Binding ShowSettingsAction}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AIConsultantViewModel}}, Path=OpenSettingsCommand}"
+                                                Style="{StaticResource LinkButton}"
+                                                HorizontalOptions="Start"
+                                                FontSize="12" />
+                                    </HorizontalStackLayout>
+
+                                    <Label Text="{Binding TimeText}"
+                                           Style="{StaticResource MutedLabel}"
+                                           FontSize="10"
+                                           HorizontalOptions="End" />
                                 </VerticalStackLayout>
-
-                                <!-- REL-003: запасний шлях, коли ШІ недоступний або вичерпано ліміт запитів -->
-                                <HorizontalStackLayout Spacing="12">
-                                    <Button Text="Перейти до каталогу"
-                                            IsVisible="{Binding ShowCatalogAction}"
-                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AIConsultantViewModel}}, Path=GoToCatalogCommand}"
-                                            Style="{StaticResource LinkButton}"
-                                            HorizontalOptions="Start"
-                                            FontSize="12" />
-                                    <Button Text="Налаштувати ШІ"
-                                            IsVisible="{Binding ShowSettingsAction}"
-                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AIConsultantViewModel}}, Path=OpenSettingsCommand}"
-                                            Style="{StaticResource LinkButton}"
-                                            HorizontalOptions="Start"
-                                            FontSize="12" />
-                                </HorizontalStackLayout>
-
-                                <Label Text="{Binding TimeText}"
-                                       Style="{StaticResource MutedLabel}"
-                                       FontSize="10"
-                                       HorizontalOptions="End" />
-                            </VerticalStackLayout>
-                        </Border>
-                    </Grid>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-        </CollectionView>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+        </ScrollView>
 
         <!-- Індикатор генерації відповіді -->
         <HorizontalStackLayout Grid.Row="4"
@@ -222,16 +231,26 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                     <Border Style="{StaticResource CompactFieldBorder}"
                             StrokeShape="RoundRectangle 20">
-                        <Entry Style="{StaticResource CompactEntry}"
+                        <Entry x:Name="ChatInputEntry"
+                               Style="{StaticResource CompactEntry}"
                                Text="{Binding InputText}"
                                Placeholder="Запитайте про вакансії..."
                                ReturnCommand="{Binding SendMessageCommand}" />
                     </Border>
                     <Button Grid.Column="1"
                             Text="Надіслати"
+                            IsVisible="{Binding IsNotThinking}"
                             Command="{Binding SendMessageCommand}"
                             CornerRadius="20"
                             Style="{StaticResource CardActionPrimary}" />
+                    <Button Grid.Column="1"
+                            Text="Зупинити"
+                            IsVisible="{Binding IsThinking}"
+                            Command="{Binding StopStreamingCommand}"
+                            CornerRadius="20"
+                            Style="{StaticResource CardAction}"
+                            BorderColor="{DynamicResource Danger}"
+                            TextColor="{DynamicResource Danger}" />
                 </Grid>
             </VerticalStackLayout>
         </Border>

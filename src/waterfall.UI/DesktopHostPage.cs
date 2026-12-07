@@ -432,7 +432,7 @@ public sealed class DesktopHostPage : ContentPage, IAppNavigationHost
             bool hasEmail = !string.IsNullOrWhiteSpace(email);
             _accountEmailLabel.Text = hasEmail ? email! : string.Empty;
             _accountEmailLabel.IsVisible = hasEmail;
-            ToolTipProperties.SetText(_accountEmailLabel, hasEmail ? $"{email} ({roleLabel})" : null);
+            ToolTipProperties.SetText(_accountEmailLabel, hasEmail ? $"{email} ({roleLabel})" : string.Empty);
             if (role != _role)
             {
                 RebuildRail(role);

@@ -10,23 +10,78 @@ using System.Text.Json;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Ai;
 using Waterfall.Client.Models.Vacancies;
+using Waterfall.Repository.Entities;
 
 namespace Waterfall.Client.Services;
 
 /// <summary>
 /// Прямий OpenAI-сумісний клієнт ШІ-консультанта (<c>POST {BaseUrl}/chat/completions</c>, <c>stream: true</c>)
-/// для роботи в офлайн-режимі без Waterfall API сервера (OpenRouter, OpenAI, Groq, Ollama тощо).
+/// для роботи в офлайн-режимі без Waterfall API сервера (OpenRouter, OpenAI, Gemini, Groq, Ollama тощо).
+/// Використовує статичний системний префікс і append-only історію з tool calling (<c>search_vacancies</c>),
+/// щоб максимально зберігати KV prefix cache та уникати втрати контексту на уточнювальних репліках.
 /// </summary>
 public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 {
-    private const int MaxHistoryMessages = 12;
-    private const int MaxContextVacancies = 6;
+    private const string SearchToolName = "search_vacancies";
+    private const int MaxHistoryMessages = 24;
+    private const int TrimChunkSize = 8;
+    private const int DefaultSearchLimit = 6;
+    private const int MaxSearchLimit = 10;
+    private const int MaxToolRounds = 2;
+
+    private const string ChatSystemPrompt =
+        """
+        Ти — кар'єрний ШІ-консультант платформи пошуку роботи Waterfall (працюєш у локальному офлайн-режимі).
+        Відповідай українською мовою, структуровано й по суті.
+
+        Правила роботи з інструментом search_vacancies:
+        1. Коли користувач шукає вакансії, додає або змінює критерії (технології, зарплату, досвід, місто, формат роботи) — виклич search_vacancies.
+        2. Коли користувач ставить уточнювальне запитання щодо вже знайдених у цьому діалозі вакансій («яка з них краща?», «порівняй», «що підтягнути для першої?») — НЕ викликай search_vacancies повторно, відповідай на основі вже отриманих результатів у історії.
+        3. Використовуй ЛИШЕ реальні вакансії, повернуті search_vacancies. Ніколи не вигадуй вакансії, компанії чи зарплати.
+        4. Якщо search_vacancies повернув наближені результати зі знятими фільтрами — коротко згадай про це.
+        5. Не виводь персональні дані користувача та внутрішні ідентифікатори.
+        """;
+
+    private const string AnalysisSystemPrompt =
+        "Ти — кар'єрний ШІ-консультант Waterfall. Відповідай українською, стисло й структуровано: розбери вимоги, сильні сторони, можливі ризики та що варто підтягнути кандидату. Якщо вакансій кілька — порівняй їх.";
+
     private static readonly ClientJsonContext Json = ClientJsonContext.Default;
+
+    private static readonly IReadOnlyList<OpenAiToolDefinition> SearchTools =
+    [
+        new OpenAiToolDefinition
+        {
+            Type = "function",
+            Function = new OpenAiToolFunction
+            {
+                Name = SearchToolName,
+                Description = "Пошук вакансій у локальній базі користувача за критеріями. Викликай для нових пошуків або зміни фільтрів; не викликай для питань про вже знайдені вакансії.",
+                Parameters = JsonDocument.Parse(
+                    """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "search": { "type": "string", "description": "Вільний текстовий пошук за назвою або описом ролі (напр. 'Backend', 'QA Automation')." },
+                        "skills": { "type": "array", "items": { "type": "string" }, "description": "Ключові технології або навички (напр. ['Python', 'Django'] або ['C#', '.NET'])." },
+                        "work_format": { "type": "string", "enum": ["remote", "hybrid", "office"], "description": "Формат роботи: remote (віддалено), hybrid (гібрид), office (офіс)." },
+                        "min_salary": { "type": "number", "description": "Мінімальна зарплата в USD (число, напр. 1000)." },
+                        "max_salary": { "type": "number", "description": "Максимальна зарплата в USD (число)." },
+                        "max_experience_months": { "type": "integer", "description": "Максимальний досвід у місяцях (без досвіду = 0, junior = 12, до 2 років = 24)." },
+                        "location": { "type": "string", "description": "Місто або країна у називному відмінку (напр. 'Київ', 'Львів')." },
+                        "limit": { "type": "integer", "description": "Кількість вакансій (1-10, за замовчуванням 6)." }
+                      }
+                    }
+                    """).RootElement.Clone()
+            }
+        }
+    ];
 
     private readonly HttpClient _http;
     private readonly ILocalAiConfigStore _config;
     private readonly ILocalVacancyStore? _localVacancies;
     private readonly List<OpenAiChatMessage> _history = [];
+    private bool _toolsSupported = true;
+    private string? _lastConfigFingerprint;
 
     public DirectOpenAiConsultantService(
         HttpClient http,
@@ -47,38 +102,111 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         await _config.EnsureLoadedAsync(ct);
         string? apiKey = await _config.GetApiKeyAsync(ct);
         EnsureReady(apiKey);
+        ResetToolSupportIfConfigChanged();
 
-        IReadOnlyList<VacancyDto> matched = await FindRelevantLocalVacanciesAsync(text, ct);
-        if (matched.Count > 0)
+        bool canUseTools = _toolsSupported && _localVacancies is not null;
+        if (!canUseTools)
         {
-            yield return new AiVacanciesEvent { Items = matched, Exact = true };
-        }
-
-        List<OpenAiChatMessage> messages =
-        [
-            new OpenAiChatMessage { Role = "system", Content = BuildChatSystemPrompt(matched) }
-        ];
-        messages.AddRange(_history);
-        messages.Add(new OpenAiChatMessage { Role = "user", Content = text });
-
-        StringBuilder assistantReply = new();
-        await foreach (AiStreamEvent streamEvent in StreamChatCompletionAsync(messages, apiKey, ct))
-        {
-            if (streamEvent is AiDeltaEvent delta)
+            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct))
             {
-                assistantReply.Append(delta.Text);
+                yield return fallbackEvent;
             }
 
-            yield return streamEvent;
+            yield break;
         }
 
-        if (assistantReply.Length > 0)
+        List<OpenAiChatMessage> pendingTurn = [new OpenAiChatMessage { Role = "user", Content = text }];
+        bool fellBackToPlainChat = false;
+
+        for (int round = 0; round <= MaxToolRounds; round++)
         {
-            _history.Add(new OpenAiChatMessage { Role = "user", Content = text });
-            _history.Add(new OpenAiChatMessage { Role = "assistant", Content = assistantReply.ToString() });
-            while (_history.Count > MaxHistoryMessages)
+            List<OpenAiChatMessage> messages = BuildChatMessages(pendingTurn);
+            StreamPassResult pass = new();
+            IReadOnlyList<OpenAiToolDefinition>? toolsForRound = round < MaxToolRounds ? SearchTools : null;
+
+            bool retryWithoutTools = false;
+            await using IAsyncEnumerator<AiStreamEvent> enumerator =
+                StreamSinglePassAsync(messages, apiKey, toolsForRound, pass, ct).GetAsyncEnumerator(ct);
+
+            while (true)
             {
-                _history.RemoveAt(0);
+                bool hasNext;
+                try
+                {
+                    hasNext = await enumerator.MoveNextAsync();
+                }
+                catch (ToolCallingNotSupportedException) when (round == 0 && pendingTurn.Count == 1)
+                {
+                    _toolsSupported = false;
+                    retryWithoutTools = true;
+                    break;
+                }
+
+                if (!hasNext)
+                {
+                    break;
+                }
+
+                yield return enumerator.Current;
+            }
+
+            if (retryWithoutTools)
+            {
+                fellBackToPlainChat = true;
+                break;
+            }
+
+            if (pass.ToolCalls.Count > 0 && round < MaxToolRounds)
+            {
+                pendingTurn.Add(new OpenAiChatMessage
+                {
+                    Role = "assistant",
+                    Content = pass.Text.Length > 0 ? pass.Text.ToString() : null,
+                    ToolCalls = pass.ToolCalls
+                });
+
+                foreach (OpenAiToolCall call in pass.ToolCalls)
+                {
+                    (string toolOutput, AiVacanciesEvent? vacanciesEvent) = await ExecuteToolCallAsync(call, ct);
+                    if (vacanciesEvent is not null && vacanciesEvent.Items.Count > 0)
+                    {
+                        yield return vacanciesEvent;
+                    }
+
+                    pendingTurn.Add(new OpenAiChatMessage
+                    {
+                        Role = "tool",
+                        ToolCallId = call.Id,
+                        Name = call.Function.Name,
+                        Content = toolOutput
+                    });
+                }
+
+                continue;
+            }
+
+            string? cutoffNote = FormatFinishReasonNote(pass.FinishReason);
+            if (cutoffNote is not null)
+            {
+                yield return new AiDeltaEvent { Text = cutoffNote };
+                pass.Text.Append(cutoffNote);
+            }
+
+            if (pass.Text.Length > 0)
+            {
+                pendingTurn.Add(new OpenAiChatMessage { Role = "assistant", Content = pass.Text.ToString() });
+                CommitTurnToHistory(pendingTurn);
+            }
+
+            yield return new AiDoneEvent();
+            yield break;
+        }
+
+        if (fellBackToPlainChat)
+        {
+            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct))
+            {
+                yield return fallbackEvent;
             }
         }
     }
@@ -93,21 +221,106 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 
         List<OpenAiChatMessage> messages =
         [
-            new OpenAiChatMessage
-            {
-                Role = "system",
-                Content = "Ти — кар'єрний ШІ-консультант Waterfall. Відповідай українською, стисло й структуровано: розбери вимоги, сильні сторони, можливі ризики та що варто підтягнути кандидату. Якщо вакансій кілька — порівняй їх."
-            },
-            new OpenAiChatMessage
-            {
-                Role = "user",
-                Content = BuildAnalysisPrompt(vacancies)
-            }
+            new OpenAiChatMessage { Role = "system", Content = AnalysisSystemPrompt },
+            new OpenAiChatMessage { Role = "user", Content = BuildAnalysisPrompt(vacancies) }
         ];
 
-        await foreach (AiStreamEvent streamEvent in StreamChatCompletionAsync(messages, apiKey, ct))
+        StreamPassResult pass = new();
+        await foreach (AiStreamEvent streamEvent in StreamSinglePassAsync(messages, apiKey, tools: null, pass, ct))
         {
             yield return streamEvent;
+        }
+
+        string? cutoffNote = FormatFinishReasonNote(pass.FinishReason);
+        if (cutoffNote is not null)
+        {
+            yield return new AiDeltaEvent { Text = cutoffNote };
+        }
+
+        yield return new AiDoneEvent();
+    }
+
+    private async IAsyncEnumerable<AiStreamEvent> SendWithoutToolsAsync(
+        string text,
+        string? apiKey,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        string userPayload = text;
+        if (_history.Count == 0 && _localVacancies is not null)
+        {
+            SearchExecutionResult fallbackSearch = await RunLocalSearchAsync(new SearchVacanciesToolArgs { Search = text }, ct);
+            if (fallbackSearch.Matches.Count > 0)
+            {
+                yield return new AiVacanciesEvent { Items = fallbackSearch.Matches, Exact = true };
+                userPayload = $"{text}\n\nРелевантні вакансії з локальної бази:\n{FormatVacancyListForTool(fallbackSearch.Matches)}";
+            }
+        }
+
+        List<OpenAiChatMessage> pendingTurn = [new OpenAiChatMessage { Role = "user", Content = userPayload }];
+        List<OpenAiChatMessage> messages = BuildChatMessages(pendingTurn);
+        StreamPassResult pass = new();
+
+        await foreach (AiStreamEvent streamEvent in StreamSinglePassAsync(messages, apiKey, tools: null, pass, ct))
+        {
+            yield return streamEvent;
+        }
+
+        string? cutoffNote = FormatFinishReasonNote(pass.FinishReason);
+        if (cutoffNote is not null)
+        {
+            yield return new AiDeltaEvent { Text = cutoffNote };
+            pass.Text.Append(cutoffNote);
+        }
+
+        if (pass.Text.Length > 0)
+        {
+            pendingTurn.Add(new OpenAiChatMessage { Role = "assistant", Content = pass.Text.ToString() });
+            CommitTurnToHistory(pendingTurn);
+        }
+
+        yield return new AiDoneEvent();
+    }
+
+    private List<OpenAiChatMessage> BuildChatMessages(IReadOnlyList<OpenAiChatMessage> pendingTurn)
+    {
+        List<OpenAiChatMessage> messages = new(1 + _history.Count + pendingTurn.Count)
+        {
+            new OpenAiChatMessage { Role = "system", Content = ChatSystemPrompt }
+        };
+        messages.AddRange(_history);
+        messages.AddRange(pendingTurn);
+        return messages;
+    }
+
+    private void CommitTurnToHistory(IReadOnlyList<OpenAiChatMessage> turnMessages)
+    {
+        _history.AddRange(turnMessages);
+        if (_history.Count <= MaxHistoryMessages)
+        {
+            return;
+        }
+
+        // Обрізаємо блоками по межі user-повідомлення, щоб не залишати осиротілих tool-відповідей
+        // і не зсувати префікс кешу на кожному ході.
+        int cut = Math.Min(TrimChunkSize, _history.Count - 2);
+        while (cut < _history.Count - 1 && !string.Equals(_history[cut].Role, "user", StringComparison.Ordinal))
+        {
+            cut++;
+        }
+
+        if (cut > 0 && cut < _history.Count)
+        {
+            _history.RemoveRange(0, cut);
+        }
+    }
+
+    private void ResetToolSupportIfConfigChanged()
+    {
+        string fingerprint = $"{_config.BaseUrl.AbsoluteUri}|{_config.Model}";
+        if (!string.Equals(_lastConfigFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            _lastConfigFingerprint = fingerprint;
+            _toolsSupported = true;
         }
     }
 
@@ -132,9 +345,11 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         }
     }
 
-    private async IAsyncEnumerable<AiStreamEvent> StreamChatCompletionAsync(
+    private async IAsyncEnumerable<AiStreamEvent> StreamSinglePassAsync(
         IReadOnlyList<OpenAiChatMessage> messages,
         string? apiKey,
+        IReadOnlyList<OpenAiToolDefinition>? tools,
+        StreamPassResult result,
         [EnumeratorCancellation] CancellationToken ct)
     {
         Uri endpoint = new(_config.BaseUrl, "chat/completions");
@@ -142,7 +357,9 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         {
             Model = _config.Model,
             Messages = messages,
-            Stream = true
+            Stream = true,
+            Tools = tools,
+            ToolChoice = tools is not null ? "auto" : null
         };
 
         using HttpRequestMessage request = new(HttpMethod.Post, endpoint)
@@ -184,11 +401,22 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             if (!response.IsSuccessStatusCode)
             {
                 string? providerMsg = await TryReadProviderErrorAsync(response, ct);
+                if (tools is not null &&
+                    response.StatusCode == HttpStatusCode.BadRequest &&
+                    providerMsg is not null &&
+                    (providerMsg.Contains("tool", StringComparison.OrdinalIgnoreCase) ||
+                     providerMsg.Contains("function", StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new ToolCallingNotSupportedException(providerMsg);
+                }
+
                 throw BuildProviderException(response.StatusCode, providerMsg);
             }
 
+            Dictionary<int, ToolCallAccumulator> toolAccumulators = [];
             using Stream stream = await response.Content.ReadAsStreamAsync(ct);
             SseParser<string> parser = SseParser.Create(stream);
+
             await foreach (SseItem<string> item in parser.EnumerateAsync(ct))
             {
                 string data = item.Data.Trim();
@@ -212,22 +440,114 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                     continue;
                 }
 
-                string? content = chunk?.Choices is { Count: > 0 } choices ? choices[0].Delta?.Content : null;
+                OpenAiStreamChoice? choice = chunk?.Choices is { Count: > 0 } choices ? choices[0] : null;
+                if (choice is null)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(choice.FinishReason))
+                {
+                    result.FinishReason = choice.FinishReason;
+                }
+
+                if (choice.Delta?.ToolCalls is { Count: > 0 } toolDeltas)
+                {
+                    foreach (OpenAiStreamToolCallDelta delta in toolDeltas)
+                    {
+                        if (!toolAccumulators.TryGetValue(delta.Index, out ToolCallAccumulator? acc))
+                        {
+                            acc = new ToolCallAccumulator(delta.Index);
+                            toolAccumulators[delta.Index] = acc;
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(delta.Id)) acc.Id = delta.Id;
+                        if (!string.IsNullOrWhiteSpace(delta.Function?.Name)) acc.Name = delta.Function.Name;
+                        if (!string.IsNullOrEmpty(delta.Function?.Arguments)) acc.Arguments.Append(delta.Function.Arguments);
+                    }
+                }
+
+                string? content = choice.Delta?.Content;
                 if (!string.IsNullOrEmpty(content))
                 {
+                    result.Text.Append(content);
                     yield return new AiDeltaEvent { Text = content };
                 }
             }
-        }
 
-        yield return new AiDoneEvent();
+            foreach (ToolCallAccumulator acc in toolAccumulators.Values.OrderBy(a => a.Index))
+            {
+                if (!string.IsNullOrWhiteSpace(acc.Name))
+                {
+                    result.ToolCalls.Add(new OpenAiToolCall
+                    {
+                        Id = string.IsNullOrWhiteSpace(acc.Id) ? $"call_{acc.Index}" : acc.Id,
+                        Type = "function",
+                        Function = new OpenAiToolCallFunction
+                        {
+                            Name = acc.Name,
+                            Arguments = acc.Arguments.Length == 0 ? "{}" : acc.Arguments.ToString()
+                        }
+                    });
+                }
+            }
+        }
     }
 
-    private async Task<IReadOnlyList<VacancyDto>> FindRelevantLocalVacanciesAsync(string prompt, CancellationToken ct)
+    private async Task<(string ToolOutput, AiVacanciesEvent? VacanciesEvent)> ExecuteToolCallAsync(
+        OpenAiToolCall call,
+        CancellationToken ct)
+    {
+        if (!string.Equals(call.Function.Name, SearchToolName, StringComparison.OrdinalIgnoreCase))
+        {
+            return ($"Невідомий інструмент «{call.Function.Name}».", null);
+        }
+
+        SearchVacanciesToolArgs args;
+        try
+        {
+            args = JsonSerializer.Deserialize(call.Function.Arguments, Json.SearchVacanciesToolArgs)
+                ?? new SearchVacanciesToolArgs();
+        }
+        catch (JsonException)
+        {
+            args = new SearchVacanciesToolArgs();
+        }
+
+        SearchExecutionResult searchResult = await RunLocalSearchAsync(args, ct);
+        if (searchResult.Matches.Count == 0)
+        {
+            return ("У локальній базі не знайдено вакансій за цими критеріями.", null);
+        }
+
+        AiVacanciesEvent vacanciesEvent = new()
+        {
+            Items = searchResult.Matches,
+            Exact = searchResult.Exact,
+            Relaxed = searchResult.Relaxed,
+            Disclaimer = searchResult.Exact
+                ? null
+                : "Точних збігів у локальній базі не знайдено — показано найближчі варіанти зі зняттям частини обмежень."
+        };
+
+        StringBuilder sb = new();
+        if (!searchResult.Exact && searchResult.Relaxed.Count > 0)
+        {
+            sb.Append("Увага: точних збігів немає; знято фільтри: ")
+                .Append(string.Join(", ", searchResult.Relaxed))
+                .AppendLine(".");
+        }
+
+        sb.AppendLine($"Знайдено вакансій ({searchResult.Matches.Count}):");
+        sb.Append(FormatVacancyListForTool(searchResult.Matches));
+        return (sb.ToString(), vacanciesEvent);
+    }
+
+    private async Task<SearchExecutionResult> RunLocalSearchAsync(SearchVacanciesToolArgs args, CancellationToken ct)
     {
         if (_localVacancies is null)
         {
-            return Array.Empty<VacancyDto>();
+            return new SearchExecutionResult([], Exact: true, []);
         }
 
         IReadOnlyList<VacancyDto> all;
@@ -237,70 +557,204 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         }
         catch
         {
-            return Array.Empty<VacancyDto>();
+            return new SearchExecutionResult([], Exact: true, []);
         }
 
         if (all.Count == 0)
         {
-            return Array.Empty<VacancyDto>();
+            return new SearchExecutionResult([], Exact: true, []);
         }
 
-        string[] tokens = prompt
-            .Split([' ', '\t', '\r', '\n', ',', '.', '!', '?', ';', ':', '(', ')', '/', '\\', '"', '\''], StringSplitOptions.RemoveEmptyEntries)
-            .Where(t => t.Length >= 2)
+        int limit = Math.Clamp(args.Limit ?? DefaultSearchLimit, 1, MaxSearchLimit);
+        WorkFormat? workFormat = ParseWorkFormat(args.WorkFormat);
+        decimal? minSalary = args.MinSalary is > 0 ? args.MinSalary : null;
+        decimal? maxSalary = args.MaxSalary is > 0 ? args.MaxSalary : null;
+        int? maxExp = args.MaxExperienceMonths is >= 0 ? args.MaxExperienceMonths : null;
+        string? location = string.IsNullOrWhiteSpace(args.Location) ? null : args.Location.Trim();
+        string? search = string.IsNullOrWhiteSpace(args.Search) ? null : args.Search.Trim();
+        List<string> skills = args.Skills?
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .ToList() ?? [];
 
-        if (tokens.Length == 0)
+        List<VacancyDto> exact = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+        if (exact.Count > 0)
         {
-            return all.Take(MaxContextVacancies).ToList();
+            return new SearchExecutionResult(exact, Exact: true, []);
         }
 
-        List<(VacancyDto Vacancy, int Score)> scored = [];
+        // Послаблюємо вторинні критерії по черзі (US-005 AC-3), зберігаючи суть запиту (skills/search).
+        List<string> relaxed = [];
+        if (minSalary is not null)
+        {
+            minSalary = null;
+            relaxed.Add("min_salary");
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
+        }
+
+        if (maxSalary is not null)
+        {
+            maxSalary = null;
+            relaxed.Add("max_salary");
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
+        }
+
+        if (maxExp is not null)
+        {
+            maxExp = null;
+            relaxed.Add("max_experience_months");
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
+        }
+
+        if (workFormat is not null)
+        {
+            workFormat = null;
+            relaxed.Add("work_format");
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
+        }
+
+        if (location is not null)
+        {
+            location = null;
+            relaxed.Add("location");
+            List<VacancyDto> attempt = FilterAndRank(all, search, skills, workFormat, minSalary, maxSalary, maxExp, location, limit);
+            if (attempt.Count > 0) return new SearchExecutionResult(attempt, Exact: false, relaxed);
+        }
+
+        return new SearchExecutionResult([], Exact: true, []);
+    }
+
+    private static List<VacancyDto> FilterAndRank(
+        IReadOnlyList<VacancyDto> all,
+        string? search,
+        IReadOnlyList<string> skills,
+        WorkFormat? workFormat,
+        decimal? minSalaryUsd,
+        decimal? maxSalaryUsd,
+        int? maxExperienceMonths,
+        string? location,
+        int limit)
+    {
+        List<(VacancyDto Vacancy, int Score)> matches = [];
+        string[] searchWords = string.IsNullOrWhiteSpace(search)
+            ? []
+            : search.Split([' ', ',', '/', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
         foreach (VacancyDto v in all)
         {
-            int score = 0;
-            foreach (string token in tokens)
+            if (workFormat is { } wf && v.WorkFormat != wf)
             {
-                if (!string.IsNullOrEmpty(v.Title) && v.Title.Contains(token, StringComparison.OrdinalIgnoreCase)) score += 3;
-                if (v.Skills is not null && v.Skills.Any(s => s.Contains(token, StringComparison.OrdinalIgnoreCase))) score += 3;
-                if (!string.IsNullOrEmpty(v.Category) && v.Category.Contains(token, StringComparison.OrdinalIgnoreCase)) score += 2;
-                if (!string.IsNullOrEmpty(v.Location) && v.Location.Contains(token, StringComparison.OrdinalIgnoreCase)) score += 2;
-                if (!string.IsNullOrEmpty(v.Company) && v.Company.Contains(token, StringComparison.OrdinalIgnoreCase)) score += 1;
+                continue;
             }
 
-            if (score > 0)
+            if (minSalaryUsd is { } minSal)
             {
-                scored.Add((v, score));
+                decimal usd = VacancyFilterEngine.ConvertSalary(v, "USD");
+                if (usd <= 0m || usd < minSal)
+                {
+                    continue;
+                }
             }
+
+            if (maxSalaryUsd is { } maxSal)
+            {
+                decimal usd = VacancyFilterEngine.ConvertSalary(v, "USD");
+                if (usd <= 0m || usd > maxSal)
+                {
+                    continue;
+                }
+            }
+
+            if (maxExperienceMonths is { } maxExp)
+            {
+                if (v.ExperienceMonths is not int expMonths || expMonths > maxExp)
+                {
+                    continue;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(location) &&
+                !MatchesLocation(v, location))
+            {
+                continue;
+            }
+
+            int score = 0;
+            if (skills.Count > 0)
+            {
+                int matchedSkills = skills.Count(skill => VacancyFilterEngine.ContainsWord(v, skill, titleOnly: false, includeLocationFields: false));
+                if (matchedSkills == 0)
+                {
+                    continue;
+                }
+
+                score += matchedSkills * 4;
+            }
+
+            if (searchWords.Length > 0)
+            {
+                int matchedWords = searchWords.Count(word => VacancyFilterEngine.ContainsWord(v, word, titleOnly: false, includeLocationFields: true));
+                if (matchedWords == 0 && skills.Count == 0)
+                {
+                    continue;
+                }
+
+                score += matchedWords * 2;
+            }
+
+            if (v.SalaryMin.HasValue || v.SalaryMax.HasValue)
+            {
+                score += 1;
+            }
+
+            matches.Add((v, score));
         }
 
-        return scored
-            .OrderByDescending(x => x.Score)
-            .Take(MaxContextVacancies)
-            .Select(x => x.Vacancy)
+        return matches
+            .OrderByDescending(m => m.Score)
+            .ThenByDescending(m => m.Vacancy.PublishedAt)
+            .Take(limit)
+            .Select(m => m.Vacancy)
             .ToList();
     }
 
-    private static string BuildChatSystemPrompt(IReadOnlyList<VacancyDto> localVacancies)
+    private static bool MatchesLocation(VacancyDto v, string location)
+    {
+        if (!string.IsNullOrWhiteSpace(v.Location) && v.Location.Contains(location, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(v.FullAddress) && v.FullAddress.Contains(location, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static WorkFormat? ParseWorkFormat(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "remote" => WorkFormat.Remote,
+        "hybrid" => WorkFormat.Hybrid,
+        "office" => WorkFormat.Office,
+        _ => null
+    };
+
+    private static string FormatVacancyListForTool(IReadOnlyList<VacancyDto> vacancies)
     {
         StringBuilder sb = new();
-        sb.AppendLine("Ти — ШІ-консультант з пошуку роботи Waterfall (працюєш у локальному офлайн-режимі без сервера).");
-        sb.AppendLine("Відповідай українською мовою, лаконічно й по суті. Не вигадуй вакансії, яких немає в переліку нижче.");
-
-        if (localVacancies.Count == 0)
+        for (int i = 0; i < vacancies.Count; i++)
         {
-            sb.AppendLine("У локальній базі зараз не знайдено вакансій за ключовими словами запиту — дай загальну кар'єрну пораду або запропонуй зібрати вакансії у вкладці «Каталог».");
-            return sb.ToString();
+            sb.Append(i + 1).Append(". ").AppendLine(FormatVacancySummary(vacancies[i]));
         }
 
-        sb.AppendLine("Ось релевантні вакансії з локальної бази користувача:");
-        for (int i = 0; i < localVacancies.Count; i++)
-        {
-            sb.Append(i + 1).Append(". ").AppendLine(FormatVacancySummary(localVacancies[i]));
-        }
-
-        return sb.ToString();
+        return sb.ToString().TrimEnd();
     }
 
     private static string BuildAnalysisPrompt(IReadOnlyList<VacancyDto> vacancies)
@@ -330,9 +784,11 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         List<string> parts = [v.Title];
         if (!string.IsNullOrWhiteSpace(v.Company)) parts.Add($"компанія: {v.Company}");
         if (!string.IsNullOrWhiteSpace(v.Location)) parts.Add($"локація: {v.Location}");
+        if (v.WorkFormat != WorkFormat.None) parts.Add($"формат: {v.WorkFormat}");
         string? salary = FormatSalary(v);
         if (salary is not null) parts.Add($"зарплата: {salary}");
         if (!string.IsNullOrWhiteSpace(v.Experience)) parts.Add($"досвід: {v.Experience}");
+        else if (v.ExperienceMonths is int months) parts.Add($"досвід: {months} міс.");
         if (v.Skills is { Count: > 0 }) parts.Add($"навички: {string.Join(", ", v.Skills.Take(8))}");
         return string.Join(" | ", parts);
     }
@@ -349,6 +805,13 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             _ => null
         };
     }
+
+    private static string? FormatFinishReasonNote(string? finishReason) => finishReason?.Trim().ToLowerInvariant() switch
+    {
+        "length" => "\n\n*(Відповідь обрізано через ліміт довжини моделі.)*",
+        "content_filter" or "safety" or "recitation" => "\n\n*(Відповідь зупинено фільтром безпеки провайдера ШІ.)*",
+        _ => null
+    };
 
     private static async Task<string?> TryReadProviderErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
@@ -388,4 +851,26 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
                 : $"Провайдер ШІ повернув помилку {(int)status}.",
             AiConsultantException.LlmUnavailableCode)
     };
+
+    private sealed record SearchExecutionResult(
+        IReadOnlyList<VacancyDto> Matches,
+        bool Exact,
+        IReadOnlyList<string> Relaxed);
+
+    private sealed class StreamPassResult
+    {
+        public StringBuilder Text { get; } = new();
+        public List<OpenAiToolCall> ToolCalls { get; } = [];
+        public string? FinishReason { get; set; }
+    }
+
+    private sealed class ToolCallAccumulator(int index)
+    {
+        public int Index { get; } = index;
+        public string? Id { get; set; }
+        public string? Name { get; set; }
+        public StringBuilder Arguments { get; } = new();
+    }
+
+    private sealed class ToolCallingNotSupportedException(string message) : Exception(message);
 }

@@ -153,7 +153,7 @@ public sealed partial class OfflineSiteCollector : IOfflineSiteCollector, IDispo
 
         foreach (XElement item in doc.Descendants("item"))
         {
-            string rawTitle = item.Element("title")?.Value?.Trim() ?? string.Empty;
+            string rawTitle = DecodePlainText(item.Element("title")?.Value);
             string link = item.Element("link")?.Value?.Trim() ?? string.Empty;
             string description = StripHtml(item.Element("description")?.Value);
             string pubDateText = item.Element("pubDate")?.Value?.Trim() ?? string.Empty;
@@ -266,7 +266,7 @@ public sealed partial class OfflineSiteCollector : IOfflineSiteCollector, IDispo
             return;
         }
 
-        string title = GetString(el, "title") ?? string.Empty;
+        string title = DecodePlainText(GetString(el, "title"));
         string url = GetString(el, "url") ?? string.Empty;
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(url))
         {
@@ -274,7 +274,7 @@ public sealed partial class OfflineSiteCollector : IOfflineSiteCollector, IDispo
         }
 
         string company = el.TryGetProperty("hiringOrganization", out JsonElement org)
-            ? GetString(org, "name") ?? "Не вказано"
+            ? DecodePlainText(GetString(org, "name"), "Не вказано")
             : "Не вказано";
         string description = StripHtml(GetString(el, "description"));
         string category = GetString(el, "occupationalCategory") ?? "Інше";
@@ -317,6 +317,19 @@ public sealed partial class OfflineSiteCollector : IOfflineSiteCollector, IDispo
             ? val.GetString()
             : null;
 
+    private static string DecodePlainText(string? raw, string fallback = "")
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        // DOU RSS кодує HTML-сутності двічі («&amp;nbsp;»), тож після XDocument лишається «&nbsp;».
+        string decoded = WebUtility.HtmlDecode(raw).Replace('\u00A0', ' ');
+        string collapsed = MultiSpaceRegex().Replace(decoded, " ").Trim();
+        return string.IsNullOrEmpty(collapsed) ? fallback : collapsed;
+    }
+
     private static string StripHtml(string? html)
     {
         if (string.IsNullOrWhiteSpace(html))
@@ -325,7 +338,7 @@ public sealed partial class OfflineSiteCollector : IOfflineSiteCollector, IDispo
         }
 
         string noTags = HtmlTagRegex().Replace(html, " ");
-        string decoded = WebUtility.HtmlDecode(noTags);
+        string decoded = WebUtility.HtmlDecode(noTags).Replace('\u00A0', ' ');
         return MultiSpaceRegex().Replace(decoded, " ").Trim();
     }
 

@@ -13,6 +13,7 @@ using Waterfall.Client.Models.Ai;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
 using Waterfall.Client.ViewModels;
+using Waterfall.Repository.Entities;
 using Xunit;
 
 namespace Waterfall.Client.Tests;
@@ -105,7 +106,7 @@ public class OfflineModeAndByokAiTests
     }
 
     [Fact]
-    public async Task DirectOpenAiConsultantService_StreamsDeltasWithLocalVacanciesAndConversationHistory()
+    public async Task DirectOpenAiConsultantService_ToolCallsSearchVacancies_PreservesStaticPrefixForPromptCaching()
     {
         RecordingHandler handler = new();
         InMemoryLocalAiConfigStore config = new();
@@ -113,51 +114,284 @@ public class OfflineModeAndByokAiTests
 
         InMemoryLocalVacancies localVacancies = new(
         [
-            new VacancyDto { Id = Guid.NewGuid(), Title = "Senior Python Engineer", Company = "TechCorp", Skills = ["Python", "Django"], SalaryMin = 4500, Currency = "USD" },
-            new VacancyDto { Id = Guid.NewGuid(), Title = "Accountant", Company = "FinCo", Skills = ["Excel"] }
+            new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                Title = "Junior Python Developer",
+                Company = "TechCorp",
+                Skills = ["Python", "Django"],
+                WorkFormat = WorkFormat.Remote,
+                ExperienceMonths = 6,
+                SalaryMin = 1500,
+                Currency = "USD"
+            },
+            new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                Title = "Senior Python Architect",
+                Company = "OfficeCorp",
+                Skills = ["Python"],
+                WorkFormat = WorkFormat.Office,
+                ExperienceMonths = 60,
+                SalaryMin = 5000,
+                Currency = "USD"
+            },
+            new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                Title = "Accountant",
+                Company = "FinCo",
+                Skills = ["Excel"],
+                WorkFormat = WorkFormat.Office,
+                SalaryMin = 800,
+                Currency = "USD"
+            }
         ]);
 
         using HttpClient http = new(handler);
         DirectOpenAiConsultantService service = new(http, config, localVacancies);
 
-        handler.NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
+        int callCount = 0;
+        handler.NextResponse = () =>
         {
-            Content = new StringContent(
-                "data: {\"choices\":[{\"delta\":{\"content\":\"Знайдено \"}}]}\n\n" +
-                "data: {\"choices\":[{\"delta\":{\"content\":\"Python вакансію.\"}}]}\n\n" +
-                "data: [DONE]\n\n",
-                Encoding.UTF8,
-                "text/event-stream")
+            callCount++;
+            return callCount switch
+            {
+                // Turn 1, pass 1: LLM invokes search_vacancies tool
+                1 => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"search_vacancies\",\"arguments\":\"{\\\"skills\\\":[\\\"Python\\\"],\\\"work_format\\\":\\\"remote\\\",\\\"max_experience_months\\\":12,\\\"min_salary\\\":1000}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                },
+                // Turn 1, pass 2: LLM streams grounded answer after receiving tool result
+                2 => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Знайдено \"}}]}\n\n" +
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Junior Python Developer.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                },
+                // Turn 2: follow-up answered directly without calling search_vacancies again
+                _ => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Вона найкраще підходить для джуніора.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                }
+            };
+        };
+
+        List<AiStreamEvent> turn1Events = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Віддалена робота на Python для джуніора від $1000"))
+        {
+            turn1Events.Add(e);
+        }
+
+        AiVacanciesEvent vacanciesEvent = Assert.Single(turn1Events.OfType<AiVacanciesEvent>());
+        Assert.True(vacanciesEvent.Exact);
+        Assert.Equal("Junior Python Developer", Assert.Single(vacanciesEvent.Items).Title);
+        Assert.Equal("Знайдено Junior Python Developer.", string.Concat(turn1Events.OfType<AiDeltaEvent>().Select(d => d.Text)));
+        Assert.Single(turn1Events.OfType<AiDoneEvent>());
+
+        // Turn 2 follow-up: 1 LLM call, no duplicate vacancy cards, byte-identical static system prompt & history prefix!
+        List<AiStreamEvent> turn2Events = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Яка з них найцікавіша?"))
+        {
+            turn2Events.Add(e);
+        }
+
+        Assert.Empty(turn2Events.OfType<AiVacanciesEvent>());
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.DoesNotContain("max_tokens", handler.Requests[0].Body);
+
+        JsonElement req2Messages = JsonDocument.Parse(handler.Requests[1].Body!).RootElement.GetProperty("messages");
+        JsonElement req3Messages = JsonDocument.Parse(handler.Requests[2].Body!).RootElement.GetProperty("messages");
+        // Every message in pass 2 (system + user + assistant tool_call + tool result) is byte-identical in turn 2's prefix!
+        for (int i = 0; i < req2Messages.GetArrayLength(); i++)
+        {
+            Assert.Equal(req2Messages[i].GetRawText(), req3Messages[i].GetRawText());
+        }
+
+        // ResetConversation clears history cleanly.
+        service.ResetConversation();
+        await foreach (var _ in service.SendMessageAsync("Новий діалог")) { }
+        JsonElement req4Messages = JsonDocument.Parse(handler.Requests[3].Body!).RootElement.GetProperty("messages");
+        Assert.Equal(2, req4Messages.GetArrayLength()); // only static system + new user message
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_RelaxesSecondaryFiltersAndReportsNonStopFinishReason()
+    {
+        RecordingHandler handler = new();
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "sk-test-token");
+
+        InMemoryLocalVacancies localVacancies = new(
+        [
+            new VacancyDto
+            {
+                Id = Guid.NewGuid(),
+                Title = "Python Backend Developer",
+                Company = "Startup",
+                Skills = ["Python"],
+                WorkFormat = WorkFormat.Remote,
+                SalaryMin = 1200,
+                Currency = "USD"
+            }
+        ]);
+
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config, localVacancies);
+
+        int call = 0;
+        handler.NextResponse = () =>
+        {
+            call++;
+            return call == 1
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"search_vacancies\",\"arguments\":\"{\\\"skills\\\":[\\\"Python\\\"],\\\"min_salary\\\":9000}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Часткова відповідь\"},\"finish_reason\":\"length\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                };
         };
 
         List<AiStreamEvent> events = [];
-        await foreach (AiStreamEvent e in service.SendMessageAsync("Хочу Python роботу"))
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Python від $9000"))
         {
             events.Add(e);
         }
 
-        AiVacanciesEvent vacanciesEvent = Assert.Single(events.OfType<AiVacanciesEvent>());
-        Assert.Equal("Senior Python Engineer", Assert.Single(vacanciesEvent.Items).Title);
+        AiVacanciesEvent relaxedEvent = Assert.Single(events.OfType<AiVacanciesEvent>());
+        Assert.False(relaxedEvent.Exact);
+        Assert.Contains("min_salary", relaxedEvent.Relaxed);
+        Assert.Equal("Python Backend Developer", Assert.Single(relaxedEvent.Items).Title);
+
         string text = string.Concat(events.OfType<AiDeltaEvent>().Select(d => d.Text));
-        Assert.Equal("Знайдено Python вакансію.", text);
-        Assert.Single(events.OfType<AiDoneEvent>());
+        Assert.Contains("Часткова відповідь", text);
+        Assert.Contains("ліміт довжини", text);
+    }
 
-        RecordingHandler.RecordedRequest firstReq = Assert.Single(handler.Requests);
-        Assert.Equal("https://openrouter.ai/api/v1/chat/completions", firstReq.Uri);
-        Assert.Equal("Bearer sk-test-token", firstReq.Authorization);
-        Assert.Contains("Senior Python Engineer", firstReq.Body);
+    [Fact]
+    public async Task DirectOpenAiConsultantService_WhenProviderRejectsTools_FallsBackToPlainChat()
+    {
+        RecordingHandler handler = new();
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("http://localhost:11434/v1", "tiny-local-model", "");
+        InMemoryLocalVacancies localVacancies = new(
+        [
+            new VacancyDto { Id = Guid.NewGuid(), Title = "Go Engineer", Company = "CloudCo", Skills = ["Go"] }
+        ]);
 
-        // Second turn includes previous assistant response in history; ResetConversation clears it.
-        await foreach (var _ in service.SendMessageAsync("А яка там зарплата?")) { }
-        string secondTurnMessages = string.Join('\n', JsonDocument.Parse(handler.Requests[1].Body!)
-            .RootElement.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("content").GetString()));
-        Assert.Contains("Знайдено Python вакансію.", secondTurnMessages);
+        using HttpClient http = new(handler);
+        DirectOpenAiConsultantService service = new(http, config, localVacancies);
 
-        service.ResetConversation();
-        await foreach (var _ in service.SendMessageAsync("Новий діалог")) { }
-        string thirdTurnMessages = string.Join('\n', JsonDocument.Parse(handler.Requests[2].Body!)
-            .RootElement.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("content").GetString()));
-        Assert.DoesNotContain("Знайдено Python вакансію.", thirdTurnMessages);
+        int call = 0;
+        handler.NextResponse = () =>
+        {
+            call++;
+            return call == 1
+                ? new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"This model does not support tools."}}""", Encoding.UTF8, "application/json")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Відповідь без інструментів.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                        Encoding.UTF8,
+                        "text/event-stream")
+                };
+        };
+
+        List<AiStreamEvent> events = [];
+        await foreach (AiStreamEvent e in service.SendMessageAsync("Go вакансії"))
+        {
+            events.Add(e);
+        }
+
+        Assert.Equal("Відповідь без інструментів.", string.Concat(events.OfType<AiDeltaEvent>().Select(d => d.Text)));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Contains("\"tools\"", handler.Requests[0].Body);
+        Assert.DoesNotContain("\"tools\"", handler.Requests[1].Body);
+    }
+
+    [Fact]
+    public async Task AIConsultantViewModel_StopStreamingCommand_CancelsActiveStreamAndKeepsPartialReply()
+    {
+        FakeGateway gateway = new();
+        InMemoryApiEndpointStore endpointStore = new(new Uri("http://localhost:3000"));
+        endpointStore.SetOfflineMode(true);
+        InMemoryLocalAiConfigStore aiConfig = new();
+        await aiConfig.SaveAsync("https://openrouter.ai/api/v1", "google/gemini-2.5-flash", "sk-live");
+
+        TaskCompletionSource firstChunkSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellableOfflineAi fakeOfflineAi = new(firstChunkSent);
+
+        AIConsultantViewModel vm = new(
+            gateway,
+            new WeakReferenceMessenger(),
+            apiEndpointStore: endpointStore,
+            localAiConfig: aiConfig,
+            offlineAi: fakeOfflineAi);
+
+        vm.InputText = "Розкажи детально";
+        Task sendTask = vm.SendMessageCommand.ExecuteAsync(null);
+        await firstChunkSent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(vm.IsThinking);
+        Assert.False(vm.IsNotThinking);
+
+        vm.StopStreamingCommand.Execute(null);
+        await sendTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(vm.IsThinking);
+        Assert.True(vm.IsNotThinking);
+        Assert.Equal("Початок відповіді...", vm.Messages.Last().Text);
+    }
+
+    [Fact]
+    public void OfflineSiteCollector_ParseDouRss_DecodesDoubleEncodedNbspEntities()
+    {
+        const string rss = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <rss version="2.0">
+              <channel>
+                <item>
+                  <title>Senior .NET, до&amp;nbsp;$3500 в Genesis&amp;nbsp;Tech, Київ</title>
+                  <link>https://jobs.dou.ua/companies/genesis/vacancies/12345/</link>
+                  <description>&lt;p&gt;Опис&amp;nbsp;вакансії&lt;/p&gt;</description>
+                  <pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>
+                </item>
+              </channel>
+            </rss>
+            """;
+
+        IReadOnlyList<VacancyDto> parsed = OfflineSiteCollector.ParseDouRss(rss, ".NET");
+
+        VacancyDto vacancy = Assert.Single(parsed);
+        Assert.Equal("Senior .NET, до $3500", vacancy.Title);
+        Assert.Equal("Genesis Tech", vacancy.Company);
+        Assert.DoesNotContain("&nbsp;", vacancy.Title);
+        Assert.DoesNotContain("&nbsp;", vacancy.Description);
     }
 
     [Fact]
@@ -267,6 +501,28 @@ public class OfflineModeAndByokAiTests
         await vm.ClearLocalAiConfigCommand.ExecuteAsync(null);
         Assert.False(vm.HasSavedAiApiKey);
         Assert.Null(await aiConfig.GetApiKeyAsync());
+    }
+
+    private sealed class CancellableOfflineAi(TaskCompletionSource firstChunkSent) : IOfflineAiConsultantService
+    {
+        public async IAsyncEnumerable<AiStreamEvent> SendMessageAsync(
+            string text,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            yield return new AiDeltaEvent { Text = "Початок відповіді..." };
+            firstChunkSent.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        }
+
+        public async IAsyncEnumerable<AiStreamEvent> AnalyzeVacanciesAsync(
+            IReadOnlyList<VacancyDto> vacancies,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public void ResetConversation() { }
     }
 
     private sealed class StubNavigation : INavigationService

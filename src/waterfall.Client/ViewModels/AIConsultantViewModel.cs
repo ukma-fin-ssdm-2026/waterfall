@@ -187,11 +187,14 @@ public partial class AIConsultantViewModel : ObservableObject
     public partial string InputText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotThinking))]
     [NotifyPropertyChangedFor(nameof(StatusHint))]
     [NotifyCanExecuteChangedFor(nameof(SendMessageCommand))]
     [NotifyCanExecuteChangedFor(nameof(AnalyzeVacancyCommand))]
     [NotifyCanExecuteChangedFor(nameof(AnalyzeVacanciesCommand))]
     public partial bool IsThinking { get; set; }
+
+    public bool IsNotThinking => !IsThinking;
 
     public string StatusHint => IsThinking ? "ШІ-консультант аналізує базу вакансій..." : string.Empty;
 
@@ -205,9 +208,13 @@ public partial class AIConsultantViewModel : ObservableObject
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     /// <summary>
-    /// Зупиняє поточний потік, коли користувач іде зі сторінки або очищає чат.
+    /// Зупиняє поточний потік, коли користувач іде зі сторінки, натискає «Зупинити» або очищає чат.
     /// </summary>
     public void CancelActiveStream() => _streamCts?.Cancel();
+
+    /// <summary>Команда кнопки «Зупинити» під час стрімінгу відповіді ШІ.</summary>
+    [RelayCommand]
+    private void StopStreaming() => CancelActiveStream();
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendMessageAsync()
@@ -468,6 +475,7 @@ public partial class AIConsultantViewModel : ObservableObject
     {
         CancelActiveStream();
         _offlineAi?.ResetConversation();
+        InputText = string.Empty;
         Guid? session = _sessionId;
         _sessionId = null;
         ResetConversation();
