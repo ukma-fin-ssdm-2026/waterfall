@@ -19,7 +19,8 @@ public class UserPersonalDataDB
     [Required]
     public Guid UserId { get; set; }
 
-    [MaxLength(300)]
+    /// <summary>Зашифроване значення (SEC-001): base64-шифротекст довший за відкритий текст.</summary>
+    [MaxLength(512)]
     public string? Address { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

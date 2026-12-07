@@ -128,6 +128,8 @@ builder.Services.AddHttpClient();
 // builder.Services.AddSingleton<IBrowserFetcher, PlaywrightBrowserFetcher>();
 builder.Services.AddHostedService<JobParserService>();
 builder.Services.AddHostedService<VacancyExpirationService>();
+// Шифрує адреси, збережені до впровадження AES-256 (SEC-001)
+builder.Services.AddHostedService<PersonalDataEncryptionMigrationService>();
 // Пошук на сайтах на запит користувача: черга, прогрес і кеш живуть у пам'яті, тож сервіс один на застосунок
 builder.Services.AddSingleton<ISiteSearchService, SiteSearchService>();
 builder.Services.AddSingleton<ISystemSettingsStore>(sp => new FileSystemSettingsStore(
