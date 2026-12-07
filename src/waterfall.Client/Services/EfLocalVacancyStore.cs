@@ -355,7 +355,7 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
         IsActive = entity.IsActive
     };
 
-    private static VacancyDto MapToDto(ClientVacancyDB entity) => new()
+    internal static VacancyDto MapToDto(ClientVacancyDB entity) => new()
     {
         Id = entity.Id,
         ExternalId = entity.ExternalId,
