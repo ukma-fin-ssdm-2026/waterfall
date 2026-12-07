@@ -81,6 +81,31 @@ internal sealed class FakeGateway : IHttpGatewayService
 
     public List<(string Action, Guid Id)> ToggleCalls { get; } = [];
 
+    /// <summary>Виклики PUT /saved-vacancies/{vacancyId}: (vacancyId, notes).</summary>
+    public List<(Guid VacancyId, string? Notes)> UpdateNotesCalls { get; } = [];
+
+    public Exception? UpdateNotesError { get; set; }
+
+    /// <summary>Власна відповідь сервера, наприклад з іншими нотатками після trim/очищення.</summary>
+    public Func<Guid, string?, SavedVacancyDto>? UpdateNotesHandler { get; set; }
+
+    public Task<SavedVacancyDto> UpdateSavedNotesAsync(Guid vacancyId, string? notes, CancellationToken ct = default)
+    {
+        UpdateNotesCalls.Add((vacancyId, notes));
+        if (UpdateNotesError is not null)
+        {
+            return Task.FromException<SavedVacancyDto>(UpdateNotesError);
+        }
+
+        SavedVacancyDto result = UpdateNotesHandler?.Invoke(vacancyId, notes)
+            ?? new SavedVacancyDto
+            {
+                VacancyId = vacancyId,
+                Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim()
+            };
+        return Task.FromResult(result);
+    }
+
     public Task<PagedResult<VacancyDto>> GetVacanciesAsync(string? search, int page, int pageSize, CancellationToken ct = default)
     {
         CatalogCall call = new(search, page, ct);

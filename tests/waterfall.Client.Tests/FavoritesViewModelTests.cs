@@ -177,4 +177,40 @@ public class FavoritesViewModelTests
         Assert.True(card.HasNotes);
         Assert.Equal("Нотатка: Цікавий проєкт з AI", card.NotesDisplay);
     }
+
+    [Fact]
+    public async Task EditingNote_MarksFavoritesDirty_AndReloadsUpdatedNote()
+    {
+        Guid vacancyId = Guid.NewGuid();
+        _gateway.Saved = () =>
+        [
+            new SavedVacancyDto
+            {
+                Id = vacancyId,
+                SavedAt = T0,
+                Notes = "Old note",
+                Vacancy = new VacancyDto { Id = vacancyId, Title = "ML Engineer", IsSaved = true }
+            }
+        ];
+
+        await _vm.LoadCommand.ExecuteAsync(null);
+        VacancyItemViewModel card = Assert.Single(_vm.Vacancies);
+        await card.EditNotesCommand.ExecuteAsync("New note");
+
+        _gateway.Saved = () =>
+        [
+            new SavedVacancyDto
+            {
+                Id = vacancyId,
+                SavedAt = T0,
+                Notes = "New note",
+                Vacancy = new VacancyDto { Id = vacancyId, Title = "ML Engineer", IsSaved = true }
+            }
+        ];
+        int callsBeforeReload = _gateway.SavedCalls;
+        await _vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.True(_gateway.SavedCalls > callsBeforeReload);
+        Assert.Equal("Нотатка: New note", Assert.Single(_vm.Vacancies).NotesDisplay);
+    }
 }

@@ -459,4 +459,76 @@ public sealed class EfSavedVacancyRepositoryTests : IDisposable
         Assert.DoesNotContain(vac2.Id, foundResult);
         Assert.DoesNotContain(vac3.Id, foundResult);
     }
+
+    [Fact]
+    public async Task UpdateNotesAsync_PersistsNote_AndDoesNotChangeSavedAt()
+    {
+        // Arrange
+        await using WaterfallDbContext db = _fixture.CreateContext();
+        EfSavedVacancyRepository repo = new(db);
+
+        UserDB user = CreateUser();
+        db.Users.Add(user);
+        VacancyDB vac = CreateVacancy("Notes update");
+        db.Vacancies.Add(vac);
+
+        DateTimeOffset savedAt = DateTimeOffset.UtcNow.AddDays(-2);
+        db.SavedVacancies.Add(new SavedVacancyDB
+        {
+            UserId = user.Id,
+            VacancyId = vac.Id,
+            Notes = "Old note",
+            SavedAt = savedAt
+        });
+        await db.SaveChangesAsync();
+
+        // Act
+        SavedVacancyDB? result = await repo.UpdateNotesAsync(vac.Id, user.Id, "  New note  ");
+        await db.SaveChangesAsync();
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal("  New note  ", result.Notes); // сервіс робить trim; репозиторій зберігає як є
+        Assert.NotNull(result.Vacancy);
+        Assert.Equal("Notes update", result.Vacancy.Title);
+
+        await using WaterfallDbContext verifyDb = _fixture.CreateContext();
+        SavedVacancyDB? stored = await verifyDb.SavedVacancies.FindAsync(user.Id, vac.Id);
+        Assert.NotNull(stored);
+        Assert.Equal("  New note  ", stored.Notes);
+        // SQLite зберігає DateTimeOffset з точністю до мілісекунди.
+        Assert.InRange(stored.SavedAt, savedAt.AddMilliseconds(-1), savedAt.AddMilliseconds(1));
+        Assert.Single(verifyDb.SavedVacancies);
+    }
+
+    [Fact]
+    public async Task UpdateNotesAsync_ForOtherUser_ReturnsNull_AndDoesNotChangeNote()
+    {
+        // Arrange
+        await using WaterfallDbContext db = _fixture.CreateContext();
+        EfSavedVacancyRepository repo = new(db);
+
+        UserDB owner = CreateUser();
+        db.Users.Add(owner);
+        VacancyDB vac = CreateVacancy();
+        db.Vacancies.Add(vac);
+        db.SavedVacancies.Add(new SavedVacancyDB
+        {
+            UserId = owner.Id,
+            VacancyId = vac.Id,
+            Notes = "Private note"
+        });
+        await db.SaveChangesAsync();
+
+        // Act
+        SavedVacancyDB? result = await repo.UpdateNotesAsync(vac.Id, Guid.NewGuid(), "Hacked note");
+
+        // Assert
+        Assert.Null(result);
+
+        await using WaterfallDbContext verifyDb = _fixture.CreateContext();
+        SavedVacancyDB? stored = await verifyDb.SavedVacancies.FindAsync(owner.Id, vac.Id);
+        Assert.NotNull(stored);
+        Assert.Equal("Private note", stored.Notes);
+    }
 }
