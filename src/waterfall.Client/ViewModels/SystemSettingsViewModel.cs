@@ -116,7 +116,7 @@ public partial class SystemSettingsViewModel : ObservableObject
 
     /// <summary>Де зберігаються налаштування: на сервері, у файлі поверх appsettings.json.</summary>
     [ObservableProperty]
-    private string _configFilePath = "сервер, src/api/appsettings.Admin.json";
+    private string _configFilePath = "сервер, таблиця SystemSettings";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
