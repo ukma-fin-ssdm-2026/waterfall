@@ -10,65 +10,22 @@ namespace Waterfall.Client.Services;
 /// <summary>
 /// Реалізація <see cref="ILocalSavedVacancyStore"/> поверх EF Core SQLite (<see cref="ClientWaterfallDbContext"/>).
 /// </summary>
-public sealed class EfLocalSavedVacancyStore : ILocalSavedVacancyStore
+public sealed class EfLocalSavedVacancyStore : EfLocalStoreBase, ILocalSavedVacancyStore
 {
-    private readonly IDbContextFactory<ClientWaterfallDbContext>? _contextFactory;
-    private readonly DbContextOptions<ClientWaterfallDbContext>? _options;
     private readonly TimeProvider _timeProvider;
 
     public EfLocalSavedVacancyStore(
         IDbContextFactory<ClientWaterfallDbContext> contextFactory,
         TimeProvider? timeProvider = null)
+        : base(contextFactory)
     {
-        _contextFactory = contextFactory;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public EfLocalSavedVacancyStore(string? databasePath = null, TimeProvider? timeProvider = null)
+        : base(databasePath)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
-
-        if (string.IsNullOrWhiteSpace(databasePath))
-        {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string folder = Path.Combine(appData, "Waterfall");
-            Directory.CreateDirectory(folder);
-            databasePath = Path.Combine(folder, "waterfall_local.db");
-        }
-        else
-        {
-            string? dir = Path.GetDirectoryName(databasePath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-        }
-
-        _options = new DbContextOptionsBuilder<ClientWaterfallDbContext>()
-            .UseSqlite($"Data Source={databasePath};Default Timeout=5")
-            .Options;
-    }
-
-    private ClientWaterfallDbContext CreateContext()
-    {
-        if (_contextFactory is not null)
-        {
-            return _contextFactory.CreateDbContext();
-        }
-
-        if (_options is not null)
-        {
-            return new ClientWaterfallDbContext(_options);
-        }
-
-        throw new InvalidOperationException("EfLocalSavedVacancyStore не ініціалізовано: відсутній DbContext.");
-    }
-
-    private async Task<ClientWaterfallDbContext> CreateInitializedContextAsync(CancellationToken ct)
-    {
-        ClientWaterfallDbContext context = CreateContext();
-        await ClientDatabaseBootstrapper.EnsureInitializedAsync(context, ct).ConfigureAwait(false);
-        return context;
     }
 
     public async Task<IReadOnlyList<LocalSavedVacancyEntry>> GetByOwnerAsync(string ownerKey, CancellationToken ct = default)
@@ -168,6 +125,9 @@ public sealed class EfLocalSavedVacancyStore : ILocalSavedVacancyStore
         }
 
         string? normalizedNotes = NormalizeNotes(notes);
+        // Клієнтський SQLite-конвертер DateTimeOffset втрачає точність нижче секунди,
+        // тож усічення до цілих секунд гарантує збіг після round-trip і зупиняє "вічні" оновлення при синхронізації.
+        DateTimeOffset savedAtTruncated = TruncateToSeconds(savedAt ?? now);
         if (existing is null)
         {
             existing = new ClientSavedVacancyDB
@@ -175,7 +135,7 @@ public sealed class EfLocalSavedVacancyStore : ILocalSavedVacancyStore
                 OwnerKey = ownerKey,
                 VacancyId = vacancyId,
                 Notes = normalizedNotes,
-                SavedAt = savedAt ?? now,
+                SavedAt = savedAtTruncated,
                 LocalUpdatedAt = now,
                 IsSynced = false,
                 IsDeleted = false
@@ -186,11 +146,11 @@ public sealed class EfLocalSavedVacancyStore : ILocalSavedVacancyStore
         {
             if (existing.IsDeleted)
             {
-                existing.SavedAt = savedAt ?? now;
+                existing.SavedAt = savedAtTruncated;
             }
             else if (savedAt.HasValue)
             {
-                existing.SavedAt = savedAt.Value;
+                existing.SavedAt = TruncateToSeconds(savedAt.Value);
             }
 
             if (notes is not null)
@@ -333,13 +293,14 @@ public sealed class EfLocalSavedVacancyStore : ILocalSavedVacancyStore
 
             if (!existingByVacancy.TryGetValue(item.VacancyId, out ClientSavedVacancyDB? local))
             {
+                DateTimeOffset serverSavedAt = TruncateToSeconds(item.SavedAt);
                 db.SavedVacancies.Add(new ClientSavedVacancyDB
                 {
                     OwnerKey = ownerKey,
                     VacancyId = item.VacancyId,
                     Notes = normalizedNotes,
-                    SavedAt = item.SavedAt,
-                    LocalUpdatedAt = item.SavedAt,
+                    SavedAt = serverSavedAt,
+                    LocalUpdatedAt = serverSavedAt,
                     IsSynced = true,
                     IsDeleted = false
                 });
@@ -353,11 +314,12 @@ public sealed class EfLocalSavedVacancyStore : ILocalSavedVacancyStore
                 continue;
             }
 
-            if (local.Notes != normalizedNotes || local.SavedAt != item.SavedAt || local.IsDeleted)
+            DateTimeOffset serverSavedAtTruncated = TruncateToSeconds(item.SavedAt);
+            if (local.Notes != normalizedNotes || TruncateToSeconds(local.SavedAt) != serverSavedAtTruncated || local.IsDeleted)
             {
                 local.Notes = normalizedNotes;
-                local.SavedAt = item.SavedAt;
-                local.LocalUpdatedAt = item.SavedAt;
+                local.SavedAt = serverSavedAtTruncated;
+                local.LocalUpdatedAt = serverSavedAtTruncated;
                 local.IsDeleted = false;
                 updated++;
             }
@@ -466,4 +428,12 @@ public sealed class EfLocalSavedVacancyStore : ILocalSavedVacancyStore
 
     private static string? NormalizeNotes(string? notes) =>
         string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+
+    /// <summary>
+    /// Усічення мітки часу до цілих секунд: клієнтський SQLite-конвертер DateTimeOffset
+    /// втрачає точність нижче секунди, тож без усічення серверна мітка ніколи не збігається
+    /// зі збереженою і синхронізація звітує "оновлено" на кожному прогоні.
+    /// </summary>
+    private static DateTimeOffset TruncateToSeconds(DateTimeOffset value) =>
+        value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));
 }

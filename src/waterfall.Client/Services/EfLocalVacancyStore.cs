@@ -15,61 +15,19 @@ namespace Waterfall.Client.Services;
 /// Реалізація локального сховища вакансій клієнта поверх EF Core SQLite (<see cref="ClientWaterfallDbContext"/>).
 /// Підтримує офлайн-збір, редагування категорій, дедуплікацію та двосторонню синхронізацію із сервером.
 /// </summary>
-public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
+public sealed class EfLocalVacancyStore : EfLocalStoreBase, ILocalVacancyStore
 {
     private const string VacancySyncStateKey = "vacancies";
     private const int MaxSourceUrlLength = 450;
 
-    private readonly IDbContextFactory<ClientWaterfallDbContext>? _contextFactory;
-    private readonly DbContextOptions<ClientWaterfallDbContext>? _options;
-
     public EfLocalVacancyStore(IDbContextFactory<ClientWaterfallDbContext> contextFactory)
+        : base(contextFactory)
     {
-        _contextFactory = contextFactory;
     }
 
     public EfLocalVacancyStore(string? databasePath = null)
+        : base(databasePath)
     {
-        if (string.IsNullOrWhiteSpace(databasePath))
-        {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string folder = Path.Combine(appData, "Waterfall");
-            Directory.CreateDirectory(folder);
-            databasePath = Path.Combine(folder, "waterfall_local.db");
-        }
-        else
-        {
-            string? dir = Path.GetDirectoryName(databasePath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-        }
-
-        _options = new DbContextOptionsBuilder<ClientWaterfallDbContext>()
-            .UseSqlite($"Data Source={databasePath};Default Timeout=5")
-            .Options;
-    }
-
-    private ClientWaterfallDbContext CreateContext()
-    {
-        if (_contextFactory is not null)
-        {
-            return _contextFactory.CreateDbContext();
-        }
-
-        if (_options is not null)
-        {
-            return new ClientWaterfallDbContext(_options);
-        }
-
-        throw new InvalidOperationException("Неможливо створити контекст ClientWaterfallDbContext.");
-    }
-
-    private async Task EnsureInitializedAsync(CancellationToken ct = default)
-    {
-        await using ClientWaterfallDbContext context = CreateContext();
-        await ClientDatabaseBootstrapper.EnsureInitializedAsync(context, ct).ConfigureAwait(false);
     }
 
     public Task<IReadOnlyList<VacancyDto>> GetAllAsync(CancellationToken ct = default) =>
@@ -560,5 +518,4 @@ public sealed class EfLocalVacancyStore : ILocalVacancyStore, IDisposable
         }
     }
 
-    public void Dispose() { }
 }

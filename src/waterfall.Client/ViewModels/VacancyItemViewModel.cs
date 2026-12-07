@@ -1035,13 +1035,14 @@ public partial class VacancyItemViewModel : ObservableObject
             if (updated is null)
             {
                 // Локального рядка немає (збережено з іншого пристрою, знімок ще не стягнуто) — прямий PUT.
+                // Успішний PUT одразу на сервері: нічого очікуваного немає, прапорець не ставимо.
                 SavedVacancyDto saved = await _gateway.UpdateSavedNotesAsync(Id, normalized);
                 Notes = string.IsNullOrWhiteSpace(saved.Notes) ? null : saved.Notes.Trim();
+                _messenger.Send(new VacancySaveChangedMessage(Id, true));
+                return;
             }
-            else
-            {
-                Notes = updated.Notes;
-            }
+
+            Notes = updated.Notes;
         }
         catch (ApiException ex)
         {

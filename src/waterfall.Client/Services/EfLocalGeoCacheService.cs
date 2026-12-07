@@ -13,58 +13,16 @@ namespace Waterfall.Client.Services;
 /// Реалізація локальної бази даних клієнта на базі Entity Framework Core (ClientWaterfallDbContext) та SQLite.
 /// Дзеркальна до серверної бази даних (вакансії, користувачі тощо), але в таблиці координат зберігає прапорець IsSynced.
 /// </summary>
-public class EfLocalGeoCacheService : ILocalGeoCacheService
+public class EfLocalGeoCacheService : EfLocalStoreBase, ILocalGeoCacheService
 {
-    private readonly IDbContextFactory<ClientWaterfallDbContext>? _contextFactory;
-    private readonly DbContextOptions<ClientWaterfallDbContext>? _options;
-
     public EfLocalGeoCacheService(IDbContextFactory<ClientWaterfallDbContext> contextFactory)
+        : base(contextFactory)
     {
-        _contextFactory = contextFactory;
     }
 
     public EfLocalGeoCacheService(string? databasePath = null)
+        : base(databasePath)
     {
-        if (string.IsNullOrWhiteSpace(databasePath))
-        {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string folder = Path.Combine(appData, "Waterfall");
-            Directory.CreateDirectory(folder);
-            databasePath = Path.Combine(folder, "waterfall_local.db");
-        }
-        else
-        {
-            string? dir = Path.GetDirectoryName(databasePath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-        }
-
-        _options = new DbContextOptionsBuilder<ClientWaterfallDbContext>()
-            .UseSqlite($"Data Source={databasePath};Default Timeout=5")
-            .Options;
-    }
-
-    private ClientWaterfallDbContext CreateContext()
-    {
-        if (_contextFactory != null)
-        {
-            return _contextFactory.CreateDbContext();
-        }
-
-        if (_options != null)
-        {
-            return new ClientWaterfallDbContext(_options);
-        }
-
-        throw new InvalidOperationException("Неможливо створити контекст ClientWaterfallDbContext.");
-    }
-
-    private async Task EnsureInitializedAsync(CancellationToken ct = default)
-    {
-        await using ClientWaterfallDbContext context = CreateContext();
-        await ClientDatabaseBootstrapper.EnsureInitializedAsync(context, ct).ConfigureAwait(false);
     }
 
     public Task<(double Latitude, double Longitude)?> GetCoordinatesAsync(string address, CancellationToken ct = default)

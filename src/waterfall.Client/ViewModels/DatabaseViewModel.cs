@@ -45,7 +45,6 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     private readonly List<VacancyDto> _allVacancies = [];
     private List<VacancyDto> _filteredDtos = [];
     private readonly HashSet<Guid> _viewedIds = [];
-    private HashSet<Guid> _localSavedIds = [];
     private readonly ILocalSavedVacancyStore? _savedStore;
     private readonly ISavedFavoritesSyncService? _favoritesSync;
     private readonly ConcurrentDictionary<Guid, double?> _distanceCache = new();
@@ -109,11 +108,11 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         {
             if (message.IsSaved)
             {
-                vm._localSavedIds.Add(message.VacancyId);
+                vm.LocalSavedIds.Add(message.VacancyId);
             }
             else
             {
-                vm._localSavedIds.Remove(message.VacancyId);
+                vm.LocalSavedIds.Remove(message.VacancyId);
             }
 
             vm.UpdateDtos(message.VacancyId, dto => dto with { IsSaved = message.IsSaved });
@@ -261,7 +260,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
             ApplyCanTrackViews(false);
         }
 
-        await RefreshLocalSavedOverlayAsync(ct);
+        await RefreshLocalSavedOverlayAsync(_savedStore, _favoritesSync, _vacancies, ct, _allVacancies, _filteredDtos);
     }
 
     private void ApplyCanTrackViews(bool canTrack)
@@ -308,7 +307,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         {
             item.CanMarkViewed = canTrack;
             // Гість зберігає локально (local-first, issue #217); Analyst/Admin — заборона як раніше.
-            item.CanSave = canTrack || !IsUserLoggedIn;
+            item.CanSave = CanSaveForCards(canTrack, IsUserLoggedIn);
             item.CanUseAi = canTrack;
             item.IsSelectionModeActive = Selection.IsSelectionMode;
             if (!canTrack)
@@ -1619,7 +1618,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     {
         double? cachedKm = _distanceCache.TryGetValue(dto.Id, out double? km) ? km : null;
         VacancyItemViewModel item = new(
-            dto with { IsSaved = dto.IsSaved || _localSavedIds.Contains(dto.Id) },
+            ApplyLocalSaved(dto),
             _gateway,
             _messenger,
             message => ErrorMessage = message,
@@ -1628,7 +1627,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
             onDistanceCalculated: (id, dist) => _distanceCache[id] = dist,
             initialDistanceKm: cachedKm,
             canMarkViewed: CanTrackViews,
-            canSave: CanTrackViews || !IsUserLoggedIn,
+            canSave: CanSaveForCards(CanTrackViews, IsUserLoggedIn),
             canUseAi: CanTrackViews,
             selectionState: Selection.State,
             savedStore: _savedStore,
@@ -1636,54 +1635,6 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
             localVacancyStore: _localStore);
         Selection.ApplyToCard(item);
         return item;
-    }
-
-    /// <summary>
-    /// Підтягує локально збережені id (включно з несинхронізованими) й позначає збереженими
-    /// картки та DTO. Тільки об'єднання (union): серверне «збережено» ніколи не знімається.
-    /// </summary>
-    private async Task RefreshLocalSavedOverlayAsync(CancellationToken ct = default)
-    {
-        if (_savedStore is null || _favoritesSync is null)
-        {
-            return;
-        }
-
-        IReadOnlySet<Guid> ids;
-        try
-        {
-            string ownerKey = await _favoritesSync.ResolveOwnerKeyAsync(ct);
-            ids = await _savedStore.GetSavedVacancyIdsAsync(ownerKey, ct);
-        }
-        catch
-        {
-            return;
-        }
-
-        _localSavedIds = [.. ids];
-        foreach (VacancyItemViewModel item in _vacancies)
-        {
-            if (_localSavedIds.Contains(item.Id))
-            {
-                item.IsSaved = true;
-            }
-        }
-
-        for (int i = 0; i < _allVacancies.Count; i++)
-        {
-            if (!_allVacancies[i].IsSaved && _localSavedIds.Contains(_allVacancies[i].Id))
-            {
-                _allVacancies[i] = _allVacancies[i] with { IsSaved = true };
-            }
-        }
-
-        for (int i = 0; i < _filteredDtos.Count; i++)
-        {
-            if (!_filteredDtos[i].IsSaved && _localSavedIds.Contains(_filteredDtos[i].Id))
-            {
-                _filteredDtos[i] = _filteredDtos[i] with { IsSaved = true };
-            }
-        }
     }
 
     private bool MatchesAllFilters(VacancyDto v, FilterSnapshot f)
