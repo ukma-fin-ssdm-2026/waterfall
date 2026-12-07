@@ -1,6 +1,7 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
 using System.Collections.ObjectModel;
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -21,6 +22,7 @@ public partial class RecommendationsViewModel : ObservableObject
     private readonly IMessenger _messenger;
     private readonly IUrlLauncher? _urlLauncher;
     private readonly IDistanceCalculatorService? _distanceService;
+    private readonly INavigationService? _navigation;
     private CancellationTokenSource? _loadCts;
     private bool _isDirty = true;
 
@@ -28,12 +30,14 @@ public partial class RecommendationsViewModel : ObservableObject
         IHttpGatewayService gateway,
         IMessenger messenger,
         IUrlLauncher? urlLauncher = null,
-        IDistanceCalculatorService? distanceService = null)
+        IDistanceCalculatorService? distanceService = null,
+        INavigationService? navigation = null)
     {
         _gateway = gateway;
         _messenger = messenger;
         _urlLauncher = urlLauncher;
         _distanceService = distanceService;
+        _navigation = navigation;
 
         _messenger.Register<RecommendationsViewModel, VacancySaveChangedMessage>(this, static (vm, message) =>
         {
@@ -63,6 +67,19 @@ public partial class RecommendationsViewModel : ObservableObject
         _messenger.Register<RecommendationsViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
         {
             vm._isDirty = true;
+            if (!message.IsLoggedIn)
+            {
+                foreach (VacancyItemViewModel item in vm._recommendations)
+                {
+                    item.Detach();
+                }
+
+                vm._recommendations.Clear();
+                vm.HasLoaded = false;
+                vm.SavedCount = 0;
+                vm.RecommendedBasisText = InitialBasisText;
+                vm.OnPropertyChanged(nameof(IsEmpty));
+            }
         });
     }
 
@@ -80,6 +97,12 @@ public partial class RecommendationsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasError))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial string? ErrorMessage { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ErrorActionText))]
+    public partial bool RequiresLogin { get; private set; }
+
+    public string ErrorActionText => RequiresLogin ? "Увійти" : "Повторити";
 
     [ObservableProperty]
     public partial string RecommendedBasisText { get; set; } = InitialBasisText;
@@ -120,6 +143,11 @@ public partial class RecommendationsViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     public Task LoadRecommendationsAsync() => LoadRecommendationsInternalAsync(showSpinner: !HasLoaded);
 
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task HandleErrorActionAsync() => RequiresLogin && _navigation is not null
+        ? _navigation.GoToLoginAsync()
+        : LoadRecommendationsInternalAsync(showSpinner: !HasLoaded);
+
     private async Task LoadRecommendationsInternalAsync(bool showSpinner)
     {
         _loadCts?.Cancel();
@@ -128,6 +156,7 @@ public partial class RecommendationsViewModel : ObservableObject
         CancellationToken ct = cts.Token;
 
         ErrorMessage = null;
+        RequiresLogin = false;
         IsLoading = showSpinner;
         try
         {
@@ -158,6 +187,7 @@ public partial class RecommendationsViewModel : ObservableObject
         }
         catch (ApiException ex) when (!ct.IsCancellationRequested)
         {
+            RequiresLogin = ex.StatusCode == HttpStatusCode.Unauthorized;
             ErrorMessage = ex.Message;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

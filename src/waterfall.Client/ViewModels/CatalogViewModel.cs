@@ -224,6 +224,9 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUserLoggedOut))]
     [NotifyPropertyChangedFor(nameof(IsGuestBannerVisible))]
+    [NotifyPropertyChangedFor(nameof(ShowCompactGuestBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowGuestBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowAuthenticatedBeforeFirstSearch))]
     public partial bool IsUserLoggedIn { get; set; }
 
     public bool IsUserLoggedOut => !IsUserLoggedIn;
@@ -233,12 +236,18 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGuestBannerVisible))]
+    [NotifyPropertyChangedFor(nameof(ShowCompactGuestBanner))]
     public partial bool IsGuestBannerDismissed { get; set; }
 
     /// <summary>
     /// Відображати плашку неавторизованого користувача (якщо не залогінений і не закрив плашку).
     /// </summary>
     public bool IsGuestBannerVisible => IsUserLoggedOut && !IsGuestBannerDismissed;
+
+    /// <summary>
+    /// Компактна верхня плашка гостя: не дублюється, поки на екрані вже показано повний гостьовий стан входу.
+    /// </summary>
+    public bool ShowCompactGuestBanner => IsGuestBannerVisible && !ShowGuestBeforeFirstSearch;
 
     /// <summary>
     /// Приховати плашку неавторизованого користувача на поточну сесію.
@@ -1532,6 +1541,9 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(ShowTotal))]
     [NotifyPropertyChangedFor(nameof(IsBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowGuestBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowAuthenticatedBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowCompactGuestBanner))]
     public partial bool HasLoaded { get; private set; }
 
     partial void OnHasLoadedChanged(bool value) => Pager.IsEnabled = value;
@@ -1542,6 +1554,12 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     /// Пошуку ще не було: замість списку — підказка обрати сайт і фільтри та натиснути «Знайти».
     /// </summary>
     public bool IsBeforeFirstSearch => !HasLoaded;
+
+    /// <summary>Стартовий порожній стан для неавторизованого користувача (чесний заклик увійти замість 401).</summary>
+    public bool ShowGuestBeforeFirstSearch => IsBeforeFirstSearch && IsUserLoggedOut;
+
+    /// <summary>Стартовий порожній стан для авторизованого користувача із запуском парсингу.</summary>
+    public bool ShowAuthenticatedBeforeFirstSearch => IsBeforeFirstSearch && IsUserLoggedIn;
 
     /// <summary>
     /// Пошук відбувся, але на екрані вакансій немає: сайт нічого не знайшов або все відсіяли фільтри.
@@ -1919,9 +1937,18 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
                 return;
             }
 
-            StaleCacheText = ex.StatusCode == System.Net.HttpStatusCode.Unauthorized
-                ? "Увійдіть в обліковий запис для парсингу."
-                : ex.Message;
+            if (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                StaleCacheText = "Увійдіть в обліковий запис для парсингу.";
+                if (NavigateToLoginAction is not null)
+                {
+                    await NavigateToLoginAction();
+                }
+
+                return;
+            }
+
+            StaleCacheText = ex.Message;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {

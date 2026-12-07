@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Auth;
+using Waterfall.Client.Models.Common;
 using Waterfall.Client.Models.SystemSettings;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
@@ -43,6 +44,8 @@ public partial class SystemSettingsViewModel : ObservableObject
     private readonly ILocalVacancyStore? _localVacancyStore;
     private readonly IVacancySyncService? _vacancySyncService;
     private readonly IDistanceCalculatorService? _distanceService;
+    private readonly IMessenger? _messenger;
+    private readonly IApiEndpointStore? _apiEndpointStore;
 
     // Що зараз на сервері: автозбереження сторінки не надсилає ті самі значення вдруге
     private (bool Enabled, TimeSpan Interval)? _serverState;
@@ -58,14 +61,23 @@ public partial class SystemSettingsViewModel : ObservableObject
         ILocalVacancyStore? localVacancyStore,
         IVacancySyncService? vacancySyncService,
         IDistanceCalculatorService? distanceService = null,
-        IMessenger? messenger = null)
+        IMessenger? messenger = null,
+        IApiEndpointStore? apiEndpointStore = null)
     {
         _gateway = gateway;
         _tokens = tokens;
         _localVacancyStore = localVacancyStore;
         _vacancySyncService = vacancySyncService;
         _distanceService = distanceService;
+        _messenger = messenger;
+        _apiEndpointStore = apiEndpointStore;
         IntervalOptions = new ObservableCollection<string>(IntervalMapping.Values);
+
+        SyncServerUrlFromStore();
+        if (_apiEndpointStore is not null)
+        {
+            _apiEndpointStore.BaseAddressChanged += OnEndpointBaseAddressChanged;
+        }
 
         // Вхід чи вихід, поки вкладка відкрита, змінює роль: перечитуємо, що показувати
         messenger?.Register<SystemSettingsViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
@@ -141,6 +153,54 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SyncDatabasesNowCommand))]
     private bool _isSyncingDatabases;
+
+    /// <summary>Поле введення базової адреси Waterfall API.</summary>
+    [ObservableProperty]
+    private string _serverUrlInput = string.Empty;
+
+    /// <summary>Поточна активна базова адреса API (без кінцевого «/»).</summary>
+    [ObservableProperty]
+    private string _currentServerUrlDisplay = string.Empty;
+
+    /// <summary>Чи задано користувацьку адресу API (відмінну від типової для платформи).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanResetServerUrl))]
+    [NotifyCanExecuteChangedFor(nameof(ResetServerUrlCommand))]
+    private bool _isCustomServerUrl;
+
+    /// <summary>Повідомлення статусу перевірки або збереження адреси сервера.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasServerStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(ShowServerSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowServerErrorBanner))]
+    private string? _serverStatusMessage;
+
+    /// <summary>Чи є повідомлення статусу сервера успішним.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowServerSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowServerErrorBanner))]
+    private bool _isServerStatusSuccess;
+
+    /// <summary>Чи триває перевірка доступності сервера перед збереженням.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanResetServerUrl))]
+    [NotifyCanExecuteChangedFor(nameof(SaveServerUrlCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetServerUrlCommand))]
+    private bool _isTestingServerConnection;
+
+    public bool HasServerStatusMessage => !string.IsNullOrWhiteSpace(ServerStatusMessage);
+
+    public bool ShowServerSuccessBanner => HasServerStatusMessage && IsServerStatusSuccess;
+
+    public bool ShowServerErrorBanner => HasServerStatusMessage && !IsServerStatusSuccess;
+
+    public bool CanResetServerUrl => !IsTestingServerConnection;
+
+    public string ServerUrlPlaceholder => _apiEndpointStore?.DefaultBaseAddress.AbsoluteUri.TrimEnd('/') ?? "http://localhost:3000";
+
+    public string ServerUrlHint => _apiEndpointStore?.RestrictRemoteCleartextHttp == true
+        ? "Для віддаленого сервера або Cloudflare Tunnel використовуйте https://..."
+        : "Наприклад, http://localhost:3000 або https://example.trycloudflare.com";
 
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
 
@@ -258,6 +318,131 @@ public partial class SystemSettingsViewModel : ObservableObject
     /// <summary>Ховає банер повідомлення, нічого не змінюючи.</summary>
     [RelayCommand]
     public void DismissStatus() => StatusMessage = null;
+
+    /// <summary>Валідує, перевіряє доступність Waterfall API та застосовує нову адресу сервера без перезапуску.</summary>
+    [RelayCommand(CanExecute = nameof(CanRunServerAction))]
+    public async Task SaveServerUrlAsync()
+    {
+        if (_apiEndpointStore is null)
+        {
+            ServerStatusMessage = "Зміна адреси сервера недоступна в цій конфігурації.";
+            IsServerStatusSuccess = false;
+            return;
+        }
+
+        if (!ApiEndpointUrl.TryNormalize(ServerUrlInput, _apiEndpointStore.RestrictRemoteCleartextHttp, out Uri? candidate, out string? validationError))
+        {
+            ServerStatusMessage = validationError;
+            IsServerStatusSuccess = false;
+            return;
+        }
+
+        Uri previous = _apiEndpointStore.BaseAddress;
+        if (ApiEndpointUrl.AreEquivalent(previous, candidate!))
+        {
+            SyncServerUrlFromStore();
+            ServerStatusMessage = "Ця адреса сервера вже активна.";
+            IsServerStatusSuccess = true;
+            return;
+        }
+
+        if (_gateway is not null)
+        {
+            IsTestingServerConnection = true;
+            try
+            {
+                ServerHealthCheckResult check = await _gateway.CheckServerHealthAsync(candidate!);
+                if (!check.IsReachable)
+                {
+                    ServerStatusMessage = $"{check.Message} Адресу сервера не змінено.";
+                    IsServerStatusSuccess = false;
+                    return;
+                }
+            }
+            finally
+            {
+                IsTestingServerConnection = false;
+            }
+        }
+
+        if (!_apiEndpointStore.TrySetBaseAddress(candidate!.AbsoluteUri, out _, out string? error))
+        {
+            ServerStatusMessage = error;
+            IsServerStatusSuccess = false;
+            return;
+        }
+
+        SyncServerUrlFromStore();
+        bool hadToken = await ClearSessionAfterServerSwitchAsync();
+        ServerStatusMessage = hadToken
+            ? "Адресу сервера збережено. Сесію попереднього сервера скинуто — увійдіть повторно."
+            : "Адресу сервера збережено. Нові запити надсилаються на цей сервер.";
+        IsServerStatusSuccess = true;
+    }
+
+    /// <summary>Повертає поле та адресу API до значення за замовчуванням для поточної платформи.</summary>
+    [RelayCommand(CanExecute = nameof(CanResetServerUrl))]
+    public async Task ResetServerUrlAsync()
+    {
+        if (_apiEndpointStore is null)
+        {
+            return;
+        }
+
+        Uri previous = _apiEndpointStore.BaseAddress;
+        _apiEndpointStore.ResetToDefault();
+        SyncServerUrlFromStore();
+
+        if (!ApiEndpointUrl.AreEquivalent(previous, _apiEndpointStore.BaseAddress))
+        {
+            bool hadToken = await ClearSessionAfterServerSwitchAsync();
+            ServerStatusMessage = hadToken
+                ? "Повернуто адресу за замовчуванням. Сесію попереднього сервера скинуто."
+                : "Повернуто адресу сервера за замовчуванням.";
+            IsServerStatusSuccess = true;
+            return;
+        }
+
+        ServerStatusMessage = null;
+    }
+
+    private bool CanRunServerAction() => !IsTestingServerConnection;
+
+    private async Task<bool> ClearSessionAfterServerSwitchAsync()
+    {
+        bool hadToken = false;
+        if (_tokens is not null)
+        {
+            hadToken = !string.IsNullOrWhiteSpace(await _tokens.GetTokenAsync());
+            await _tokens.ClearAsync();
+        }
+
+        IsAdmin = false;
+        _serverState = null;
+        _messenger?.Send(new UserAuthStateChangedMessage(false, null));
+        return hadToken;
+    }
+
+    private void SyncServerUrlFromStore()
+    {
+        if (_apiEndpointStore is null)
+        {
+            CurrentServerUrlDisplay = "http://localhost:3000";
+            ServerUrlInput = CurrentServerUrlDisplay;
+            IsCustomServerUrl = false;
+            return;
+        }
+
+        CurrentServerUrlDisplay = _apiEndpointStore.DisplayBaseAddress;
+        ServerUrlInput = CurrentServerUrlDisplay;
+        IsCustomServerUrl = _apiEndpointStore.IsCustom;
+    }
+
+    private void OnEndpointBaseAddressChanged(object? sender, Uri uri)
+    {
+        CurrentServerUrlDisplay = uri.AbsoluteUri.TrimEnd('/');
+        IsCustomServerUrl = _apiEndpointStore?.IsCustom ?? false;
+    }
 
     public async Task RefreshSyncStatsAsync(CancellationToken ct = default)
     {

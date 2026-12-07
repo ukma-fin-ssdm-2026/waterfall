@@ -13,8 +13,8 @@ namespace Waterfall.Client.Extensions;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Реєструє <see cref="IHttpGatewayService"/> (типізований HttpClient з Bearer-обробником)
-    /// та сховище токена <typeparamref name="TTokenStore"/>.
+    /// Реєструє <see cref="IHttpGatewayService"/> (типізований HttpClient з Bearer-обробником),
+    /// сховище адреси API та сховище токена <typeparamref name="TTokenStore"/>.
     /// </summary>
     /// <param name="services">Колекція сервісів.</param>
     /// <param name="baseAddress">Корінь API, напр. http://localhost:3000.</param>
@@ -22,12 +22,24 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services, Uri baseAddress)
         where TTokenStore : class, IAuthTokenStore
     {
-        // Відносні шляхи ("api/v1/...") дописуються до BaseAddress лише якщо він закінчується на "/".
-        Uri root = baseAddress.AbsoluteUri.EndsWith('/') ? baseAddress : new Uri(baseAddress.AbsoluteUri + "/");
+        ArgumentNullException.ThrowIfNull(baseAddress);
+        return services.AddWaterfallClient<TTokenStore>(new InMemoryApiEndpointStore(baseAddress));
+    }
 
+    /// <summary>
+    /// Реєструє <see cref="IHttpGatewayService"/> із динамічним сховищем базової адреси API
+    /// (дозволяє змінювати адресу сервера під час роботи застосунку без перезапуску).
+    /// </summary>
+    public static IServiceCollection AddWaterfallClient<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TTokenStore>(
+        this IServiceCollection services, IApiEndpointStore endpointStore)
+        where TTokenStore : class, IAuthTokenStore
+    {
+        ArgumentNullException.ThrowIfNull(endpointStore);
+
+        services.AddSingleton(endpointStore);
         services.AddSingleton<IAuthTokenStore, TTokenStore>();
         services.AddTransient<AuthHeaderHandler>();
-        services.AddHttpClient<IHttpGatewayService, HttpGatewayService>(client => client.BaseAddress = root)
+        services.AddHttpClient<IHttpGatewayService, HttpGatewayService>()
             .AddHttpMessageHandler<AuthHeaderHandler>();
 
         return services;

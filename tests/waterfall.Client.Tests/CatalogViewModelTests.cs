@@ -409,6 +409,51 @@ public class CatalogViewModelTests
     }
 
     [Fact]
+    public void BeforeFirstSearch_ShowsGuestHeroForGuestsAndScrapeHeroAfterSignIn()
+    {
+        Assert.True(_vm.ShowGuestBeforeFirstSearch);
+        Assert.False(_vm.ShowAuthenticatedBeforeFirstSearch);
+        Assert.False(_vm.ShowCompactGuestBanner);
+
+        _messenger.Send(new UserAuthStateChangedMessage(true, "user@waterfall.com"));
+
+        Assert.False(_vm.ShowGuestBeforeFirstSearch);
+        Assert.True(_vm.ShowAuthenticatedBeforeFirstSearch);
+        Assert.False(_vm.ShowCompactGuestBanner);
+
+        _messenger.Send(new UserAuthStateChangedMessage(false, null));
+
+        Assert.True(_vm.ShowGuestBeforeFirstSearch);
+        Assert.False(_vm.ShowAuthenticatedBeforeFirstSearch);
+        Assert.False(_vm.ShowCompactGuestBanner);
+    }
+
+    [Fact]
+    public async Task CompactGuestBanner_AppearsOnlyAfterResultsAreLoadedForGuest()
+    {
+        Assert.False(_vm.ShowCompactGuestBanner);
+
+        _gateway.SiteSearchStatuses.Enqueue(new SiteSearchStatusDto
+        {
+            State = SiteSearchStatusDto.Completed,
+            Vacancies = [new VacancyDto { Id = Guid.NewGuid(), Title = "Junior C#", Source = JobSource.Dou }]
+        });
+        _vm.SelectedPlatform = "DOU";
+        _vm.IsDouParseEnabled = true;
+        _vm.IsWorkUaParseEnabled = false;
+        _vm.IsDjinniParseEnabled = false;
+        _vm.IsRobotaUaParseEnabled = false;
+
+        await _vm.FetchFromSitesCommand.ExecuteAsync(null);
+
+        Assert.False(_vm.ShowGuestBeforeFirstSearch);
+        Assert.True(_vm.ShowCompactGuestBanner);
+
+        _vm.DismissGuestBannerCommand.Execute(null);
+        Assert.False(_vm.ShowCompactGuestBanner);
+    }
+
+    [Fact]
     public void DismissGuestBanner_HidesBanner()
     {
         Assert.True(_vm.IsGuestBannerVisible);

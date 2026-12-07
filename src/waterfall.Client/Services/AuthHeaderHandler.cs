@@ -10,6 +10,12 @@ namespace Waterfall.Client.Services;
 /// </summary>
 public sealed class AuthHeaderHandler : DelegatingHandler
 {
+    /// <summary>
+    /// Опція запиту, що вимикає додавання Bearer-токена (наприклад, для перевірки /health/live
+    /// на сторонній кандидатній адресі сервера, щоб не розкривати токен поточного сервера).
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<bool> SkipAuthOptionKey = new("Waterfall.SkipAuth");
+
     private readonly IAuthTokenStore _tokens;
 
     public AuthHeaderHandler(IAuthTokenStore tokens)
@@ -19,10 +25,13 @@ public sealed class AuthHeaderHandler : DelegatingHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        string? token = (await _tokens.GetTokenAsync(cancellationToken))?.Trim();
-        if (!string.IsNullOrEmpty(token))
+        if (!request.Options.TryGetValue(SkipAuthOptionKey, out bool skipAuth) || !skipAuth)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            string? token = (await _tokens.GetTokenAsync(cancellationToken))?.Trim();
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
         }
 
         return await base.SendAsync(request, cancellationToken);

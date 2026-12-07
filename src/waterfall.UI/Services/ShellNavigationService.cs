@@ -12,6 +12,10 @@ public sealed class ShellNavigationService : INavigationService
 
     public Task GoToAiConsultantAsync() => NavigateToAsync("aiconsultant");
 
+    public Task GoToSettingsAsync() => NavigateToAsync("systemsettings");
+
+    public Task GoToLoginAsync() => NavigateToAsync("login");
+
     private static Task NavigateToAsync(string route) =>
         MainThread.InvokeOnMainThreadAsync(() =>
         {

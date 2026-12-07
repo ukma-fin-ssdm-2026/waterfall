@@ -139,6 +139,96 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- Сервер API: доступно всім користувачам (для віддаленого сервера або Cloudflare Tunnel) -->
+                <Border Style="{StaticResource SettingsCard}">
+                    <VerticalStackLayout Spacing="10">
+                        <FlexLayout Wrap="Wrap" AlignItems="Center" JustifyContent="SpaceBetween">
+                            <HorizontalStackLayout Spacing="7" VerticalOptions="Center" Margin="0,0,8,0">
+                                <Label Text="{x:Static res:Icons.Globe}"
+                                       FontFamily="Lucide"
+                                       FontSize="15"
+                                       TextColor="{DynamicResource Primary}"
+                                       VerticalOptions="Center" />
+                                <Label Text="Сервер API"
+                                       Style="{StaticResource SettingsSectionTitle}"
+                                       VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+
+                            <Border Style="{StaticResource AccentBadge}"
+                                    IsVisible="{Binding IsCustomServerUrl}"
+                                    VerticalOptions="Center">
+                                <Label Text="Власний"
+                                       FontSize="11"
+                                       FontFamily="OpenSansSemibold"
+                                       TextColor="{DynamicResource Primary}" />
+                            </Border>
+                        </FlexLayout>
+
+                        <Border Style="{StaticResource CompactFieldBorder}">
+                            <Entry Style="{StaticResource CompactEntry}"
+                                   Text="{Binding ServerUrlInput}"
+                                   Placeholder="{Binding ServerUrlPlaceholder}"
+                                   Keyboard="Url"
+                                   IsSpellCheckEnabled="False"
+                                   IsTextPredictionEnabled="False"
+                                   ReturnCommand="{Binding SaveServerUrlCommand}"
+                                   SemanticProperties.Description="Адреса сервера API" />
+                        </Border>
+
+                        <Label Text="{Binding ServerUrlHint}"
+                               FontSize="11.5"
+                               TextColor="{DynamicResource TextMuted}"
+                               LineBreakMode="WordWrap" />
+
+                        <FlexLayout Wrap="Wrap" AlignItems="Center">
+                            <Button Text="Зберегти"
+                                    Command="{Binding SaveServerUrlCommand}"
+                                    Style="{StaticResource CardActionPrimary}"
+                                    FontSize="12.5"
+                                    Padding="14,7"
+                                    MinimumHeightRequest="36"
+                                    Margin="0,0,8,6" />
+
+                            <Button Text="Скинути"
+                                    Command="{Binding ResetServerUrlCommand}"
+                                    Style="{StaticResource CardAction}"
+                                    FontSize="12.5"
+                                    Padding="14,7"
+                                    MinimumHeightRequest="36"
+                                    Margin="0,0,8,6" />
+
+                            <ActivityIndicator IsRunning="{Binding IsTestingServerConnection}"
+                                               IsVisible="{Binding IsTestingServerConnection}"
+                                               HeightRequest="20"
+                                               WidthRequest="20"
+                                               VerticalOptions="Center"
+                                               Margin="4,0,0,6" />
+                        </FlexLayout>
+
+                        <Border IsVisible="{Binding ShowServerSuccessBanner}"
+                                StrokeShape="RoundRectangle 9"
+                                StrokeThickness="1"
+                                Stroke="{DynamicResource Success}"
+                                BackgroundColor="{DynamicResource SuccessSurface}"
+                                Padding="12,8">
+                            <Label Text="{Binding ServerStatusMessage}"
+                                   FontSize="12"
+                                   TextColor="{DynamicResource Success}"
+                                   LineBreakMode="WordWrap" />
+                        </Border>
+
+                        <Border IsVisible="{Binding ShowServerErrorBanner}"
+                                Style="{StaticResource ErrorBanner}"
+                                Margin="0"
+                                Padding="12,8">
+                            <Label Text="{Binding ServerStatusMessage}"
+                                   Style="{StaticResource ErrorLabel}"
+                                   FontSize="12"
+                                   LineBreakMode="WordWrap" />
+                        </Border>
+                    </VerticalStackLayout>
+                </Border>
+
                 <!-- Налаштування сервера: лише для ролі Admin (сервер теж перевіряє роль) -->
                 <VerticalStackLayout Spacing="12" IsVisible="{Binding IsAdmin}">
                 <!-- Збір вакансій у фоні -->

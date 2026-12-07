@@ -23,21 +23,26 @@ using Waterfall.Client.Models.Vacancies;
 namespace Waterfall.Client.Services;
 
 /// <summary>
-/// Реалізація <see cref="IHttpGatewayService"/> поверх типізованого HttpClient
-/// (BaseAddress задає реєстрація в DI, див. AddWaterfallClient).
+/// Реалізація <see cref="IHttpGatewayService"/> поверх типізованого HttpClient.
+/// Відносні шляхи розв'язуються динамічно проти <see cref="IApiEndpointStore.BaseAddress"/>,
+/// тож зміна адреси сервера працює одразу без перезапуску застосунку.
 /// </summary>
 public sealed class HttpGatewayService : IHttpGatewayService
 {
+    private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(8);
+
     // Серіалізація лише через згенеровані JsonTypeInfo (ClientJsonContext): без рефлексії, безпечно для trimming/AOT.
     private static readonly ClientJsonContext Json = ClientJsonContext.Default;
 
     private readonly HttpClient _http;
     private readonly IAuthTokenStore _tokens;
+    private readonly IApiEndpointStore? _endpoints;
 
-    public HttpGatewayService(HttpClient http, IAuthTokenStore tokens)
+    public HttpGatewayService(HttpClient http, IAuthTokenStore tokens, IApiEndpointStore? endpoints = null)
     {
         _http = http;
         _tokens = tokens;
+        _endpoints = endpoints;
     }
 
     public Task<PagedResult<VacancyDto>> GetVacanciesAsync(string? search, int page, int pageSize, CancellationToken ct = default)
@@ -332,6 +337,63 @@ public sealed class HttpGatewayService : IHttpGatewayService
         }
     }
 
+    public async Task<ServerHealthCheckResult> CheckServerHealthAsync(Uri baseAddress, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(baseAddress);
+        Uri normalized = ApiEndpointUrl.EnsureTrailingSlash(baseAddress);
+        Uri probeUri = new(normalized, "api/v1/vacancies?page=1&pageSize=1");
+
+        using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(HealthCheckTimeout);
+
+        using HttpRequestMessage request = new(HttpMethod.Get, probeUri);
+        request.Options.Set(AuthHeaderHandler.SkipAuthOptionKey, true);
+        request.Headers.Accept.ParseAdd("application/json");
+
+        try
+        {
+            using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new ServerHealthCheckResult(false, $"Сервер відповів із кодом {(int)response.StatusCode}. За цією адресою не знайдено Waterfall API.");
+            }
+
+            string? mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (!string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase))
+            {
+                return new ServerHealthCheckResult(false, "За цією адресою не знайдено Waterfall API (отримано не JSON-відповідь).");
+            }
+
+            await using Stream body = await response.Content.ReadAsStreamAsync(timeoutCts.Token);
+            using JsonDocument doc = await JsonDocument.ParseAsync(body, cancellationToken: timeoutCts.Token);
+            JsonElement root = doc.RootElement;
+            bool looksLikeWaterfallApi =
+                root.ValueKind == JsonValueKind.Object &&
+                root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array &&
+                root.TryGetProperty("totalCount", out JsonElement totalCount) && totalCount.ValueKind == JsonValueKind.Number &&
+                root.TryGetProperty("page", out JsonElement page) && page.ValueKind == JsonValueKind.Number;
+
+            if (!looksLikeWaterfallApi)
+            {
+                return new ServerHealthCheckResult(false, "Сервер повернув невідомий формат відповіді — це не Waterfall API.");
+            }
+
+            return new ServerHealthCheckResult(true, "Сервер доступний.");
+        }
+        catch (JsonException)
+        {
+            return new ServerHealthCheckResult(false, "За цією адресою не знайдено Waterfall API (некоректний JSON).");
+        }
+        catch (HttpRequestException)
+        {
+            return new ServerHealthCheckResult(false, "Не вдалося з'єднатися з сервером. Перевірте адресу та чи запущено API.");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new ServerHealthCheckResult(false, "Сервер не відповів вчасно.");
+        }
+    }
+
     /// <summary>
     /// Читає SSE-потік (text/event-stream) і перетворює кожну подію на типізовану модель.
     /// </summary>
@@ -383,6 +445,7 @@ public sealed class HttpGatewayService : IHttpGatewayService
     /// </summary>
     private async Task<HttpResponseMessage> SendStreamingCoreAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        ResolveRequestUri(request);
         HttpResponseMessage response;
         try
         {
@@ -467,6 +530,7 @@ public sealed class HttpGatewayService : IHttpGatewayService
     /// </summary>
     private async Task<HttpResponseMessage> SendCoreAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        ResolveRequestUri(request);
         HttpResponseMessage response;
         try
         {
@@ -516,6 +580,14 @@ public sealed class HttpGatewayService : IHttpGatewayService
         {
             // Невідоме кодування в Content-Type (напр. сторінка проксі в windows-1251).
             return null;
+        }
+    }
+
+    private void ResolveRequestUri(HttpRequestMessage request)
+    {
+        if (request.RequestUri is { IsAbsoluteUri: false } relative && _endpoints is not null)
+        {
+            request.RequestUri = new Uri(_endpoints.BaseAddress, relative);
         }
     }
 

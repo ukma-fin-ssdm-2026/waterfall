@@ -53,8 +53,8 @@
                        VerticalOptions="Center"
                        Style="{StaticResource ErrorLabel}" />
                 <Button Grid.Column="1"
-                        Text="Повторити"
-                        Command="{Binding LoadRecommendationsCommand}"
+                        Text="{Binding ErrorActionText}"
+                        Command="{Binding HandleErrorActionCommand}"
                         Style="{StaticResource CardActionPrimary}" />
             </Grid>
         </Border>
