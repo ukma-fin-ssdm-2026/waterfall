@@ -803,6 +803,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+  '/api/v1/saved-vacancies/{vacancyId}':
+    put:
+      tags:
+        - SavedVacancies
+      summary: Замінити нотатку до збереженої вакансії (FR-005). Дата збереження не змінюється.
+      description: Повна заміна нотатки; порожнє значення очищує її. Доступно лише власнику закладки.
+      operationId: UpdateSavedVacancyNotes
+      parameters:
+        - name: vacancyId
+          in: path
+          description: Ідентифікатор вакансії в закладках (збігається з id запису збереження).
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        description: Нова нотатка; порожнє значення очищує нотатку.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSavedNotesRequest'
+          text/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSavedNotesRequest'
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/UpdateSavedNotesRequest'
+      responses:
+        '200':
+          description: 'Нотатку оновлено, повертається оновлений запис.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedVacancyDto'
+        '400':
+          description: Нотатка довша за 500 символів.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '404':
+          description: Закладку цього користувача не знайдено.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/v1/site-searches:
     post:
       tags:
@@ -1886,6 +1932,18 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    UpdateSavedNotesRequest:
+      type: object
+      properties:
+        notes:
+          maxLength: 500
+          minLength: 0
+          type: string
+          description: Нова нотатка (до 500 символів); null або порожній рядок — очистити нотатку.
+          nullable: true
+          example: Подати резюме у понеділок
+      additionalProperties: false
+      description: "Тіло PUT /api/v1/saved-vacancies/{vacancyId}: повна заміна нотатки до збереженої вакансії.\nПорожнє або відсутнє значення очищує нотатку."
     UpdateSystemSettingsRequest:
       type: object
       properties:
@@ -2093,6 +2151,14 @@ components:
           description: Розмір сторінки (кількість елементів).
           format: int32
           example: 10
+        isStaleCache:
+          type: boolean
+          description: 'true, якщо відповідь повернута зі Stale-Cache через недоступність БД (REL-001).'
+        lastRefreshedAt:
+          type: string
+          description: 'Час останнього оновлення знімка каталогу, який використано для Stale-Cache (REL-001).'
+          format: date-time
+          nullable: true
         totalPages:
           type: integer
           description: Загальна кількість сторінок.

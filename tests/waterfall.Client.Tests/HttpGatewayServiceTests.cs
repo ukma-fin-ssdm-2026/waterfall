@@ -69,6 +69,22 @@ public class HttpGatewayServiceTests
         Assert.Equal(21, page.TotalCount);
     }
 
+    [Fact]
+    public async Task GetVacancies_DeserializesStaleCacheMetadata()
+    {
+        _server.Respond(HttpStatusCode.OK, """
+            {
+              "items": [], "totalCount": 0, "page": 1, "pageSize": 20,
+              "isStaleCache": true, "lastRefreshedAt": "2026-12-05T09:30:00+00:00"
+            }
+            """);
+
+        var page = await _gateway.GetVacanciesAsync(null, page: 1, pageSize: 20);
+
+        Assert.True(page.IsStaleCache);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-05T09:30:00+00:00"), page.LastRefreshedAt);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("   ")]
@@ -393,6 +409,28 @@ public class HttpGatewayServiceTests
         StubHandler.Recorded request = _server.Requests.Single();
         Assert.Equal(HttpMethod.Delete, request.Method);
         Assert.Equal($"http://api.test:3000/api/v1/saved-vacancies/{vacancyId}", request.Uri);
+    }
+
+    [Fact]
+    public async Task UpdateSavedNotes_PutsJsonBodyAndParsesUpdatedDto()
+    {
+        Guid vacancyId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        _server.Respond(HttpStatusCode.OK, $$"""
+            {
+              "id": "{{vacancyId}}", "vacancyId": "{{vacancyId}}",
+              "notes": "Updated note", "savedAt": "2026-01-02T03:04:05+00:00"
+            }
+            """);
+
+        Waterfall.Client.Models.SavedVacancies.SavedVacancyDto dto =
+            await _gateway.UpdateSavedNotesAsync(vacancyId, "  Updated note  ");
+
+        StubHandler.Recorded request = _server.Requests.Single();
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal($"http://api.test:3000/api/v1/saved-vacancies/{vacancyId}", request.Uri);
+        Assert.Equal("{\"notes\":\"  Updated note  \"}", request.Body);
+        Assert.Equal("Updated note", dto.Notes);
+        Assert.Equal(vacancyId, dto.VacancyId);
     }
 
     private async Task<string?> LastAuthHeaderAfterCatalogCall()

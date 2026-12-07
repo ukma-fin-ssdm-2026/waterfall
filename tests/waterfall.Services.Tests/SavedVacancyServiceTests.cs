@@ -210,6 +210,88 @@ public sealed class SavedVacancyServiceTests
     }
 
     [Fact]
+    public async Task UpdateNotesAsync_TrimsNote_PreservesSavedAt_AndInvalidatesCache()
+    {
+        // Arrange
+        Guid userId = Guid.NewGuid();
+        Guid vacancyId = Guid.NewGuid();
+        DateTimeOffset savedAt = DateTimeOffset.UtcNow.AddDays(-5);
+        _savedRepo.SavedVacancies.Add(new SavedVacancyDB
+        {
+            UserId = userId,
+            VacancyId = vacancyId,
+            Notes = "Old note",
+            SavedAt = savedAt
+        });
+
+        // Act
+        SavedVacancyDto? result = await _service.UpdateNotesAsync(vacancyId, userId, "  New note  ");
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal("New note", result.Notes);
+        Assert.Equal(savedAt, result.SavedAt);
+        Assert.Equal(vacancyId, result.VacancyId);
+        Assert.Contains(_savedRepo.UpdateNotesCalls,
+            c => c.VacancyId == vacancyId && c.UserId == userId && c.Notes == "New note");
+        Assert.Contains(vacancyId, _cacheService.InvalidateVacancyCalls);
+    }
+
+    [Fact]
+    public async Task UpdateNotesAsync_WhitespaceClearsNote()
+    {
+        // Arrange
+        Guid userId = Guid.NewGuid();
+        Guid vacancyId = Guid.NewGuid();
+        _savedRepo.SavedVacancies.Add(new SavedVacancyDB
+        {
+            UserId = userId,
+            VacancyId = vacancyId,
+            Notes = "Old note"
+        });
+
+        // Act
+        SavedVacancyDto? result = await _service.UpdateNotesAsync(vacancyId, userId, "   ");
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Null(result.Notes);
+        Assert.Contains(_savedRepo.UpdateNotesCalls,
+            c => c.VacancyId == vacancyId && c.Notes is null);
+    }
+
+    [Fact]
+    public async Task UpdateNotesAsync_WhenMissing_ReturnsNull_AndDoesNotInvalidateCache()
+    {
+        // Act
+        SavedVacancyDto? result = await _service.UpdateNotesAsync(Guid.NewGuid(), Guid.NewGuid(), "Note");
+
+        // Assert
+        Assert.Null(result);
+        Assert.Empty(_cacheService.InvalidateVacancyCalls);
+    }
+
+    [Fact]
+    public async Task UpdateNotesAsync_WhenNoteTooLong_ThrowsArgumentException()
+    {
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => _service.UpdateNotesAsync(Guid.NewGuid(), Guid.NewGuid(), new string('x', 501)));
+        Assert.Empty(_savedRepo.UpdateNotesCalls);
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhitespaceNote_IsStoredAsNull()
+    {
+        // Act
+        SavedVacancyDto result = await _service.SaveAsync(
+            new SaveVacancyRequest { VacancyId = Guid.NewGuid(), Notes = "   " }, Guid.NewGuid());
+
+        // Assert
+        Assert.Null(result.Notes);
+    }
+
+    [Fact]
     public async Task DeleteAsync_ThrowsArgumentException_WhenIdsAreEmpty()
     {
         await Assert.ThrowsAsync<ArgumentException>(() => _service.DeleteAsync(Guid.Empty, Guid.NewGuid()));
@@ -222,6 +304,9 @@ public sealed class SavedVacancyServiceTests
             Task.FromResult<IReadOnlyList<SavedVacancyDB>>([]);
 
         public Task<SavedVacancyDB?> GetByIdAsync(Guid id, Guid userId, CancellationToken ct = default) =>
+            Task.FromResult<SavedVacancyDB?>(null);
+
+        public Task<SavedVacancyDB?> UpdateNotesAsync(Guid vacancyId, Guid userId, string? notes, CancellationToken ct = default) =>
             Task.FromResult<SavedVacancyDB?>(null);
 
         public Task<SavedVacancyDB> SaveAsync(SavedVacancyDB entity, CancellationToken ct = default) =>

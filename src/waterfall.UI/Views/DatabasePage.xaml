@@ -178,11 +178,18 @@
                 </HorizontalStackLayout>
             </ScrollView>
 
-            <!-- Рядок 2: Автозникаючий інформаційний банер з індикатором часу -->
-            <controls:ToastBanner Grid.Row="2"
-                                  Text="{Binding StatusBannerText}"
-                                  Dismissed="OnDismissStatusBanner"
-                                  Margin="12,0,12,6" />
+            <!-- Рядок 2: Автозникаючий банер + окрема позначка Stale-Cache (REL-001) -->
+            <VerticalStackLayout Grid.Row="2" Spacing="2">
+                <controls:ToastBanner Text="{Binding StatusBannerText}"
+                                      Dismissed="OnDismissStatusBanner"
+                                      Margin="12,0,12,0" />
+                <Label Text="{Binding CacheFreshnessText}"
+                       IsVisible="{Binding HasCacheFreshness}"
+                       FontSize="11"
+                       TextColor="{DynamicResource TextMuted}"
+                       Margin="14,0,14,6"
+                       LineBreakMode="TailTruncation" />
+            </VerticalStackLayout>
 
             <!-- Рядок 3: Банер помилки -->
             <Border Grid.Row="3"
