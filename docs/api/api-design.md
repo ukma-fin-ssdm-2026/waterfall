@@ -50,7 +50,7 @@
   - `vacancy_id` (uuid): Ідентифікатор вакансії з каталогу.
   - `vacancy` (object/null): Вкладені дані вакансії (`VacancyDto`).
   - `notes` (string/null, max 500 символів): Власні нотатки користувача щодо вакансії.
-  - `saved_at` (datetime ISO 8601): Час додавання у збережені.
+  - `saved_at` (datetime ISO 8601): Час додавання у збережені; не змінюється при редагуванні нотатки.
 - **Зв'язки:**
   - Належить до конкретної вакансії (`Vacancy`).
   - Належить профілю поточного шукача роботи.
@@ -70,9 +70,10 @@
 
 ### 2.4. Ресурс Profile (Профіль користувача)
 - **Кінцева точка (URI):** `/api/v1/profile`
-- **Опис:** Персональні дані користувача — домашня/поточна адреса, яка використовується для розрахунку відстані до вакансій. Доступ лише з JWT; історія переглядів та пошукових запитів.
+- **Опис:** Персональні дані користувача — домашня/поточна адреса, яка використовується для розрахунку відстані до вакансій, історія переглядів та пошукових запитів, а також експорт/імпорт особистого прогресу (FR-013). Доступ лише з JWT (`user_id` береться виключно з токена).
 - **Атрибути (`UserAddressDto`):**
   - `address` (string/null, до 300 символів): Адреса користувача; під час збереження обрізаються зайві пробіли, порожня адреса відхиляється `400`. У БД адреса зберігається лише як шифротекст AES-256-GCM (SEC-001); API повертає відкритий текст власнику.
+- **Експорт/імпорт прогресу (`UserProgressBackupDto` / `ImportProgressResultDto`):** версіонований JSON-знімок (`version = 1`, `exportedAt`) збережених вакансій (до 500), історії пошуків (до 500), переглядів (до 1000) та інформаційного знімка статистики (`stats`, перераховується після імпорту). Домашня адреса (`UserPersonalData`) до файлу не включається (PII, FR-015/SEC-001). Імпорт виконується як ідемпотентне злиття (merge) з пропуском дублікатів і неіснуючих вакансій; перевищення лімітів або невідома версія відхиляються `400`.
 - **Зв'язки:** Запис у `UserPersonalData` (1:1 з користувачем); адреса передається клієнтському `GeoDistanceService`.
 
 ### 2.5. Ресурс Geo (Геокодування та геокеш)
@@ -96,8 +97,8 @@
 - **Двостороння синхронізація (`POST /api/v1/vacancies/sync`):** приймає `VacancySyncRequestDto` (`client_vacancies` максимум 500 записів за пакет — запити з понад 500 записами відхиляються з `400 Bad Request` без мовчазного обрізання, опційне `last_synced_at`, `full_sync`), об'єднує дані з серверною БД (дедуплікація за `(Source, ExternalId)` → `Id` → `SourceUrl`; розв'язання конфліктів Last-Write-Wins за `last_seen_at` зі збереженням повнішого опису та заповненням відсутніх полів) і повертає `VacancySyncResponseDto` з актуальними серверними вакансіями (`server_vacancies`), лічильниками створених/оновлених записів і міткою `server_time`. Вакансії клієнта сервер зберігає лише з налаштуванням `VacancySync:AcceptClientVacancies = true` в appsettings.json; за замовчуванням (`false`) `client_vacancies` ігноруються, клієнт лише отримує вакансії сервера, а у відповіді `client_vacancies_accepted = false`.
 
 ### 2.8. Ресурси Recommendations, Analytics, AI Consultant та Health Checks
-- **Рекомендації (`GET /api/v1/vacancies/recommendations?limit=20`):** потребує JWT; формує персоналізовану добірку (`RecommendationsResultDto`) на основі збережених вакансій та історії переглядів/пошуків, виключаючи вже збережені.
-- **Ринкова аналітика (`GET /api/v1/analytics?category=&months=3`):** потребує JWT із роллю `Analyst` (`403` для інших ролей); повертає `MarketAnalyticsDto` (середня ЗП, частки категорій, зарплати за грейдами/технологіями, динаміка публікацій).
+- **Рекомендації (`GET /api/v1/vacancies/recommendations?limit=20`):** потребує JWT; формує персоналізовану добірку (`RecommendationsResultDto`) на основі збережених вакансій, недавніх унікальних переглядів (до 50, вага 0.4 від збереженої) та останніх пошукових запитів, виключаючи вже збережені. Порожній список — лише якщо немає ані збережень, ані переглядів. Відповідь містить `saved_count`, `view_count`, `basis_keywords` і `basis_searches`; кандидати — 200 найновіших активних вакансій (старіші за цю межу перегляди не дадуть збігу — відоме обмеження).
+- **Ринкова аналітика (`GET /api/v1/analytics?category=&months=3`):** потребує JWT із роллю `Analyst` (`403` для інших ролей); період `months` (1–12) вирівнюється за календарними місяцями до поточного місяця включно, аналіз виконується по вибірці до 2 000 найновіших активних вакансій (`sampleTruncated = true`, якщо в базі більше). Повертає `MarketAnalyticsDto`: `totalVacancies`, `hasEnoughData` (потрібно ≥ 5 вакансій і щонайменше 1 із зарплатою), `primaryCurrency`, `averageSalary`, `salaryTransparencyPercent`, `entryLevelPercent`/`entryLevelCount`, `salariesByGrade`, `topPayingTechnologies`, `mostDemandedTechnologies`, `publicationsByMonth`, `workFormats`, `topCities`, `sources`, `topCompanies`, `availableCategories`.
 - **ШІ-консультант (`/api/v1/ai-consultant`):** потребує JWT із роллю `JobSeeker`; `POST /messages` (SSE: `meta` → `vacancies` → `delta*` → `done` або `error`), `POST /analyze` (SSE: `relevance` → `delta*` → `done` для 1–3 вакансій), `DELETE /sessions/{id}`.
 - **Перевірка здоров'я (`/health`, `/health/live`):** відкриті ендпоінти готовності (перевіряє БД `DatabaseHealthCheck` і зовнішній `PhotonGeocodingHealthCheck`) та життєздатності процесу.
 
@@ -116,6 +117,7 @@
 | **GET** | `/api/v1/saved-vacancies` | Перелік збережених вакансій | — (JWT) | `200 OK` (`List<SavedVacancyDto>`) | `401 Unauthorized` |
 | **GET** | `/api/v1/saved-vacancies/{id}` | Отримання збереженої вакансії | — (JWT) | `200 OK` (`SavedVacancyDto`) | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/saved-vacancies` | Додавання вакансії до збережених | `SaveVacancyRequest` | `201 Created` (+ `Location`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found`, `409 Conflict` |
+| **PUT** | `/api/v1/saved-vacancies/{vacancyId}` | Редагування нотатки до збереженої вакансії | `UpdateSavedNotesRequest` | `200 OK` (`SavedVacancyDto`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found` |
 | **DELETE** | `/api/v1/saved-vacancies/{id}` | Видалення зі збережених | — (JWT) | `204 No Content` | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/auth/register` | Реєстрація користувача | `RegisterRequest` | `201 Created` (`AuthResponse`) | `400 Bad Request`, `409 Conflict` |
 | **POST** | `/api/v1/auth/login` | Вхід і видача access-JWT | `LoginRequest` | `200 OK` (`AuthResponse`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` (IP-ліміт або блокування акаунта, код `ACCOUNT_LOCKED`) |
@@ -127,6 +129,8 @@
 | **POST** | `/api/v1/profile/searches` | Записати пошуковий запит | `RecordSearchRequest` | `202 Accepted`, `204 No Content` | `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
 | **DELETE** | `/api/v1/profile/searches` | Очистити історію пошукових запитів | — (JWT) | `204 No Content` | `401 Unauthorized` |
 | **POST** | `/api/v1/profile/views` | Відправити запис про перегляд вакансії | `RecordVacancyViewRequest` | `202 Accepted` | `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
+| **GET** | `/api/v1/profile/progress` | Експортувати прогрес користувача (збережені, пошуки, перегляди, статистика) | — (JWT) | `200 OK` (`UserProgressBackupDto`) | `401 Unauthorized` |
+| **POST** | `/api/v1/profile/progress` | Імпортувати прогрес користувача (ідемпотентне злиття) | `UserProgressBackupDto` | `200 OK` (`ImportProgressResultDto`) | `400 Bad Request`, `401 Unauthorized` |
 | **GET** | `/api/v1/geo/coordinates` | Координати адреси | — (`?address=`) | `200 OK` (`CoordinatesDto`) | `400 Bad Request`, `404 Not Found` |
 | **POST** | `/api/v1/geo/sync` | Двостороння синхронізація геокешу | `GeoSyncRequestDto` | `200 OK` (`GeoSyncResponseDto`) | `400 Bad Request`, `401 Unauthorized` |
 | **POST** | `/api/v1/site-searches` | Запустити пошук на одному сайті за фільтрами | `SiteSearchRequest` | `202 Accepted` (`SiteSearchStatusDto`, + `Location`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` |
@@ -161,6 +165,7 @@
   - `page_size`: фактичний розмір сторінки;
   - `total_pages`: кількість сторінок;
   - `has_next_page` та `has_previous_page`: булеві прапорці для спрощення навігації у ViewModel клієнтського застосунку .NET MAUI.
+  - `is_stale_cache` та `last_refreshed_at` (REL-001): прапорець і час останнього оновлення знімка каталогу. `is_stale_cache = true` означає, що відповідь повернута зі Stale-Cache через недоступність БД; клієнт показує окрему позначку застарілості. Кеш спільний лише для «чистої» першої сторінки без фільтрів.
 
 ### 4.3. Стратегія фільтрації (Filtering & Search Strategy)
 Для забезпечення зручного пошуку роботи підтримуються такі комбіновані параметри фільтрації (`GET /api/v1/vacancies`):

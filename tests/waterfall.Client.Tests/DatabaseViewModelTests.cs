@@ -160,6 +160,83 @@ public sealed class DatabaseViewModelTests : IDisposable
     }
 
     [Fact]
+    public void FilterChanges_ArePersistedAndRestoredInNewViewModel()
+    {
+        InMemoryFilterStateStore store = new();
+        using DatabaseViewModel first = new(_gateway, _messenger, _time, localStore: _localStore, filterStateStore: store);
+
+        first.SearchText = "Python";
+        first.SelectedSortOption = first.SortOptions[1];
+        first.IncludeDou = false;
+        first.SkillsFilter = "C#";
+        first.WhiteListWords.Add("Kafka");
+        first.BanListWords.Add("Java");
+
+        Assert.True(store.Values.ContainsKey("waterfall.filters.database"));
+        using DatabaseViewModel restored = new(_gateway, _messenger, _time, localStore: _localStore, filterStateStore: store);
+        Assert.Equal("Python", restored.SearchText);
+        Assert.Equal(first.SortOptions[1], restored.SelectedSortOption);
+        Assert.False(restored.IncludeDou);
+        Assert.Equal("C#", restored.SkillsFilter);
+        Assert.Equal(["Kafka"], restored.WhiteListWords);
+        Assert.Equal(["Java"], restored.BanListWords);
+    }
+
+    [Fact]
+    public void RestoredFilters_IgnoreUnknownPickerValues_AndRoleGatedFlags()
+    {
+        InMemoryFilterStateStore store = new();
+        store.Set("waterfall.filters.database", """
+            { "version": 1, "selectedStatus": "Unknown status", "selectedSortOption": "Unknown sort", "onlySaved": true, "hideViewed": true }
+            """);
+
+        using DatabaseViewModel restored = new(
+            _gateway, _messenger, _time,
+            localStore: _localStore,
+            tokenStore: new InMemoryTokenStore(),
+            filterStateStore: store);
+
+        Assert.Equal(restored.StatusOptions[0], restored.SelectedStatus);
+        Assert.Equal(restored.SortOptions[0], restored.SelectedSortOption);
+        Assert.False(restored.CanTrackViews);
+        Assert.False(restored.OnlySaved);
+        Assert.False(restored.HideViewed);
+    }
+
+    [Fact]
+    public async Task EnsureLoaded_StaleServerResponse_ShowsDedicatedFreshnessText()
+    {
+        DateTimeOffset refreshedAt = new(2026, 11, 20, 10, 30, 0, TimeSpan.Zero);
+        _gateway.VacanciesQueryHandler = (opts, _) => Task.FromResult(new PagedResult<VacancyDto>
+        {
+            Items = [SampleFourSiteVacancies()[0]],
+            Page = opts.Page,
+            PageSize = 20,
+            TotalCount = 1,
+            IsStaleCache = true,
+            LastRefreshedAt = refreshedAt
+        });
+        DatabaseViewModel vm = new(_gateway, _messenger, _time, localStore: _localStore);
+
+        await vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasCacheFreshness);
+        Assert.Contains(refreshedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm"), vm.CacheFreshnessText);
+    }
+
+    [Fact]
+    public async Task EnsureLoaded_FreshServerResponse_HasNoFreshnessText()
+    {
+        SetupPagedServer(SampleFourSiteVacancies());
+        DatabaseViewModel vm = new(_gateway, _messenger, _time, localStore: _localStore);
+
+        await vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.CacheFreshnessText);
+        Assert.False(vm.HasCacheFreshness);
+    }
+
+    [Fact]
     public async Task EnsureLoaded_FetchesAllPagesAcrossFourSites_AndUpdatesCountsAndPickers()
     {
         List<VacancyDto> items = SampleFourSiteVacancies();

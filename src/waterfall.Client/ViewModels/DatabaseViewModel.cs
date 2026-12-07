@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Collections;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Filters;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
 using Waterfall.Repository.Entities;
@@ -53,6 +54,21 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     private int _openGeneration;
     private int _filterGeneration;
 
+    private readonly IFilterStateStore _filterStateStore;
+    private const string FilterStateKey = "waterfall.filters.database";
+
+    private static readonly HashSet<string> PersistedFilterProperties = new(StringComparer.Ordinal)
+    {
+        nameof(SearchText), nameof(IncludeDou), nameof(IncludeWorkUa), nameof(IncludeDjinni), nameof(IncludeRobotaUa),
+        nameof(SelectedCategoryGroup), nameof(SelectedCategory), nameof(SelectedWorkFormat), nameof(SelectedExperience),
+        nameof(SelectedLocation), nameof(LocationFilter), nameof(CompanyFilter), nameof(SkillsFilter),
+        nameof(MinSalaryFilter), nameof(MaxSalaryFilter), nameof(SelectedSalaryCurrency), nameof(SelectedFreshness),
+        nameof(SelectedStatus), nameof(SelectedSortOption), nameof(OnlyWithSalary), nameof(IncludeNoSalary),
+        nameof(OnlySaved), nameof(HideViewed), nameof(TitleOnly), nameof(WhiteListMatchAll)
+    };
+
+    private bool _isApplyingFilterState;
+
     public DatabaseViewModel(
         IHttpGatewayService gateway,
         IMessenger messenger,
@@ -62,7 +78,8 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         ILocalVacancyStore? localStore = null,
         IVacancySyncService? syncService = null,
         IFileDialogService? fileDialog = null,
-        IAuthTokenStore? tokenStore = null)
+        IAuthTokenStore? tokenStore = null,
+        IFilterStateStore? filterStateStore = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -73,6 +90,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         _syncService = syncService;
         _fileDialog = fileDialog;
         _tokenStore = tokenStore;
+        _filterStateStore = filterStateStore ?? NullFilterStateStore.Instance;
         CanTrackViews = tokenStore is null;
         Selection = new VacancySelectionCoordinator(messenger, () => CanTrackViews, () => _vacancies);
 
@@ -91,7 +109,29 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
             if (vm.OnlySaved)
             {
-                vm.ApplyFiltersAndSort();
+                bool isVisibleOnPage = vm.Vacancies.Any(v => v.Id == message.VacancyId);
+                if (!message.IsSaved && isVisibleOnPage)
+                {
+                    _ = vm.DismissPagedItemAsync(
+                        vm._vacancies,
+                        vm._filteredDtos,
+                        message.VacancyId,
+                        item => vm.OnlySaved && !item.IsSaved,
+                        count => vm.FilteredCount = count,
+                        vm.CreateCard,
+                        nameof(IsEmpty));
+                }
+                else if (message.IsSaved && isVisibleOnPage)
+                {
+                    foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId))
+                    {
+                        item.IsDismissing = false;
+                    }
+                }
+                else
+                {
+                    vm.ApplyFiltersAndSort();
+                }
             }
         });
 
@@ -115,7 +155,14 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
             if (vm.HideViewed && message.IsViewed && message.Explicit)
             {
-                _ = vm.DismissViewedItemAsync(message.VacancyId);
+                _ = vm.DismissPagedItemAsync(
+                    vm._vacancies,
+                    vm._filteredDtos,
+                    message.VacancyId,
+                    item => vm.HideViewed && item.IsViewed,
+                    count => vm.FilteredCount = count,
+                    vm.CreateCard,
+                    nameof(IsEmpty));
             }
         });
 
@@ -157,6 +204,8 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
                 _ = vm.RefreshAuthStatusAsync(CancellationToken.None);
             }
         });
+
+        InitializeFilterStatePersistence();
     }
 
     /// <summary>
@@ -390,8 +439,17 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     [NotifyPropertyChangedFor(nameof(CanUploadLocalChanges))]
     public partial bool ClientUploadsAccepted { get; set; } = true;
 
+    /// <summary>
+    /// Позначка походження каталогу, якщо сервер відповів зі Stale-Cache (REL-001).
+    /// Окрема від StatusBannerText, бо не є помилкою і не зникає разом із нею.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCacheFreshness))]
+    public partial string? CacheFreshnessText { get; set; }
+
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatusBanner => !string.IsNullOrWhiteSpace(StatusBannerText);
+    public bool HasCacheFreshness => !string.IsNullOrWhiteSpace(CacheFreshnessText);
     public bool CanUploadLocalChanges => ClientUploadsAccepted;
     public bool HasUnsyncedChanges => UnsyncedCount > 0 && ClientUploadsAccepted;
     public bool IsEmpty => !IsLoading && FilteredCount == 0;
@@ -718,6 +776,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
         IsLoading = true;
         ErrorMessage = null;
+        CacheFreshnessText = null;
 
         try
         {
@@ -828,6 +887,11 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         HashSet<Guid> seen = [];
 
         PagedResult<VacancyDto> firstPage = await FetchServerPageAsync(1, ct);
+        CacheFreshnessText = firstPage.IsStaleCache
+            ? firstPage.LastRefreshedAt.HasValue
+                ? $"Застарілий кеш каталогу від {firstPage.LastRefreshedAt.Value.ToLocalTime():dd.MM.yyyy HH:mm} — дані можуть бути неактуальними"
+                : "Застарілий кеш каталогу — час останнього оновлення невідомий"
+            : null;
         AppendUnique(firstPage.Items, all, seen);
 
         bool hasMorePages = firstPage.HasNextPage
@@ -1798,27 +1862,106 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         }
     }
 
-    private async Task DismissViewedItemAsync(Guid vacancyId)
+    // ==================== REL-002: збереження фільтрів між запусками ====================
+
+    private void InitializeFilterStatePersistence()
     {
-        VacancyItemViewModel? item = Vacancies.FirstOrDefault(v => v.Id == vacancyId);
-        if (item is null)
+        RestoreFilterState();
+        FilterStateHelper.Attach(
+            this, PersistedFilterProperties, () => _isApplyingFilterState, SaveFilterState, WhiteListWords, BanListWords);
+    }
+
+    private void RestoreFilterState()
+    {
+        DatabaseFilterState? state = FilterStateHelper.Read(
+            _filterStateStore, FilterStateKey, ClientJsonContext.Default.DatabaseFilterState);
+        if (state is null)
         {
             return;
         }
 
-        item.IsDismissing = true;
-        await Task.Delay(300, CancellationToken.None);
-
-        if (HideViewed && item.IsViewed)
+        _isApplyingFilterState = true;
+        try
         {
-            _filteredDtos.RemoveAll(dto => dto.Id == vacancyId);
-            FilteredCount = _filteredDtos.Count;
-            Pager.UpdateTotalCount(_filteredDtos.Count);
-            ShowCurrentPage();
+            SearchText = state.SearchText ?? string.Empty;
+            IncludeDou = state.IncludeDou;
+            IncludeWorkUa = state.IncludeWorkUa;
+            IncludeDjinni = state.IncludeDjinni;
+            IncludeRobotaUa = state.IncludeRobotaUa;
+            SelectedCategoryGroup = FilterStateHelper.Pick(state.SelectedCategoryGroup, CategoryGroupOptions, CategoryGroupOptions[0]);
+            SelectedCategory = FilterStateHelper.PickDynamic(state.SelectedCategory, AvailableCategories, "Усі категорії");
+            SelectedWorkFormat = FilterStateHelper.Pick(state.SelectedWorkFormat, WorkFormatOptions, WorkFormatOptions[0]);
+            SelectedExperience = FilterStateHelper.Pick(state.SelectedExperience, ExperienceOptions, ExperienceOptions[0]);
+            SelectedLocation = FilterStateHelper.PickDynamic(state.SelectedLocation, AvailableLocations, "Усі міста");
+            LocationFilter = state.LocationFilter ?? string.Empty;
+            CompanyFilter = state.CompanyFilter ?? string.Empty;
+            SkillsFilter = state.SkillsFilter ?? string.Empty;
+            MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
+            MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
+            SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+            SelectedFreshness = FilterStateHelper.Pick(state.SelectedFreshness, FreshnessOptions, FreshnessOptions[0]);
+            SelectedStatus = FilterStateHelper.Pick(state.SelectedStatus, StatusOptions, StatusOptions[0]);
+            SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+            OnlyWithSalary = state.OnlyWithSalary;
+            IncludeNoSalary = state.IncludeNoSalary;
+            OnlySaved = CanTrackViews && state.OnlySaved;
+            HideViewed = CanTrackViews && state.HideViewed;
+            TitleOnly = state.TitleOnly;
+            WhiteListMatchAll = state.WhiteListMatchAll;
+            FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
+            FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
         }
-        else
+        finally
         {
-            item.IsDismissing = false;
+            _isApplyingFilterState = false;
+        }
+    }
+
+    private void SaveFilterState()
+    {
+        if (_isApplyingFilterState)
+        {
+            return;
+        }
+
+        DatabaseFilterState state = new()
+        {
+            SearchText = SearchText,
+            IncludeDou = IncludeDou,
+            IncludeWorkUa = IncludeWorkUa,
+            IncludeDjinni = IncludeDjinni,
+            IncludeRobotaUa = IncludeRobotaUa,
+            SelectedCategoryGroup = SelectedCategoryGroup,
+            SelectedCategory = SelectedCategory,
+            SelectedWorkFormat = SelectedWorkFormat,
+            SelectedExperience = SelectedExperience,
+            SelectedLocation = SelectedLocation,
+            LocationFilter = LocationFilter,
+            CompanyFilter = CompanyFilter,
+            SkillsFilter = SkillsFilter,
+            MinSalaryFilter = MinSalaryFilter,
+            MaxSalaryFilter = MaxSalaryFilter,
+            SelectedSalaryCurrency = SelectedSalaryCurrency,
+            SelectedFreshness = SelectedFreshness,
+            SelectedStatus = SelectedStatus,
+            SelectedSortOption = SelectedSortOption,
+            OnlyWithSalary = OnlyWithSalary,
+            IncludeNoSalary = IncludeNoSalary,
+            OnlySaved = OnlySaved,
+            HideViewed = HideViewed,
+            TitleOnly = TitleOnly,
+            WhiteListMatchAll = WhiteListMatchAll,
+            WhiteListWords = [.. WhiteListWords],
+            BanListWords = [.. BanListWords]
+        };
+
+        try
+        {
+            _filterStateStore.Set(FilterStateKey, JsonSerializer.Serialize(state, ClientJsonContext.Default.DatabaseFilterState));
+        }
+        catch
+        {
+            // Збереження фільтрів не має блокувати роботу застосунку.
         }
     }
 

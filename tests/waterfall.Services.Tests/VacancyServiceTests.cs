@@ -166,7 +166,9 @@ public sealed class VacancyServiceTests
             Page = 1,
             PageSize = 10
         };
+        DateTimeOffset refreshedAt = DateTimeOffset.UtcNow.AddHours(-2);
         _cacheService.StaleCatalogToReturn = stale;
+        _cacheService.LastCatalogRefreshedAt = refreshedAt;
 
         // Act
         PagedResult<VacancyDto> result = await _service.GetAllAsync(filter, userId: null);
@@ -175,7 +177,25 @@ public sealed class VacancyServiceTests
         Assert.NotNull(result);
         Assert.Single(result.Items);
         Assert.Equal("Stale Fallback Vacancy", result.Items[0].Title);
+        Assert.True(result.IsStaleCache);
+        Assert.Equal(refreshedAt, result.LastRefreshedAt);
+        Assert.False(stale.IsStaleCache); // знімок у кеші не мутуємо
         Assert.Contains(_logger.Logs, l => l.Contains("Stale-Cache"));
+    }
+
+    [Fact]
+    public async Task GetAllAsync_FreshDatabaseResult_IsNotMarkedAsStale()
+    {
+        // Arrange
+        _vacancyRepo.Vacancies.Add(CreateEntity());
+        VacancyFilterParameters filter = new() { Page = 1, PageSize = 10 };
+
+        // Act
+        PagedResult<VacancyDto> result = await _service.GetAllAsync(filter, userId: null);
+
+        // Assert
+        Assert.False(result.IsStaleCache);
+        Assert.Null(result.LastRefreshedAt);
     }
 
     [Fact]

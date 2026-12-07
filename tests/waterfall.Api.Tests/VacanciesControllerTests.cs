@@ -70,6 +70,23 @@ public sealed class VacanciesControllerTests
     }
 
     [Fact]
+    public async Task GetAll_ExposesStaleFlagAndLastRefreshedAtInResponse()
+    {
+        // Arrange
+        DateTimeOffset refreshedAt = DateTimeOffset.UtcNow.AddHours(-3);
+        _vacancyService.StaleResult = true;
+        _vacancyService.LastRefreshedAt = refreshedAt;
+
+        // Act
+        ActionResult<PagedResult<VacancyDto>> result = await _controller.GetAll(new VacancyFilterParameters(), CancellationToken.None);
+
+        // Assert
+        PagedResult<VacancyDto> paged = Assert.IsType<PagedResult<VacancyDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.True(paged.IsStaleCache);
+        Assert.Equal(refreshedAt, paged.LastRefreshedAt);
+    }
+
+    [Fact]
     public async Task GetById_WhenFound_ReturnsOkWithVacancyDto()
     {
         // Arrange
@@ -114,6 +131,7 @@ public sealed class VacanciesControllerTests
             {
                 Items = [CreateSampleDto("Python Dev")],
                 SavedCount = 2,
+                ViewCount = 3,
                 BasisKeywords = ["Python"]
             }
         };
@@ -128,6 +146,7 @@ public sealed class VacanciesControllerTests
         RecommendationsResultDto payload = Assert.IsType<RecommendationsResultDto>(okResult.Value);
         Assert.Single(payload.Items);
         Assert.Equal(2, payload.SavedCount);
+        Assert.Equal(3, payload.ViewCount);
         Assert.Equal((userId, 15), recommendationService.LastCall);
     }
 

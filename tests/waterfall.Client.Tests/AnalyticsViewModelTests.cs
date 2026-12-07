@@ -68,6 +68,7 @@ public class AnalyticsViewModelTests
             TotalVacancies = 10,
             HasEnoughData = true,
             PrimaryCurrency = "USD",
+            AverageSalary = 3150m,
             SalaryTransparencyPercent = 80,
             EntryLevelPercent = 30,
             EntryLevelCount = 3,
@@ -77,6 +78,14 @@ public class AnalyticsViewModelTests
             TopCities = [new CategoryShareDto("Київ", 6, 60)],
             Sources = [new CategoryShareDto("Djinni", 5, 50)],
             TopCompanies = [new CategoryShareDto("Genesis", 3, 30)],
+            PublicationsByMonth =
+            [
+                new PublicationPointDto(2026, 9, 2),
+                new PublicationPointDto(2026, 10, 3),
+                new PublicationPointDto(2026, 11, 5)
+            ],
+            MostDemandedTechnologies = [new CategoryShareDto("Python", 8, 80)],
+            SampleTruncated = true,
             AvailableCategories = ["Backend", "QA"]
         });
         await loadTask;
@@ -86,8 +95,11 @@ public class AnalyticsViewModelTests
         Assert.True(vm.HasEnoughData);
         Assert.False(vm.IsInsufficientData);
         Assert.Equal(10, vm.TotalVacancies);
+        Assert.Equal("$3 150", vm.AverageSalaryText);
         Assert.Equal("80%", vm.SalaryTransparencyText);
         Assert.Equal("30% (3)", vm.EntryLevelText);
+        Assert.True(vm.HasSampleNote);
+        Assert.False(string.IsNullOrWhiteSpace(vm.SampleNoteText));
         Assert.Single(vm.SalariesByGrade);
         Assert.Equal("$3 000", vm.SalariesByGrade[0].FormattedAverage);
         Assert.Single(vm.TopPayingTechnologies);
@@ -95,6 +107,9 @@ public class AnalyticsViewModelTests
         Assert.Single(vm.TopCities);
         Assert.Single(vm.Sources);
         Assert.Single(vm.TopCompanies);
+        Assert.Equal(3, vm.PublicationsByMonth.Count);
+        Assert.Single(vm.MostDemandedTechnologies);
+        Assert.Equal("Python", vm.MostDemandedTechnologies[0].Name);
         Assert.Contains("Backend", vm.Categories);
         Assert.Equal(1, chartsUpdatedCount);
     }
@@ -236,5 +251,97 @@ public class AnalyticsViewModelTests
         Assert.False(vm.IsLoading);
         Assert.Equal(2, gateway.AnalyticsCalls.Count);
         Assert.Equal(42, vm.TotalVacancies);
+    }
+
+    [Fact]
+    public async Task InsufficientData_NoSalaryInSample_ShowsNoSalaryMessageAndDashes()
+    {
+        InMemoryTokenStore tokens = new();
+        await tokens.SetTokenAsync(Jwt(UserRole.Analyst));
+        FakeGateway gateway = new();
+        AnalyticsViewModel vm = new(tokens, gateway);
+
+        Task loadTask = vm.CheckAccessAndReloadCommand.ExecuteAsync(null);
+        FakeGateway.AnalyticsCall call = await gateway.WaitForAnalyticsCallAsync(1);
+        call.Response.SetResult(new MarketAnalyticsDto
+        {
+            TotalVacancies = 12,
+            HasEnoughData = false,
+            SampleTruncated = false
+        });
+        await loadTask;
+
+        Assert.True(vm.IsInsufficientData);
+        Assert.Contains("зарплати", vm.InsufficientMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("—", vm.AverageSalaryText);
+        Assert.Equal("—", vm.SalaryTransparencyText);
+        Assert.Equal("—", vm.EntryLevelText);
+        Assert.False(vm.HasSampleNote);
+    }
+
+    [Fact]
+    public async Task InsufficientData_FewerThanFiveVacancies_ShowsSmallSampleMessage()
+    {
+        InMemoryTokenStore tokens = new();
+        await tokens.SetTokenAsync(Jwt(UserRole.Analyst));
+        FakeGateway gateway = new();
+        AnalyticsViewModel vm = new(tokens, gateway);
+
+        Task loadTask = vm.CheckAccessAndReloadCommand.ExecuteAsync(null);
+        FakeGateway.AnalyticsCall call = await gateway.WaitForAnalyticsCallAsync(1);
+        call.Response.SetResult(new MarketAnalyticsDto
+        {
+            TotalVacancies = 3,
+            HasEnoughData = false
+        });
+        await loadTask;
+
+        Assert.True(vm.IsInsufficientData);
+        Assert.Contains("5", vm.InsufficientMessage);
+    }
+
+    [Fact]
+    public async Task ChangingFilters_RebuildsPublicationsAndDemandCharts()
+    {
+        InMemoryTokenStore tokens = new();
+        await tokens.SetTokenAsync(Jwt(UserRole.Analyst));
+        FakeGateway gateway = new();
+        AnalyticsViewModel vm = new(tokens, gateway);
+
+        Task initTask = vm.CheckAccessAndReloadCommand.ExecuteAsync(null);
+        FakeGateway.AnalyticsCall call1 = await gateway.WaitForAnalyticsCallAsync(1);
+        call1.Response.SetResult(new MarketAnalyticsDto
+        {
+            TotalVacancies = 10,
+            HasEnoughData = true,
+            AvailableCategories = ["Backend"],
+            PublicationsByMonth = [new PublicationPointDto(2026, 11, 10)],
+            MostDemandedTechnologies = [new CategoryShareDto("Python", 6, 60)]
+        });
+        await initTask;
+
+        TaskCompletionSource reloadDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AnalyticsViewModel.IsLoading) && !vm.IsLoading)
+            {
+                reloadDone.TrySetResult();
+            }
+        };
+
+        vm.SelectedCategory = "Backend";
+        FakeGateway.AnalyticsCall call2 = await gateway.WaitForAnalyticsCallAsync(2);
+        call2.Response.SetResult(new MarketAnalyticsDto
+        {
+            TotalVacancies = 6,
+            HasEnoughData = true,
+            PublicationsByMonth = [new PublicationPointDto(2026, 10, 2), new PublicationPointDto(2026, 11, 4)],
+            MostDemandedTechnologies = [new CategoryShareDto("Go", 5, 83.3)]
+        });
+        await reloadDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2, vm.PublicationsByMonth.Count);
+        Assert.Single(vm.MostDemandedTechnologies);
+        Assert.Equal("Go", vm.MostDemandedTechnologies[0].Name);
     }
 }

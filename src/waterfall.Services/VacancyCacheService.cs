@@ -16,6 +16,7 @@ namespace Waterfall.Services;
 public class VacancyCacheService : IVacancyCacheService
 {
     private readonly IMemoryCache _memoryCache;
+    private readonly TimeProvider _time;
     private readonly TimeSpan _defaultTtl = TimeSpan.FromMinutes(10);
     private readonly TimeSpan _staleMaxAge = TimeSpan.FromHours(12);
 
@@ -28,9 +29,10 @@ public class VacancyCacheService : IVacancyCacheService
     private long _hits;
     private long _misses;
 
-    public VacancyCacheService(IMemoryCache memoryCache)
+    public VacancyCacheService(IMemoryCache memoryCache, TimeProvider? timeProvider = null)
     {
         _memoryCache = memoryCache;
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     public DateTimeOffset? LastCatalogRefreshedAt => _lastRefreshedAt;
@@ -73,8 +75,11 @@ public class VacancyCacheService : IVacancyCacheService
 
         if (IsPlainFirstPage(filter))
         {
-            _staleCatalog = result;
-            _lastRefreshedAt = DateTimeOffset.UtcNow;
+            lock (_ctsLock)
+            {
+                _staleCatalog = result;
+                _lastRefreshedAt = _time.GetUtcNow();
+            }
         }
 
         return Task.CompletedTask;
@@ -109,6 +114,10 @@ public class VacancyCacheService : IVacancyCacheService
             _catalogCts.Cancel();
             _catalogCts.Dispose();
             _catalogCts = new CancellationTokenSource();
+
+            // Інакше після інвалідації можна видавати 12-годинний знімок як «свіжий» (REL-001).
+            _staleCatalog = null;
+            _lastRefreshedAt = null;
         }
 
         return Task.CompletedTask;
@@ -124,7 +133,7 @@ public class VacancyCacheService : IVacancyCacheService
     {
         if (_staleCatalog != null && _lastRefreshedAt.HasValue)
         {
-            TimeSpan age = DateTimeOffset.UtcNow - _lastRefreshedAt.Value;
+            TimeSpan age = _time.GetUtcNow() - _lastRefreshedAt.Value;
             if (age <= _staleMaxAge)
             {
                 return _staleCatalog;

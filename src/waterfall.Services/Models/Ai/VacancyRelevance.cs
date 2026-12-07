@@ -11,7 +11,7 @@ namespace Waterfall.Services.Models.Ai;
 /// Оцінка 0..100; null, якщо в користувача немає збережених вакансій (тоді й <paramref name="BasisCount"/> = 0).
 /// </param>
 /// <param name="Matched">Збіги, які підвищили оцінку: категорія, формати роботи, топ ключових слів.</param>
-/// <param name="BasisCount">Скільки збережених вакансій дали профіль (basis_count).</param>
+/// <param name="BasisCount">Скільки збережених і переглянутих вакансій дали профіль (basis_count).</param>
 public sealed record VacancyRelevance(
     Guid VacancyId,
     int? Score,

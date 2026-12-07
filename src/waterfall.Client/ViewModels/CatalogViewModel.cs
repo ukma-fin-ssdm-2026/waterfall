@@ -19,6 +19,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Collections;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Filters;
 using Waterfall.Client.Models.SiteSearch;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
@@ -75,7 +76,21 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     private readonly ILocalVacancyStore? _localVacancyStore;
     private readonly IOfflineSiteCollector? _offlineCollector;
     private readonly IFileDialogService? _fileDialog;
+    private readonly IFilterStateStore _filterStateStore;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, double?> _distanceCache = new();
+
+    private const string FilterStateKey = "waterfall.filters.catalog";
+
+    private static readonly HashSet<string> PersistedFilterProperties = new(StringComparer.Ordinal)
+    {
+        nameof(SelectedSortOption), nameof(SelectedSourceFilter), nameof(SelectedSalaryCurrency),
+        nameof(SelectedFormat), nameof(SelectedCategory), nameof(UnifiedCompanyFilter), nameof(SkillFilter),
+        nameof(MinSalaryFilter), nameof(MaxSalaryFilter), nameof(UnifiedTitleOnly), nameof(UnifiedOnlyWithSalary),
+        nameof(UnifiedOnlyActive), nameof(UnifiedHideViewed), nameof(UnifiedIncludeNoSalary),
+        nameof(WhiteListMatchAll), nameof(UnifiedIsRemote)
+    };
+
+    private bool _isApplyingFilterState;
 
     public CatalogViewModel(
         IHttpGatewayService gateway,
@@ -86,7 +101,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         IAuthTokenStore? tokenStore = null,
         ILocalVacancyStore? localVacancyStore = null,
         IOfflineSiteCollector? offlineCollector = null,
-        IFileDialogService? fileDialog = null)
+        IFileDialogService? fileDialog = null,
+        IFilterStateStore? filterStateStore = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -97,6 +113,7 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         _localVacancyStore = localVacancyStore;
         _offlineCollector = offlineCollector;
         _fileDialog = fileDialog;
+        _filterStateStore = filterStateStore ?? NullFilterStateStore.Instance;
         CanTrackViews = tokenStore is null;
         Selection = new VacancySelectionCoordinator(messenger, () => CanTrackViews, () => _vacancies);
         Selection.PropertyChanged += OnSelectionPropertyChanged;
@@ -132,7 +149,14 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
 
             if (vm.UnifiedHideViewed && message.IsViewed && message.Explicit)
             {
-                _ = vm.DismissViewedItemAsync(message.VacancyId);
+                _ = vm.DismissPagedItemAsync(
+                    vm._vacancies,
+                    vm._filteredDtos,
+                    message.VacancyId,
+                    item => vm.UnifiedHideViewed && item.IsViewed,
+                    count => vm.TotalCount = count,
+                    vm.CreateVacancyItemViewModel,
+                    nameof(IsEmpty));
             }
         });
 
@@ -160,6 +184,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
                 _ = vm.ExecuteLocalFilterAndSortAsync(updateBanner: true);
             }
         });
+
+        InitializeFilterStatePersistence();
     }
 
     private readonly BulkObservableCollection<VacancyItemViewModel> _vacancies = new();
@@ -3094,27 +3120,88 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         }
     }
 
-    private async Task DismissViewedItemAsync(Guid vacancyId)
+    // ==================== REL-002: збереження фільтрів між запусками ====================
+
+    private void InitializeFilterStatePersistence()
     {
-        VacancyItemViewModel? item = Vacancies.FirstOrDefault(v => v.Id == vacancyId);
-        if (item is null)
+        RestoreFilterState();
+        FilterStateHelper.Attach(
+            this, PersistedFilterProperties, () => _isApplyingFilterState, SaveFilterState, WhiteListWords, BanListWords);
+    }
+
+    private void RestoreFilterState()
+    {
+        CatalogFilterState? state = FilterStateHelper.Read(
+            _filterStateStore, FilterStateKey, ClientJsonContext.Default.CatalogFilterState);
+        if (state is null)
         {
             return;
         }
 
-        item.IsDismissing = true;
-        await Task.Delay(300, CancellationToken.None);
-
-        if (UnifiedHideViewed && item.IsViewed)
+        _isApplyingFilterState = true;
+        try
         {
-            _filteredDtos.RemoveAll(dto => dto.Id == vacancyId);
-            TotalCount = _filteredDtos.Count;
-            Pager.UpdateTotalCount(_filteredDtos.Count);
-            ShowCurrentPage();
+            SelectedSortOption = FilterStateHelper.Pick(state.SelectedSortOption, SortOptions, SortOptions[0]);
+            SelectedSourceFilter = FilterStateHelper.Pick(state.SelectedSourceFilter, SourceFilterOptions, SourceFilterOptions[0]);
+            SelectedSalaryCurrency = FilterStateHelper.Pick(state.SelectedSalaryCurrency, SalaryCurrencyOptions, SalaryCurrencyOptions[0]);
+            SelectedFormat = FilterStateHelper.Pick(state.SelectedFormat, FormatOptions, FormatOptions[0]);
+            SelectedCategory = FilterStateHelper.Pick(state.SelectedCategory, CategoryOptions, CategoryOptions[0]);
+            UnifiedCompanyFilter = state.UnifiedCompanyFilter ?? string.Empty;
+            SkillFilter = state.SkillFilter ?? string.Empty;
+            MinSalaryFilter = state.MinSalaryFilter ?? string.Empty;
+            MaxSalaryFilter = state.MaxSalaryFilter ?? string.Empty;
+            UnifiedTitleOnly = state.UnifiedTitleOnly;
+            UnifiedOnlyWithSalary = state.UnifiedOnlyWithSalary;
+            UnifiedOnlyActive = state.UnifiedOnlyActive;
+            UnifiedHideViewed = CanTrackViews && state.UnifiedHideViewed;
+            UnifiedIncludeNoSalary = state.UnifiedIncludeNoSalary;
+            WhiteListMatchAll = state.WhiteListMatchAll;
+            UnifiedIsRemote = state.UnifiedIsRemote;
+            FilterStateHelper.ReplaceWords(WhiteListWords, state.WhiteListWords);
+            FilterStateHelper.ReplaceWords(BanListWords, state.BanListWords);
         }
-        else
+        finally
         {
-            item.IsDismissing = false;
+            _isApplyingFilterState = false;
+        }
+    }
+
+    private void SaveFilterState()
+    {
+        if (_isApplyingFilterState)
+        {
+            return;
+        }
+
+        CatalogFilterState state = new()
+        {
+            SelectedSortOption = SelectedSortOption,
+            SelectedSourceFilter = SelectedSourceFilter,
+            SelectedSalaryCurrency = SelectedSalaryCurrency,
+            SelectedFormat = SelectedFormat,
+            SelectedCategory = SelectedCategory,
+            UnifiedCompanyFilter = UnifiedCompanyFilter,
+            SkillFilter = SkillFilter,
+            MinSalaryFilter = MinSalaryFilter,
+            MaxSalaryFilter = MaxSalaryFilter,
+            UnifiedTitleOnly = UnifiedTitleOnly,
+            UnifiedOnlyWithSalary = UnifiedOnlyWithSalary,
+            UnifiedOnlyActive = UnifiedOnlyActive,
+            UnifiedHideViewed = UnifiedHideViewed,
+            UnifiedIncludeNoSalary = UnifiedIncludeNoSalary,
+            WhiteListMatchAll = WhiteListMatchAll,
+            UnifiedIsRemote = UnifiedIsRemote,
+            WhiteListWords = [.. WhiteListWords],
+            BanListWords = [.. BanListWords]
+        };
+
+        try
+        {
+            _filterStateStore.Set(FilterStateKey, JsonSerializer.Serialize(state, ClientJsonContext.Default.CatalogFilterState));
+        }
+        catch
+        {
+            // Збереження фільтрів не має блокувати роботу застосунку (наприклад, повний диск).
         }
     }
 

@@ -763,6 +763,57 @@ public class CatalogViewModelTests
         });
     }
 
+    [Fact]
+    public void FilterChanges_ArePersistedAndRestoredInNewViewModel()
+    {
+        InMemoryFilterStateStore store = new();
+        CatalogViewModel first = new(_gateway, _messenger, _time, filterStateStore: store);
+
+        first.SelectedSortOption = first.SortOptions[1];
+        first.SelectedSourceFilter = "DOU";
+        first.UnifiedCompanyFilter = "Genesis";
+        first.SkillFilter = "C#";
+        first.WhiteListWords.Add("Kafka");
+        first.BanListWords.Add("Java");
+
+        Assert.True(store.Values.ContainsKey("waterfall.filters.catalog"));
+        CatalogViewModel restored = new(_gateway, _messenger, _time, filterStateStore: store);
+        Assert.Equal(first.SortOptions[1], restored.SelectedSortOption);
+        Assert.Equal("DOU", restored.SelectedSourceFilter);
+        Assert.Equal("Genesis", restored.UnifiedCompanyFilter);
+        Assert.Equal("C#", restored.SkillFilter);
+        Assert.Equal(["Kafka"], restored.WhiteListWords);
+        Assert.Equal(["Java"], restored.BanListWords);
+    }
+
+    [Fact]
+    public void RestoredFilters_IgnoreUnknownPickerValues()
+    {
+        InMemoryFilterStateStore store = new();
+        store.Set("waterfall.filters.catalog", """
+            { "version": 1, "selectedSortOption": "Невідоме сортування", "selectedSourceFilter": "Невідома платформа" }
+            """);
+
+        CatalogViewModel restored = new(_gateway, _messenger, _time, filterStateStore: store);
+
+        Assert.Equal(restored.SortOptions[0], restored.SelectedSortOption);
+        Assert.Equal(restored.SourceFilterOptions[0], restored.SelectedSourceFilter);
+    }
+
+    [Fact]
+    public void RestoredHideViewed_IsClearedWhenTrackingIsUnavailable()
+    {
+        InMemoryFilterStateStore store = new();
+        store.Set("waterfall.filters.catalog", """
+            { "version": 1, "unifiedHideViewed": true }
+            """);
+
+        CatalogViewModel restored = new(_gateway, _messenger, _time, tokenStore: new InMemoryTokenStore(), filterStateStore: store);
+
+        Assert.False(restored.CanTrackViews);
+        Assert.False(restored.UnifiedHideViewed);
+    }
+
     private static VacancyDto[] Vacancies(params string[] titles) => [.. FakeGateway.Page(1, titles.Length, hasNext: false, titles).Items];
 
     private Task SearchSiteAsync(CatalogViewModel vm, params string[] titles) => SearchSiteAsync(vm, Vacancies(titles));

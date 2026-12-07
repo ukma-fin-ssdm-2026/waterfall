@@ -14,10 +14,10 @@ namespace Waterfall.Services.Models.Ai;
 /// </summary>
 public sealed record PreferenceProfile
 {
-    /// <summary>Порожній профіль: у користувача немає збережених вакансій, оцінка релевантності не визначається.</summary>
+    /// <summary>Порожній профіль: у користувача немає збережених чи переглянутих вакансій, оцінка релевантності не визначається.</summary>
     public static PreferenceProfile Empty { get; } = new();
 
-    /// <summary>Кількість збережених вакансій, на яких побудовано профіль (basis_count).</summary>
+    /// <summary>Кількість збережених і переглянутих вакансій, на яких побудовано профіль (basis_count).</summary>
     public int BasisCount { get; init; }
 
     /// <summary>
@@ -63,7 +63,7 @@ public sealed record PreferenceProfile
         }
 
         StringBuilder builder = new();
-        builder.Append(CultureInfo.InvariantCulture, $"Збережених вакансій: {BasisCount}");
+        builder.Append(CultureInfo.InvariantCulture, $"Вакансій в основі профілю: {BasisCount}");
 
         if (CategoryWeights.Count > 0)
         {

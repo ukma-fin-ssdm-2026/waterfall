@@ -15,7 +15,7 @@ namespace Waterfall.Client.ViewModels;
 /// </summary>
 public partial class RecommendationsViewModel : ObservableObject
 {
-    private const string InitialBasisText = "Збережіть кілька вакансій, щоб отримати персоналізовані рекомендації";
+    private const string InitialBasisText = "Збережіть або перегляньте кілька вакансій, щоб отримати персоналізовані рекомендації";
 
     private readonly IHttpGatewayService _gateway;
     private readonly IMessenger _messenger;
@@ -89,6 +89,10 @@ public partial class RecommendationsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(EmptyDescription))]
     public partial int SavedCount { get; private set; }
 
+    /// <summary>Скільки недавніх переглядів враховано при підборі (FR-006/US-004).</summary>
+    [ObservableProperty]
+    public partial int ViewCount { get; private set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial bool HasLoaded { get; private set; }
@@ -100,13 +104,13 @@ public partial class RecommendationsViewModel : ObservableObject
     /// </summary>
     public bool IsEmpty => HasLoaded && !IsLoading && ErrorMessage is null && Recommendations.Count == 0;
 
-    public string EmptyTitle => SavedCount == 0
+    public string EmptyTitle => SavedCount == 0 && ViewCount == 0
         ? "Ще немає збережених вакансій"
         : "Нових рекомендацій поки немає";
 
-    public string EmptyDescription => SavedCount == 0
+    public string EmptyDescription => SavedCount == 0 && ViewCount == 0
         ? "Почніть зберігати цікаві вакансії в каталозі (натисніть ♡), і ми автоматично підберемо для вас персоналізовані пропозиції"
-        : "Ви вже зберегли всі підходящі пропозиції або каталог ще оновлюється. Перегляньте каталог чи збережіть інші вакансії";
+        : "Ви вже переглянули або зберегли всі підходящі пропозиції — зазирніть у каталог після його оновлення";
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     public Task EnsureLoadedAsync() => HasLoaded && !_isDirty
@@ -134,6 +138,7 @@ public partial class RecommendationsViewModel : ObservableObject
             }
 
             SavedCount = result.SavedCount;
+            ViewCount = result.ViewCount;
             RecommendedBasisText = FormatBasisText(result);
 
             List<VacancyItemViewModel> cards = result.Items
@@ -185,7 +190,7 @@ public partial class RecommendationsViewModel : ObservableObject
 
     private static string FormatBasisText(RecommendationsResultDto result)
     {
-        if (result.SavedCount <= 0)
+        if (result.SavedCount <= 0 && result.ViewCount <= 0)
         {
             return InitialBasisText;
         }
@@ -193,21 +198,43 @@ public partial class RecommendationsViewModel : ObservableObject
         string keywords = string.Join(", ", result.BasisKeywords);
         string searches = string.Join(", ", result.BasisSearches);
 
-        if (!string.IsNullOrEmpty(keywords) && !string.IsNullOrEmpty(searches))
+        // Варіанти зі збереженнями лишаються незмінними: перегляди лише додають нові формулювання.
+        if (result.ViewCount <= 0)
         {
-            return $"Підібрано на основі збережених вакансій ({keywords}) та пошуків ({searches})";
+            if (!string.IsNullOrEmpty(keywords) && !string.IsNullOrEmpty(searches))
+            {
+                return $"Підібрано на основі збережених вакансій ({keywords}) та пошуків ({searches})";
+            }
+
+            if (!string.IsNullOrEmpty(keywords))
+            {
+                return $"Підібрано на основі ваших збережених вакансій ({keywords})";
+            }
+
+            if (!string.IsNullOrEmpty(searches))
+            {
+                return $"Підібрано на основі ваших збережених вакансій та пошуків ({searches})";
+            }
+
+            return $"Підібрано на основі {result.SavedCount} збережених вакансій";
         }
 
+        string basis = result.SavedCount > 0
+            ? $"{result.SavedCount} збережених та {result.ViewCount} переглянутих вакансій"
+            : $"{result.ViewCount} переглянутих вакансій";
+        List<string> details = [];
         if (!string.IsNullOrEmpty(keywords))
         {
-            return $"Підібрано на основі ваших збережених вакансій ({keywords})";
+            details.Add($"ключові слова: {keywords}");
         }
 
         if (!string.IsNullOrEmpty(searches))
         {
-            return $"Підібрано на основі ваших збережених вакансій та пошуків ({searches})";
+            details.Add($"пошуки: {searches}");
         }
 
-        return $"Підібрано на основі {result.SavedCount} збережених вакансій";
+        return details.Count == 0
+            ? $"Підібрано на основі {basis}"
+            : $"Підібрано на основі {basis} ({string.Join("; ", details)})";
     }
 }
