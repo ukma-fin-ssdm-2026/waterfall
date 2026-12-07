@@ -12,6 +12,8 @@ public sealed class InMemoryTokenStore : IAuthTokenStore
 {
     public string? Token { get; set; }
 
+    public string? RefreshToken { get; set; }
+
     public int ClearCalls { get; private set; }
 
     public Task<string?> GetTokenAsync(CancellationToken ct = default) => Task.FromResult(Token);
@@ -22,10 +24,19 @@ public sealed class InMemoryTokenStore : IAuthTokenStore
         return Task.CompletedTask;
     }
 
+    public Task<string?> GetRefreshTokenAsync(CancellationToken ct = default) => Task.FromResult(RefreshToken);
+
+    public Task SetRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+    {
+        RefreshToken = refreshToken;
+        return Task.CompletedTask;
+    }
+
     public Task ClearAsync(CancellationToken ct = default)
     {
         ClearCalls++;
         Token = null;
+        RefreshToken = null;
         return Task.CompletedTask;
     }
 }
