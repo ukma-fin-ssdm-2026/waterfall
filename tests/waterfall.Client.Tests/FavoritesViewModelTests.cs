@@ -2,8 +2,12 @@
 // AI: тест скасованого застарілого завантаження (Lab 06); перевірено: dotnet test, звіт покриття.
 
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Data.Sqlite;
+using Waterfall.Client.Entities;
+using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.SavedVacancies;
 using Waterfall.Client.Models.Vacancies;
+using Waterfall.Client.Services;
 using Waterfall.Client.ViewModels;
 
 namespace Waterfall.Client.Tests;
@@ -272,5 +276,123 @@ public class FavoritesViewModelTests
 
         Assert.True(_gateway.SavedCalls > callsBeforeReload);
         Assert.Equal("Нотатка: New note", Assert.Single(_vm.Vacancies).NotesDisplay);
+    }
+
+    private static string NewTempDbPath() => Path.Combine(Path.GetTempPath(), $"wf-fav-{Guid.NewGuid():N}.db");
+
+    private static void DeleteTempDb(string dbPath)
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (File.Exists(dbPath))
+        {
+            File.Delete(dbPath);
+        }
+    }
+
+    private static VacancyDto StoredDto(Guid id, string title) => new()
+    {
+        Id = id,
+        Title = title,
+        Company = "Acme",
+        Category = ".NET",
+        SourceUrl = $"https://djinni.co/jobs/{id:N}"
+    };
+
+    private (EfLocalSavedVacancyStore Store, EfLocalVacancyStore Vacancies, SavedFavoritesSyncService Sync, InMemoryTokenStore Tokens) LocalStack(
+        string dbPath)
+    {
+        InMemoryTokenStore tokens = new();
+        EfLocalSavedVacancyStore store = new(dbPath);
+        EfLocalVacancyStore vacStore = new(dbPath);
+        SavedFavoritesSyncService sync = new(_gateway, store, vacStore, tokens);
+        return (store, vacStore, sync, tokens);
+    }
+
+    [Fact]
+    public async Task Load_OfflineWithLocalStore_ShowsLocalEntriesWithPendingBadge()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            (EfLocalSavedVacancyStore store, EfLocalVacancyStore vacStore, SavedFavoritesSyncService sync, _) =
+                LocalStack(dbPath);
+            Guid firstId = Guid.NewGuid();
+            Guid secondId = Guid.NewGuid();
+            await vacStore.SaveVacanciesAsync([StoredDto(firstId, "Old"), StoredDto(secondId, "New")], isSynced: true);
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, firstId, "нотатка", T0);
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, secondId, null, T0.AddMinutes(5));
+            _gateway.Saved = () => throw new ApiException(null, null, "Немає інтернету");
+
+            FavoritesViewModel vm = new(_gateway, _messenger, savedStore: store, favoritesSync: sync, localVacancyStore: vacStore);
+            await vm.LoadCommand.ExecuteAsync(null);
+
+            Assert.Null(vm.ErrorMessage);
+            Assert.True(vm.HasLoaded);
+            Assert.Equal(["New", "Old"], vm.Vacancies.Select(v => v.Title));
+            Assert.All(vm.Vacancies, v => Assert.True(v.IsSaved));
+            Assert.All(vm.Vacancies, v => Assert.True(v.IsSyncPending));
+            Assert.Equal("Нотатка: нотатка", vm.Vacancies.Single(v => v.Title == "Old").NotesDisplay);
+            Assert.Equal(0, _gateway.SavedCalls);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Load_LocalEmpty_Offline_ShowsEmptyWithoutError()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            (EfLocalSavedVacancyStore store, EfLocalVacancyStore vacStore, SavedFavoritesSyncService sync, _) =
+                LocalStack(dbPath);
+            _gateway.Saved = () => throw new ApiException(null, null, "Немає інтернету");
+
+            FavoritesViewModel vm = new(_gateway, _messenger, savedStore: store, favoritesSync: sync, localVacancyStore: vacStore);
+            await vm.LoadCommand.ExecuteAsync(null);
+
+            Assert.Null(vm.ErrorMessage);
+            Assert.True(vm.HasLoaded);
+            Assert.True(vm.IsEmpty);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task FavoritesSyncedMessage_MarksDirtyAndReloadsOnOpen()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            (EfLocalSavedVacancyStore store, EfLocalVacancyStore vacStore, SavedFavoritesSyncService sync, _) =
+                LocalStack(dbPath);
+            Guid id = Guid.NewGuid();
+            await vacStore.SaveVacanciesAsync([StoredDto(id, "Synced")], isSynced: true);
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, id);
+            await store.MarkSyncedAsync(ClientSavedVacancyDB.GuestOwnerKey, [id]);
+
+            FavoritesViewModel vm = new(_gateway, _messenger, savedStore: store, favoritesSync: sync, localVacancyStore: vacStore);
+            await vm.LoadCommand.ExecuteAsync(null);
+            Assert.Single(vm.Vacancies);
+            Assert.False(vm.Vacancies[0].IsSyncPending);
+
+            Guid freshId = Guid.NewGuid();
+            await vacStore.SaveVacanciesAsync([StoredDto(freshId, "Fresh")], isSynced: true);
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, freshId);
+            _messenger.Send(new FavoritesSyncedMessage());
+            await vm.EnsureLoadedCommand.ExecuteAsync(null);
+
+            Assert.Equal(2, vm.Vacancies.Count);
+            Assert.Contains(vm.Vacancies, v => v.IsSyncPending);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
     }
 }

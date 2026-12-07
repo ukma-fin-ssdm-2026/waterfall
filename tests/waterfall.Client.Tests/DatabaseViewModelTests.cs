@@ -1009,7 +1009,8 @@ public sealed class DatabaseViewModelTests : IDisposable
         Assert.Equal(0, vm.Selection.SelectedCount);
         Assert.All(vm.Vacancies, item =>
         {
-            Assert.False(item.CanSave);
+            // Гість після виходу може зберігати локально (local-first, issue #217), але не в ШІ-аналіз.
+            Assert.True(item.CanSave);
             Assert.False(item.CanUseAi);
             Assert.False(item.IsSaved);
             Assert.False(item.IsViewed);
@@ -1018,7 +1019,8 @@ public sealed class DatabaseViewModelTests : IDisposable
         vm.NextPageCommand.Execute(null);
         Assert.All(vm.Vacancies, item =>
         {
-            Assert.False(item.CanSave);
+            // Гість після виходу може зберігати локально (local-first, issue #217), але не в ШІ-аналіз.
+            Assert.True(item.CanSave);
             Assert.False(item.CanUseAi);
             Assert.False(item.IsSaved);
             Assert.False(item.IsViewed);

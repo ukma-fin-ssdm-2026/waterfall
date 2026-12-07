@@ -3,10 +3,16 @@
 
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Time.Testing;
+using Waterfall.Client.Entities;
+using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Auth;
 using Waterfall.Client.Models.Common;
+using Waterfall.Client.Models.Profile;
+using Waterfall.Client.Models.Vacancies;
+using Waterfall.Client.Services;
 using Waterfall.Client.ViewModels;
 
 namespace Waterfall.Client.Tests;
@@ -788,6 +794,122 @@ public class LoginViewModelTests
             {
                 File.Delete(tempPath);
             }
+        }
+    }
+
+    private sealed class StubFavoritesSync : ISavedFavoritesSyncService
+    {
+        public string OwnerKey { get; set; } = "user-1";
+
+        public string? RekeyedTo { get; private set; }
+
+        public int SyncCalls { get; private set; }
+
+        public bool IsSyncing => false;
+
+        public Task<string> ResolveOwnerKeyAsync(CancellationToken ct = default) => Task.FromResult(OwnerKey);
+
+        public Task<SavedFavoritesSyncResult> SyncAsync(CancellationToken ct = default)
+        {
+            SyncCalls++;
+            return Task.FromResult(new SavedFavoritesSyncResult(true));
+        }
+
+        public Task<SavedFavoritesSyncResult> RekeyAndSyncGuestAsync(string userOwnerKey, CancellationToken ct = default)
+        {
+            RekeyedTo = userOwnerKey;
+            return Task.FromResult(new SavedFavoritesSyncResult(true));
+        }
+    }
+
+    private static string NewTempDbPath() => Path.Combine(Path.GetTempPath(), $"wf-login-{Guid.NewGuid():N}.db");
+
+    private static void DeleteTempDb(string dbPath)
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (File.Exists(dbPath))
+        {
+            File.Delete(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Submit_Login_RekeysGuestFavorites()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            Guid guestId = Guid.NewGuid();
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, guestId, "гостьова");
+            StubFavoritesSync sync = new();
+            LoginViewModel vm = new(_gateway, _tokens, _time, savedStore: store, favoritesSync: sync);
+
+            _gateway.Auth = () => new AuthResponse { Token = "t", Email = "a@b.c", ExpiresAt = Now.AddMinutes(15) };
+            vm.Email = "a@b.c";
+            vm.Password = "anything";
+            await vm.SubmitCommand.ExecuteAsync(null);
+
+            Assert.True(vm.IsLoggedIn);
+            Assert.Equal("user-1", sync.RekeyedTo);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ExportProgress_MergesLocalPendingFavorites()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            Guid serverId = Guid.NewGuid();
+            Guid pendingId = Guid.NewGuid();
+            _gateway.ProgressBackup = new UserProgressBackupDto
+            {
+                Version = 1,
+                ExportedAt = Now,
+                SavedVacancies =
+                [
+                    new SavedVacancyBackupDto { VacancyId = serverId, Notes = "server", SavedAt = Now.AddDays(-1) }
+                ]
+            };
+            await vacStore.SaveVacanciesAsync(
+                [new VacancyDto { Id = pendingId, Title = "Pending", Company = "Acme", Category = ".NET", SourceUrl = "https://djinni.co/jobs/9" }],
+                isSynced: false);
+            await store.UpsertLocalSaveAsync("user-1", pendingId, "локальна");
+            StubFavoritesSync sync = new() { OwnerKey = "user-1" };
+            LoginViewModel vm = new(_gateway, _tokens, _time, savedStore: store, favoritesSync: sync);
+
+            string tempPath = Path.Combine(Path.GetTempPath(), $"wf-export-{Guid.NewGuid():N}.json");
+            try
+            {
+                await vm.ExportProgressToAsync(tempPath);
+
+                string json = await File.ReadAllTextAsync(tempPath);
+                UserProgressBackupDto? backup = JsonSerializer.Deserialize<UserProgressBackupDto>(
+                    json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                Assert.NotNull(backup);
+                Assert.Equal(2, backup.SavedVacancies.Count);
+                SavedVacancyBackupDto pending = Assert.Single(backup.SavedVacancies, s => s.VacancyId == pendingId);
+                Assert.Equal("локальна", pending.Notes);
+                Assert.Contains(backup.SavedVacancies, s => s.VacancyId == serverId);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
         }
     }
 }

@@ -747,7 +747,8 @@ public class CatalogViewModelTests
         Assert.Equal(0, vm.SelectedForAnalysisCount);
         Assert.All(vm.Vacancies, item =>
         {
-            Assert.False(item.CanSave);
+            // Гість після виходу може зберігати локально (local-first, issue #217), але не в ШІ-аналіз.
+            Assert.True(item.CanSave);
             Assert.False(item.CanUseAi);
             Assert.False(item.IsSaved);
             Assert.False(item.IsViewed);
@@ -756,7 +757,8 @@ public class CatalogViewModelTests
         vm.NextPageCommand.Execute(null);
         Assert.All(vm.Vacancies, item =>
         {
-            Assert.False(item.CanSave);
+            // Гість після виходу може зберігати локально (local-first, issue #217), але не в ШІ-аналіз.
+            Assert.True(item.CanSave);
             Assert.False(item.CanUseAi);
             Assert.False(item.IsSaved);
             Assert.False(item.IsViewed);

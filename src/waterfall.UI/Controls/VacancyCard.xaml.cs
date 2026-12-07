@@ -431,6 +431,13 @@ public partial class VacancyCard : ContentView
 
         SemanticProperties.SetDescription(HeartBorder, vm.SaveButtonText);
         UpdateNotesLabel(vm);
+        UpdatePendingLabel(vm);
+    }
+
+    private void UpdatePendingLabel(VacancyItemViewModel vm)
+    {
+        PendingLabel.Text = vm.PendingSyncText;
+        PendingLabel.IsVisible = vm.PendingSyncText is not null;
     }
 
     /// <summary>
@@ -656,6 +663,9 @@ public partial class VacancyCard : ContentView
         switch (propertyName)
         {
             case nameof(VacancyItemViewModel.IsSaved):
+                ApplySavedState(_currentViewModel);
+                break;
+            case nameof(VacancyItemViewModel.IsSyncPending):
                 ApplySavedState(_currentViewModel);
                 break;
             case nameof(VacancyItemViewModel.CanSave):

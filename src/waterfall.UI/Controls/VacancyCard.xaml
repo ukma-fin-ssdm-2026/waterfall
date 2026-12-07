@@ -124,6 +124,19 @@
                    BackgroundColor="Transparent"
                    TextColor="#F2EFEA" />
 
+            <!-- Мітка несинхронізованої зміни «Обраного» (local-first, issue #217) -->
+            <Label x:Name="PendingLabel"
+                   Grid.Row="1"
+                   Grid.Column="1"
+                   Margin="0,2,0,0"
+                   FontFamily="OpenSansRegular"
+                   FontSize="10"
+                   FontAttributes="Italic"
+                   HorizontalTextAlignment="End"
+                   IsVisible="False"
+                   BackgroundColor="Transparent"
+                   TextColor="#C9A227" />
+
             <!-- Рядок 2: Компанія -->
             <Label x:Name="CompanyLabel"
                    Grid.Row="2"

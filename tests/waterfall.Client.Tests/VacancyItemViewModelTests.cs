@@ -2,8 +2,12 @@
 // AI: тести всіх гілок SalaryText/SourceText, CompanyLine, StatusText (Lab 06); перевірено: dotnet test, звіт покриття.
 
 using System.Net;
+using System.Text;
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Data.Sqlite;
+using Waterfall.Client.Entities;
 using Waterfall.Client.Interfaces;
+using Waterfall.Client.Models.SavedVacancies;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
 using Waterfall.Client.ViewModels;
@@ -936,6 +940,206 @@ public class VacancyItemViewModelTests
 
             LaunchedUri = uri;
             return Task.FromResult(ReturnResult);
+        }
+    }
+
+    private sealed class StubFavoritesSync(string ownerKey, bool succeed = true) : ISavedFavoritesSyncService
+    {
+        public int SyncCalls { get; private set; }
+
+        public bool IsSyncing => false;
+
+        public Task<string> ResolveOwnerKeyAsync(CancellationToken ct = default) => Task.FromResult(ownerKey);
+
+        public Task<SavedFavoritesSyncResult> SyncAsync(CancellationToken ct = default)
+        {
+            SyncCalls++;
+            return Task.FromResult(new SavedFavoritesSyncResult(succeed));
+        }
+
+        public Task<SavedFavoritesSyncResult> RekeyAndSyncGuestAsync(string userOwnerKey, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    private static string NewTempDbPath() => Path.Combine(Path.GetTempPath(), $"wf-card-{Guid.NewGuid():N}.db");
+
+    private static void DeleteTempDb(string dbPath)
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (File.Exists(dbPath))
+        {
+            File.Delete(dbPath);
+        }
+    }
+
+    private static VacancyDto CardDto(Guid? id = null) => new()
+    {
+        Id = id ?? Guid.NewGuid(),
+        Title = "Senior .NET",
+        Company = "Genesis",
+        Location = "",
+        Description = "Опис",
+        Skills = ["C#", "Kafka"],
+        Source = JobSource.Unknown,
+        IsActive = true
+    };
+
+    private VacancyItemViewModel LocalItem(
+        EfLocalSavedVacancyStore store,
+        EfLocalVacancyStore vacStore,
+        ISavedFavoritesSyncService? sync,
+        Guid? id = null) =>
+        new(CardDto(id), _gateway, _messenger, _errors.Add,
+            savedStore: store, favoritesSync: sync, localVacancyStore: vacStore);
+
+    [Fact]
+    public async Task ToggleSave_LocalStore_PersistsOfflineAndMarksPending()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            _gateway.ToggleError = new ApiException(null, null, "Немає інтернету");
+
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync: null);
+            await item.ToggleSaveCommand.ExecuteAsync(null);
+
+            Assert.True(item.IsSaved);
+            Assert.True(item.IsSyncPending);
+            Assert.Equal("⏳ Очікує синхронізації", item.PendingSyncText);
+            Assert.Empty(_errors);
+            Assert.Empty(_gateway.ToggleCalls);
+            IReadOnlyList<LocalSavedVacancyEntry> entries =
+                await store.GetByOwnerAsync(ClientSavedVacancyDB.GuestOwnerKey);
+            LocalSavedVacancyEntry saved = Assert.Single(entries);
+            Assert.False(saved.Favorite.IsSynced);
+            Assert.NotNull(saved.Vacancy);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ToggleSave_LocalStoreCapReached_ReportsErrorAndKeepsUnsaved()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            for (int i = 0; i < ILocalSavedVacancyStore.MaxFavoritesCount; i++)
+            {
+                await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, Guid.NewGuid());
+            }
+
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync: null);
+            await item.ToggleSaveCommand.ExecuteAsync(null);
+
+            Assert.False(item.IsSaved);
+            Assert.False(item.IsSyncPending);
+            Assert.Single(_errors);
+            Assert.Contains("500", _errors[0]);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ToggleSave_WithSyncService_PushesAndClearsPending()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            Guid id = Guid.NewGuid();
+            _gateway.Saved = () => [new SavedVacancyDto { VacancyId = id, SavedAt = DateTimeOffset.UtcNow }];
+            InMemoryTokenStore tokens = new();
+            tokens.Token = Jwt("""{"sub":"user-1"}""");
+            using SavedFavoritesSyncService sync = new(_gateway, store, vacStore, tokens);
+
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync, id: id);
+            await item.ToggleSaveCommand.ExecuteAsync(null);
+
+            Assert.True(item.IsSaved);
+            Assert.False(item.IsSyncPending);
+            Assert.Empty(_errors);
+            Assert.Empty(await store.GetPendingAsync("user-1"));
+            LocalSavedVacancyEntry entry = Assert.Single(await store.GetByOwnerAsync("user-1"));
+            Assert.True(entry.Favorite.IsSynced);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    private static string Jwt(string payloadJson)
+    {
+        static string B64(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return $"{B64("""{"alg":"HS256","typ":"JWT"}""")}.{B64(payloadJson)}.sig";
+    }
+
+    [Fact]
+    public async Task ToggleUnsave_LocalStore_CreatesTombstoneKeptUntilSync()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            Guid id = Guid.NewGuid();
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, id);
+            await store.MarkSyncedAsync(ClientSavedVacancyDB.GuestOwnerKey, [id]);
+
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync: null, id: id);
+            item.IsSaved = true;
+            await item.ToggleSaveCommand.ExecuteAsync(null);
+
+            Assert.False(item.IsSaved);
+            Assert.True(item.IsSyncPending);
+            Assert.Empty(await store.GetByOwnerAsync(ClientSavedVacancyDB.GuestOwnerKey));
+            ClientSavedVacancyDB tombstone =
+                Assert.Single(await store.GetPendingAsync(ClientSavedVacancyDB.GuestOwnerKey));
+            Assert.True(tombstone.IsDeleted);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task EditNotes_LocalStore_UpdatesLocallyAndMarksPending()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            Guid id = Guid.NewGuid();
+            await store.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, id);
+
+            VacancyItemViewModel item = LocalItem(store, vacStore, sync: null, id: id);
+            item.IsSaved = true;
+            await item.EditNotesCommand.ExecuteAsync("  нова нотатка  ");
+
+            Assert.Equal("нова нотатка", item.Notes);
+            Assert.True(item.IsSyncPending);
+            Assert.Empty(_errors);
+            LocalSavedVacancyEntry entry =
+                Assert.Single(await store.GetByOwnerAsync(ClientSavedVacancyDB.GuestOwnerKey));
+            Assert.Equal("нова нотатка", entry.Favorite.Notes);
+            Assert.False(entry.Favorite.IsSynced);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
         }
     }
 }
