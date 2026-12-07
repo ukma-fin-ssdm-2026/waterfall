@@ -131,6 +131,7 @@ public sealed class VacanciesControllerTests
             {
                 Items = [CreateSampleDto("Python Dev")],
                 SavedCount = 2,
+                ViewCount = 3,
                 BasisKeywords = ["Python"]
             }
         };
@@ -145,6 +146,7 @@ public sealed class VacanciesControllerTests
         RecommendationsResultDto payload = Assert.IsType<RecommendationsResultDto>(okResult.Value);
         Assert.Single(payload.Items);
         Assert.Equal(2, payload.SavedCount);
+        Assert.Equal(3, payload.ViewCount);
         Assert.Equal((userId, 15), recommendationService.LastCall);
     }
 
