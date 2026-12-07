@@ -1011,8 +1011,6 @@ public class VacancyItemViewModelTests
             await item.ToggleSaveCommand.ExecuteAsync(null);
 
             Assert.True(item.IsSaved);
-            Assert.True(item.IsSyncPending);
-            Assert.Equal("⏳ Очікує синхронізації", item.PendingSyncText);
             Assert.Empty(_errors);
             Assert.Empty(_gateway.ToggleCalls);
             IReadOnlyList<LocalSavedVacancyEntry> entries =
@@ -1044,7 +1042,6 @@ public class VacancyItemViewModelTests
             await item.ToggleSaveCommand.ExecuteAsync(null);
 
             Assert.False(item.IsSaved);
-            Assert.False(item.IsSyncPending);
             Assert.Single(_errors);
             Assert.Contains("500", _errors[0]);
         }
@@ -1072,7 +1069,6 @@ public class VacancyItemViewModelTests
             await item.ToggleSaveCommand.ExecuteAsync(null);
 
             Assert.True(item.IsSaved);
-            Assert.False(item.IsSyncPending);
             Assert.Empty(_errors);
             Assert.Empty(await store.GetPendingAsync("user-1"));
             LocalSavedVacancyEntry entry = Assert.Single(await store.GetByOwnerAsync("user-1"));
@@ -1107,7 +1103,6 @@ public class VacancyItemViewModelTests
             await item.ToggleSaveCommand.ExecuteAsync(null);
 
             Assert.False(item.IsSaved);
-            Assert.True(item.IsSyncPending);
             Assert.Empty(await store.GetByOwnerAsync(ClientSavedVacancyDB.GuestOwnerKey));
             ClientSavedVacancyDB tombstone =
                 Assert.Single(await store.GetPendingAsync(ClientSavedVacancyDB.GuestOwnerKey));
@@ -1120,7 +1115,7 @@ public class VacancyItemViewModelTests
     }
 
     [Fact]
-    public async Task ToggleSave_FailedPush_KeepsPendingFlag()
+    public async Task ToggleSave_FailedPush_StillSavedLocally()
     {
         string dbPath = NewTempDbPath();
         try
@@ -1133,8 +1128,8 @@ public class VacancyItemViewModelTests
             await item.ToggleSaveCommand.ExecuteAsync(null);
 
             Assert.True(item.IsSaved);
-            Assert.True(item.IsSyncPending);
             Assert.Equal(1, sync.SyncCalls);
+            Assert.Single(await store.GetPendingAsync("user-1"));
         }
         finally
         {
@@ -1181,7 +1176,6 @@ public class VacancyItemViewModelTests
 
             Assert.Equal("серверна", item.Notes);
             Assert.Single(_gateway.UpdateNotesCalls, c => c.VacancyId == id && c.Notes == "серверна");
-            Assert.False(item.IsSyncPending);
         }
         finally
         {
@@ -1190,7 +1184,7 @@ public class VacancyItemViewModelTests
     }
 
     [Fact]
-    public async Task EditNotes_LocalStore_UpdatesLocallyAndMarksPending()
+    public async Task EditNotes_LocalStore_UpdatesLocally()
     {
         string dbPath = NewTempDbPath();
         try
@@ -1205,7 +1199,6 @@ public class VacancyItemViewModelTests
             await item.EditNotesCommand.ExecuteAsync("  нова нотатка  ");
 
             Assert.Equal("нова нотатка", item.Notes);
-            Assert.True(item.IsSyncPending);
             Assert.Empty(_errors);
             LocalSavedVacancyEntry entry =
                 Assert.Single(await store.GetByOwnerAsync(ClientSavedVacancyDB.GuestOwnerKey));

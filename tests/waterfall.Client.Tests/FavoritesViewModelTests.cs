@@ -286,7 +286,8 @@ public class FavoritesViewModelTests
         await _vm.LoadCommand.ExecuteAsync(null);
 
         Assert.Single(_vm.Vacancies);
-        Assert.False(_vm.Vacancies[0].IsSyncPending);
+        Assert.False(_vm.HasUnsyncedItems);
+        Assert.Null(_vm.SyncHintText);
         Assert.Null(_vm.ErrorMessage);
         Assert.True(_vm.HasLoaded);
     }
@@ -312,7 +313,6 @@ public class FavoritesViewModelTests
             File.Delete(dbPath);
         }
     }
-
     private static VacancyDto StoredDto(Guid id, string title) => new()
     {
         Id = id,
@@ -330,6 +330,44 @@ public class FavoritesViewModelTests
         EfLocalVacancyStore vacStore = new(dbPath);
         SavedFavoritesSyncService sync = new(_gateway, store, vacStore, tokens);
         return (store, vacStore, sync, tokens);
+    }
+
+    private sealed class StubFavoritesSync(string ownerKey) : ISavedFavoritesSyncService
+    {
+        public bool IsSyncing => false;
+
+        public Task<string> ResolveOwnerKeyAsync(CancellationToken ct = default) => Task.FromResult(ownerKey);
+
+        public Task<SavedFavoritesSyncResult> SyncAsync(CancellationToken ct = default) =>
+            Task.FromResult(new SavedFavoritesSyncResult(true));
+
+        public Task<SavedFavoritesSyncResult> RekeyAndSyncGuestAsync(string userOwnerKey, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Load_LoggedInWithPending_ShowsNetworkHint()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore store = new(dbPath);
+            EfLocalVacancyStore vacStore = new(dbPath);
+            Guid id = Guid.NewGuid();
+            await vacStore.SaveVacanciesAsync([StoredDto(id, "Work")], isSynced: true);
+            await store.UpsertLocalSaveAsync("user-1", id, "нотатка");
+
+            FavoritesViewModel vm = new(
+                _gateway, _messenger, savedStore: store, favoritesSync: new StubFavoritesSync("user-1"), localVacancyStore: vacStore);
+            await vm.LoadCommand.ExecuteAsync(null);
+
+            Assert.True(vm.HasUnsyncedItems);
+            Assert.Equal("Є несинхронізовані зміни — вони надішлються автоматично, коли з'явиться мережа.", vm.SyncHintText);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
     }
 
     [Fact]
@@ -354,7 +392,8 @@ public class FavoritesViewModelTests
             Assert.True(vm.HasLoaded);
             Assert.Equal(["New", "Old"], vm.Vacancies.Select(v => v.Title));
             Assert.All(vm.Vacancies, v => Assert.True(v.IsSaved));
-            Assert.All(vm.Vacancies, v => Assert.True(v.IsSyncPending));
+            Assert.True(vm.HasUnsyncedItems);
+            Assert.Equal("Обране ще не синхронізовано із сервером. Увійдіть, щоб синхронізувати.", vm.SyncHintText);
             Assert.Equal("Нотатка: нотатка", vm.Vacancies.Single(v => v.Title == "Old").NotesDisplay);
             Assert.Equal(0, _gateway.SavedCalls);
         }
@@ -403,7 +442,8 @@ public class FavoritesViewModelTests
             FavoritesViewModel vm = new(_gateway, _messenger, savedStore: store, favoritesSync: sync, localVacancyStore: vacStore);
             await vm.LoadCommand.ExecuteAsync(null);
             Assert.Single(vm.Vacancies);
-            Assert.False(vm.Vacancies[0].IsSyncPending);
+            Assert.False(vm.HasUnsyncedItems);
+            Assert.Null(vm.SyncHintText);
 
             Guid freshId = Guid.NewGuid();
             await vacStore.SaveVacanciesAsync([StoredDto(freshId, "Fresh")], isSynced: true);
@@ -412,7 +452,7 @@ public class FavoritesViewModelTests
             await vm.EnsureLoadedCommand.ExecuteAsync(null);
 
             Assert.Equal(2, vm.Vacancies.Count);
-            Assert.Contains(vm.Vacancies, v => v.IsSyncPending);
+            Assert.True(vm.HasUnsyncedItems);
         }
         finally
         {

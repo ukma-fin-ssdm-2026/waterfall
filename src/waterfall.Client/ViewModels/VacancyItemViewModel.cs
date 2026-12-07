@@ -849,16 +849,6 @@ public partial class VacancyItemViewModel : ObservableObject
     public string SaveButtonText => IsSaved ? "★ Збережено" : "☆ Зберегти";
 
     /// <summary>
-    /// Локальна зміна ще не підтверджена сервером (local-first «Обране»).
-    /// Вкладка «Обране» показує позначку; картка-ініціатор гасить її після успішного push.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PendingSyncText))]
-    public partial bool IsSyncPending { get; set; }
-
-    public string? PendingSyncText => IsSyncPending ? "⏳ Очікує синхронізації" : null;
-
-    /// <summary>
     /// Додає / прибирає вакансію з «Обраного». Local-first: зміна одразу пишеться в локальну SQLite
     /// (гості — під ключем гостя) і фоново синхронізується; офлайн — звичайний шлях, а не помилка.
     /// Без локального сховища — застарілий прямий шлях через сервер (409/404 = бажаний стан досягнуто).
@@ -946,7 +936,6 @@ public partial class VacancyItemViewModel : ObservableObject
         }
 
         IsSaved = target;
-        IsSyncPending = true;
         _messenger.Send(new VacancySaveChangedMessage(Id, target));
         _ = PushFavoritesAsync(ownerKey);
     }
@@ -961,11 +950,7 @@ public partial class VacancyItemViewModel : ObservableObject
 
         try
         {
-            SavedFavoritesSyncResult result = await _favoritesSync.SyncAsync();
-            if (result.Succeeded)
-            {
-                IsSyncPending = false;
-            }
+            await _favoritesSync.SyncAsync();
         }
         catch
         {
@@ -1055,7 +1040,6 @@ public partial class VacancyItemViewModel : ObservableObject
             return;
         }
 
-        IsSyncPending = true;
         _messenger.Send(new VacancySaveChangedMessage(Id, true));
         _ = PushFavoritesAsync(ownerKey);
     }

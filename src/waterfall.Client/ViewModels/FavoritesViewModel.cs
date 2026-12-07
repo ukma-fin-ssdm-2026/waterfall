@@ -25,6 +25,7 @@ public partial class FavoritesViewModel : ObservableObject
     private readonly ILocalSavedVacancyStore? _savedStore;
     private readonly ISavedFavoritesSyncService? _favoritesSync;
     private readonly ILocalVacancyStore? _localVacancyStore;
+    private bool _isGuestOwner;
     private CancellationTokenSource? _loadCts;
     private bool _isDirty = true;
 
@@ -57,6 +58,7 @@ public partial class FavoritesViewModel : ObservableObject
                 }
 
                 vm._isDirty = true;
+                _ = vm.RefreshUnsyncedFlagAsync();
                 return; // Додані в каталозі чи оновлені нотатки з'являться при наступному відкритті вкладки.
             }
 
@@ -87,11 +89,13 @@ public partial class FavoritesViewModel : ObservableObject
             vm._isDirty = true;
         });
 
-        // Фонова синхронізація змінила локальний стан — список вкладки треба оновити при відкритті.
+        // Фонова синхронізація змінила локальний стан — список вкладки треба оновити при відкритті,
+        // а прапорець несинхронізованих — одразу.
         messenger.Register<FavoritesViewModel, FavoritesSyncedMessage>(this, static (vm, message) =>
         {
             _ = message;
             vm._isDirty = true;
+            _ = vm.RefreshUnsyncedFlagAsync();
         });
 
         // Імпорт прогресу (FR-013) додає збережені на сервері — список вкладки треба оновити при відкритті.
@@ -119,6 +123,20 @@ public partial class FavoritesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(ShowTotal))]
     public partial string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// Є локальні зміни, ще не підтверджені сервером. Вкладка показує одну підказку
+    /// (гостю — увійти для синхронізації, авторизованому — дочекатися мережі).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SyncHintText))]
+    public partial bool HasUnsyncedItems { get; set; }
+
+    public string? SyncHintText => !HasUnsyncedItems
+        ? null
+        : _isGuestOwner
+            ? "Обране ще не синхронізовано із сервером. Увійдіть, щоб синхронізувати."
+            : "Є несинхронізовані зміни — вони надішлються автоматично, коли з'явиться мережа.";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -213,8 +231,8 @@ public partial class FavoritesViewModel : ObservableObject
     private async Task LoadLocalAsync(CancellationToken ct)
     {
         string ownerKey = await _favoritesSync!.ResolveOwnerKeyAsync(ct);
-        bool isGuest = string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal);
-        if (!isGuest)
+        _isGuestOwner = string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal);
+        if (!_isGuestOwner)
         {
             try
             {
@@ -231,16 +249,14 @@ public partial class FavoritesViewModel : ObservableObject
         }
 
         IReadOnlyList<LocalSavedVacancyEntry> entries = await _savedStore!.GetByOwnerAsync(ownerKey, ct);
+        HasUnsyncedItems = entries.Any(e => !e.Favorite.IsSynced);
         List<VacancyItemViewModel> cards = entries
             .Where(e => e.Vacancy is not null)
             .OrderByDescending(e => e.Favorite.SavedAt)
             .Select(entry => new VacancyItemViewModel(
                 entry.Vacancy! with { IsSaved = true }, _gateway, _messenger, message => ErrorMessage = message, _urlLauncher, _distanceService,
                 notes: entry.Favorite.Notes,
-                savedStore: _savedStore, favoritesSync: _favoritesSync, localVacancyStore: _localVacancyStore)
-            {
-                IsSyncPending = !entry.Favorite.IsSynced
-            })
+                savedStore: _savedStore, favoritesSync: _favoritesSync, localVacancyStore: _localVacancyStore))
             .ToList();
         foreach (VacancyItemViewModel previous in _vacancies)
         {
@@ -273,5 +289,29 @@ public partial class FavoritesViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalText));
         OnPropertyChanged(nameof(ShowTotal));
         OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    /// <summary>
+    /// Перечитує прапорець несинхронізованих змін із локального сховища (після toggle на вкладці
+    /// або фонової синхронізації); повний список карток оновлюється при наступному відкритті.
+    /// </summary>
+    private async Task RefreshUnsyncedFlagAsync()
+    {
+        if (_savedStore is null || _favoritesSync is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string ownerKey = await _favoritesSync.ResolveOwnerKeyAsync();
+            _isGuestOwner = string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal);
+            IReadOnlyList<LocalSavedVacancyEntry> entries = await _savedStore.GetByOwnerAsync(ownerKey);
+            HasUnsyncedItems = entries.Any(e => !e.Favorite.IsSynced);
+        }
+        catch
+        {
+            // Прапорець — лише підказка; провал не має ламати вкладку.
+        }
     }
 }
