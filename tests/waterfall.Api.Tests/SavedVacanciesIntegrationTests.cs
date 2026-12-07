@@ -156,4 +156,58 @@ public sealed class SavedVacanciesIntegrationTests : IDisposable
         await using WaterfallDbContext verifyDb = new(_dbOptions);
         Assert.False(await verifyDb.SavedVacancies.AnyAsync(s => s.UserId == userId && s.VacancyId == vacancyId));
     }
+
+    [Fact]
+    public async Task UpdateNotes_UpdatesStoredNote_KeepsSavedAt_AndHidesOtherUsersBookmark()
+    {
+        // Arrange
+        (Guid userId, Guid vacancyId) = await SeedUserAndVacancyAsync();
+
+        Guid otherUserId = Guid.NewGuid();
+        await using (WaterfallDbContext setupDb = new(_dbOptions))
+        {
+            setupDb.Users.Add(new UserDB
+            {
+                Id = otherUserId,
+                Email = $"other-{otherUserId:N}@waterfall.test",
+                PasswordHash = "hash",
+                Role = "JobSeeker",
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await setupDb.SaveChangesAsync();
+        }
+
+        DateTimeOffset savedAt;
+        await using (WaterfallDbContext setupDb = new(_dbOptions))
+        {
+            SavedVacanciesController setupController = CreateController(setupDb, userId);
+            ActionResult<SavedVacancyDto> saved = await setupController.Save(
+                new SaveVacancyRequest { VacancyId = vacancyId, Notes = "Original" }, CancellationToken.None);
+            savedAt = Assert.IsType<SavedVacancyDto>(Assert.IsType<CreatedAtActionResult>(saved.Result).Value).SavedAt;
+        }
+
+        // Act
+        await using WaterfallDbContext db = new(_dbOptions);
+        SavedVacanciesController controller = CreateController(db, userId);
+        ActionResult<SavedVacancyDto> updated = await controller.UpdateNotes(
+            vacancyId, new UpdateSavedNotesRequest { Notes = "  Updated note  " }, CancellationToken.None);
+        ActionResult<SavedVacancyDto> reread = await controller.GetById(vacancyId, CancellationToken.None);
+
+        SavedVacanciesController otherController = CreateController(db, otherUserId);
+        ActionResult<SavedVacancyDto> foreignUpdate = await otherController.UpdateNotes(
+            vacancyId, new UpdateSavedNotesRequest { Notes = "Hacked" }, CancellationToken.None);
+
+        // Assert
+        SavedVacancyDto dto = Assert.IsType<SavedVacancyDto>(Assert.IsType<OkObjectResult>(updated.Result).Value);
+        Assert.Equal("Updated note", dto.Notes);
+        // SQLite зберігає DateTimeOffset з точністю до мілісекунди.
+        Assert.InRange(dto.SavedAt, savedAt.AddMilliseconds(-1), savedAt.AddMilliseconds(1));
+        Assert.Equal("Updated note", Assert.IsType<SavedVacancyDto>(Assert.IsType<OkObjectResult>(reread.Result).Value).Notes);
+        Assert.IsType<NotFoundObjectResult>(foreignUpdate.Result);
+
+        await using WaterfallDbContext verifyDb = new(_dbOptions);
+        SavedVacancyDB? stored = await verifyDb.SavedVacancies.FindAsync(userId, vacancyId);
+        Assert.NotNull(stored);
+        Assert.Equal("Updated note", stored.Notes);
+    }
 }
