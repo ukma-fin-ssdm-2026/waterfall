@@ -161,4 +161,111 @@ public sealed class AuthenticationServiceTests
         Assert.Single(users.Updated);
         Assert.Equal("hash_" + Password, user.PasswordHash);
     }
+
+    [Fact]
+    public async Task Login_FifthFailure_LocksAccountForOneMinute()
+    {
+        var users = new FakeUserRepository();
+        var user = new UserDB { Id = Guid.NewGuid(), Email = "lock@example.com", PasswordHash = "hash_correct", Role = "JobSeeker" };
+        users.Seed(user);
+        var hasher = new FakePasswordHasher { VerifyFunc = (_, _) => PasswordVerifyResult.Failed };
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        for (int i = 0; i < 4; i++)
+        {
+            await Assert.ThrowsAsync<InvalidCredentialsException>(() =>
+                service.LoginAsync(new LoginRequest { Email = "lock@example.com", Password = "Wrong99999999" }));
+        }
+
+        Assert.Null(user.LockedUntil);
+        await Assert.ThrowsAsync<InvalidCredentialsException>(() =>
+            service.LoginAsync(new LoginRequest { Email = "lock@example.com", Password = "Wrong99999999" }));
+
+        Assert.Equal(5, user.FailedLoginAttempts);
+        Assert.Equal(time.Now.AddMinutes(1), user.LockedUntil);
+        AccountLockedException locked = await Assert.ThrowsAsync<AccountLockedException>(() =>
+            service.LoginAsync(new LoginRequest { Email = "lock@example.com", Password = Password }));
+        Assert.Equal(TimeSpan.FromMinutes(1), locked.RetryAfter);
+    }
+
+    [Fact]
+    public async Task Login_TenthFailure_AfterExpiry_UsesFiveMinuteLockout()
+    {
+        var users = new FakeUserRepository();
+        var user = new UserDB
+        {
+            Id = Guid.NewGuid(), Email = "escalate@example.com", PasswordHash = "hash_correct",
+            Role = "JobSeeker", FailedLoginAttempts = 5, LockedUntil = null
+        };
+        users.Seed(user);
+        var hasher = new FakePasswordHasher { VerifyFunc = (_, _) => PasswordVerifyResult.Failed };
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, hasher, new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        for (int i = 0; i < 5; i++)
+        {
+            // Після кожного блокування чекаємо до його закінчення, інакше запит відхиляється як 429.
+            if (user.LockedUntil is DateTimeOffset lockedUntil && lockedUntil > time.Now)
+            {
+                time.Advance(lockedUntil - time.Now + TimeSpan.FromSeconds(1));
+            }
+
+            await Assert.ThrowsAsync<InvalidCredentialsException>(() =>
+                service.LoginAsync(new LoginRequest { Email = "escalate@example.com", Password = "Wrong99999999" }));
+        }
+
+        Assert.Equal(10, user.FailedLoginAttempts);
+        Assert.Equal(time.Now.AddMinutes(5), user.LockedUntil);
+    }
+
+    [Fact]
+    public async Task Login_SuccessAfterFailures_ResetsCounterAndLock()
+    {
+        var users = new FakeUserRepository();
+        var user = new UserDB
+        {
+            Id = Guid.NewGuid(), Email = "reset@example.com", PasswordHash = "hash_correct",
+            Role = "JobSeeker", FailedLoginAttempts = 4
+        };
+        users.Seed(user);
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        await service.LoginAsync(new LoginRequest { Email = "reset@example.com", Password = Password });
+
+        Assert.Equal(0, user.FailedLoginAttempts);
+        Assert.Null(user.LockedUntil);
+        Assert.Contains(user, users.Updated);
+    }
+
+    [Fact]
+    public async Task Login_AfterLockExpires_AllowsSuccess()
+    {
+        var users = new FakeUserRepository();
+        var user = new UserDB
+        {
+            Id = Guid.NewGuid(), Email = "expired@example.com", PasswordHash = "hash_correct",
+            Role = "JobSeeker", FailedLoginAttempts = 5,
+            LockedUntil = new DateTimeOffset(2026, 12, 7, 9, 59, 0, TimeSpan.Zero)
+        };
+        users.Seed(user);
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var service = new AuthenticationService(users, new FakePasswordHasher(), new FakeJwtTokenService(), new FakeLogger<AuthenticationService>(), time);
+
+        AuthResponse response = await service.LoginAsync(new LoginRequest { Email = "expired@example.com", Password = Password });
+
+        Assert.Equal(user.Id, response.UserId);
+        Assert.Equal(0, user.FailedLoginAttempts);
+        Assert.Null(user.LockedUntil);
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; private set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+
+        public void Advance(TimeSpan by) => Now += by;
+    }
 }

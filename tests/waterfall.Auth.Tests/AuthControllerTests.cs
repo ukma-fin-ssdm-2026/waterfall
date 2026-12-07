@@ -116,6 +116,26 @@ public sealed class AuthControllerTests
     }
 
     [Fact]
+    public async Task Login_LockedAccount_Returns429_WithRetryAfterAndGenericCode()
+    {
+        var auth = new StubAuthService(login: (_, _) => throw new AccountLockedException(TimeSpan.FromSeconds(75)));
+        var controller = CreateController(auth);
+
+        ActionResult<AuthResponse> result = await controller.Login(new LoginRequest
+        {
+            Email = "seeker@example.com",
+            Password = "Secret123456"
+        }, CancellationToken.None);
+
+        var tooMany = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status429TooManyRequests, tooMany.StatusCode);
+        var error = Assert.IsType<ApiErrorResponse>(tooMany.Value);
+        Assert.Equal("ACCOUNT_LOCKED", error.Error.Code);
+        Assert.DoesNotContain("seeker@example.com", error.Error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("75", controller.Response.Headers.RetryAfter.ToString());
+    }
+
+    [Fact]
     public async Task Login_InvalidModel_DoesNotCallService_Returns400()
     {
         var auth = new StubAuthService(login: (_, _) => Task.FromResult(SampleResponse()));

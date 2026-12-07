@@ -14,6 +14,7 @@ public sealed class WaterfallMigrationsTests
     private const string IndexVacanciesMigrationId = "20261127220606_IndexVacanciesForSyncUpsert";
     private const string ClearAddressSentinelMigrationId = "20261127221129_ClearFullAddressSentinel";
     private const string DropSearchTextMigrationId = "20261127221526_DropVacancySearchText";
+    private const string AddLoginLockoutMigrationId = "20261207092434_AddLoginLockout";
 
     [Fact]
     public async Task MigrateAsync_OnEmptySqliteDatabase_CreatesSchemaAndRecordsInitialMigrationHistory()
@@ -33,7 +34,7 @@ public sealed class WaterfallMigrationsTests
         // Assert
         List<string> applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         List<string> pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
-        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId], applied);
+        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId, AddLoginLockoutMigrationId], applied);
         Assert.Empty(pending);
         Assert.Equal(0, await db.Vacancies.CountAsync());
         Assert.Equal(0, await db.SiteSearchCache.CountAsync());
@@ -183,7 +184,7 @@ public sealed class WaterfallMigrationsTests
         Assert.Equal(WorkFormat.None, preserved.WorkFormat);
         Assert.Equal(0, await db.SiteSearchCache.CountAsync());
         Assert.Equal(0, await db.ChatSessions.CountAsync());
-        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId, AddLoginLockoutMigrationId], await db.Database.GetAppliedMigrationsAsync());
     }
 
     [Fact]

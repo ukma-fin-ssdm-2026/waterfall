@@ -24,21 +24,27 @@ namespace Waterfall.Api.Services;
 /// </remarks>
 public sealed class AuthenticationService : IAuthenticationService
 {
+    private const int LockoutStep = 5;
+    private const int MaxLockoutStep = 15;
+
     private readonly IUserRepository _users;
     private readonly ISecurityService _passwordHasher;
     private readonly IJwtTokenService _jwt;
     private readonly ILogger<AuthenticationService> _logger;
+    private readonly TimeProvider _time;
 
     public AuthenticationService(
         IUserRepository users,
         ISecurityService passwordHasher,
         IJwtTokenService jwt,
-        ILogger<AuthenticationService> logger)
+        ILogger<AuthenticationService> logger,
+        TimeProvider? time = null)
     {
         _users = users;
         _passwordHasher = passwordHasher;
         _jwt = jwt;
         _logger = logger;
+        _time = time ?? TimeProvider.System;
     }
 
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
@@ -91,9 +97,23 @@ public sealed class AuthenticationService : IAuthenticationService
         // зареєстровані адреси за часом відповіді. Виклик із null-хешем змушує IPasswordHasher
         // виконати еквівалентну фіктивну роботу проти заглушки.
         PasswordVerifyResult result = _passwordHasher.VerifyPassword(user?.PasswordHash, request.Password);
+        DateTimeOffset now = _time.GetUtcNow();
+
+        // Блокування перевіряємо після перевірки пароля, щоб час відповіді не розкривав,
+        // чи існує адреса (THR-01). Запит із правильним паролем під час блокування теж відхиляється.
+        if (user?.LockedUntil is DateTimeOffset lockedUntil && lockedUntil > now)
+        {
+            _logger.LogWarning("Спроба входу до заблокованого облікового запису: {UserId}", user.Id);
+            throw new AccountLockedException(lockedUntil - now);
+        }
 
         if (user is null || result == PasswordVerifyResult.Failed)
         {
+            if (user is not null)
+            {
+                await RegisterFailedAttemptAsync(user, now, ct);
+            }
+
             _logger.LogWarning("Невдала спроба входу.");
             throw new InvalidCredentialsException();
         }
@@ -105,8 +125,50 @@ public sealed class AuthenticationService : IAuthenticationService
             _logger.LogInformation("Пароль перехешовано під час входу: {UserId}", user.Id);
         }
 
+        if (user.FailedLoginAttempts > 0 || user.LockedUntil is not null)
+        {
+            user.FailedLoginAttempts = 0;
+            user.LockedUntil = null;
+            await _users.UpdateAsync(user, ct);
+        }
+
         _logger.LogInformation("Успішний вхід: {UserId}", user.Id);
         return Map(user);
+    }
+
+    private async Task RegisterFailedAttemptAsync(UserDB user, DateTimeOffset now, CancellationToken ct)
+    {
+        user.FailedLoginAttempts++;
+        TimeSpan? delay = LockoutDelay(user.FailedLoginAttempts);
+        if (delay is not null)
+        {
+            user.LockedUntil = now + delay.Value;
+            _logger.LogWarning(
+                "Обліковий запис заблоковано після {Attempts} невдалих спроб: {UserId}",
+                user.FailedLoginAttempts,
+                user.Id);
+        }
+
+        await _users.UpdateAsync(user, ct);
+    }
+
+    /// <summary>5/10/15 невдалих спроб → 1/5/15 хвилин блокування; після 15 — найдовша затримка.</summary>
+    private static TimeSpan? LockoutDelay(int failedAttempts)
+    {
+        if (failedAttempts < LockoutStep)
+        {
+            return null;
+        }
+
+        // 5–9 невдалих → 1 хв, 10–14 → 5 хв, 15+ → 15 хв. Після закінчення блокування
+        // чергова невдала спроба знову блокує на поточному рівні.
+        int step = Math.Min((failedAttempts - 1) / LockoutStep + 1, MaxLockoutStep / LockoutStep);
+        return step switch
+        {
+            1 => TimeSpan.FromMinutes(1),
+            2 => TimeSpan.FromMinutes(5),
+            _ => TimeSpan.FromMinutes(15)
+        };
     }
 
     private AuthResponse Map(UserDB user)

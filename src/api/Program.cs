@@ -118,6 +118,8 @@ builder.Services.AddWaterfallLlm(builder.Configuration);
 builder.Services.AddWaterfallAiConsultantRateLimiting(builder.Configuration);
 // Не більше 5 спроб входу за хвилину з однієї адреси (THR-01)
 builder.Services.AddWaterfallAuthRateLimiting();
+// Єдиний годинник для блокувань, сесій і термінів сервісів (тести підміняють TimeProvider)
+builder.Services.AddSingleton(TimeProvider.System);
 // Надто частий збір не дасть запустити API (fail-fast, THR-11)
 builder.Services.AddOptions<IngestionOptions>().Bind(builder.Configuration.GetSection("Ingestion")).ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<IngestionOptions>, IngestionOptionsValidator>();

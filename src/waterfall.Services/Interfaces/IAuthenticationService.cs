@@ -20,5 +20,6 @@ public interface IAuthenticationService
     /// Увійти (невідомий email і неправильний пароль дають однаковий виняток, THR-01).
     /// </summary>
     /// <exception cref="Exceptions.InvalidCredentialsException">Неправильний email або пароль.</exception>
+    /// <exception cref="Exceptions.AccountLockedException">Обліковий запис тимчасово заблоковано (THR-01).</exception>
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default);
 }
