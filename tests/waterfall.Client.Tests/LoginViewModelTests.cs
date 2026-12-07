@@ -21,6 +21,8 @@ public class LoginViewModelTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 11, 12, 0, 0, TimeSpan.Zero);
 
+    private static readonly JsonSerializerOptions CaseInsensitiveJson = new() { PropertyNameCaseInsensitive = true };
+
     private readonly FakeGateway _gateway = new();
     private readonly InMemoryTokenStore _tokens = new();
     private readonly FakeTimeProvider _time = new(Now);
@@ -892,7 +894,7 @@ public class LoginViewModelTests
 
                 string json = await File.ReadAllTextAsync(tempPath);
                 UserProgressBackupDto? backup = JsonSerializer.Deserialize<UserProgressBackupDto>(
-                    json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    json, CaseInsensitiveJson);
                 Assert.NotNull(backup);
                 Assert.Equal(2, backup.SavedVacancies.Count);
                 SavedVacancyBackupDto pending = Assert.Single(backup.SavedVacancies, s => s.VacancyId == pendingId);
