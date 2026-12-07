@@ -33,6 +33,7 @@ public class WaterfallDbContext : DbContext
     public DbSet<ChatSessionDB> ChatSessions => Set<ChatSessionDB>();
     public DbSet<ChatMessageDB> ChatMessages => Set<ChatMessageDB>();
     public DbSet<ChatMessageVacancyDB> ChatMessageVacancies => Set<ChatMessageVacancyDB>();
+    public DbSet<SystemSettingDB> SystemSettings => Set<SystemSettingDB>();
 
     // AI: похідні поля вакансії (WorkFormat, CategoryGroup) обчислюються на кожному записі; перевірено: тести репозиторію та нормалізатора
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -138,6 +139,16 @@ public class WaterfallDbContext : DbContext
 
         modelBuilder.Entity<VacancyDB>()
             .HasIndex(v => v.SourceUrl);
+
+        // TimeSpan у SQL Server має тип time (< 24 год), тоді як Interval допускає рівно 1 добу;
+        // зберігаємо тики в long (bigint / INTEGER) однаково для обох провайдерів.
+        Microsoft.EntityFrameworkCore.Storage.ValueConversion.TimeSpanToTicksConverter timeSpanConverter = new();
+        modelBuilder.Entity<SystemSettingDB>()
+            .Property(s => s.Interval)
+            .HasConversion(timeSpanConverter);
+        modelBuilder.Entity<SystemSettingDB>()
+            .Property(s => s.RequestDelay)
+            .HasConversion(timeSpanConverter);
 
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
         {
