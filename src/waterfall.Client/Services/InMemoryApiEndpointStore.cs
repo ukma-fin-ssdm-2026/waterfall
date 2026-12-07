@@ -11,6 +11,7 @@ public sealed class InMemoryApiEndpointStore : IApiEndpointStore
 {
     private readonly Lock _sync = new();
     private Uri _baseAddress;
+    private bool _isOfflineMode;
 
     public InMemoryApiEndpointStore(Uri defaultBaseAddress, bool restrictRemoteCleartextHttp = false)
     {
@@ -37,7 +38,20 @@ public sealed class InMemoryApiEndpointStore : IApiEndpointStore
 
     public bool RestrictRemoteCleartextHttp { get; }
 
+    public bool IsOfflineMode
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _isOfflineMode;
+            }
+        }
+    }
+
     public event EventHandler<Uri>? BaseAddressChanged;
+
+    public event EventHandler<bool>? OfflineModeChanged;
 
     public bool TrySetBaseAddress(string? rawUrl, out Uri? normalized, out string? error)
     {
@@ -74,6 +88,21 @@ public sealed class InMemoryApiEndpointStore : IApiEndpointStore
         if (changed)
         {
             BaseAddressChanged?.Invoke(this, DefaultBaseAddress);
+        }
+    }
+
+    public void SetOfflineMode(bool offline)
+    {
+        bool changed;
+        lock (_sync)
+        {
+            changed = _isOfflineMode != offline;
+            _isOfflineMode = offline;
+        }
+
+        if (changed)
+        {
+            OfflineModeChanged?.Invoke(this, offline);
         }
     }
 }

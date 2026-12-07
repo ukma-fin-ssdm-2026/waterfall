@@ -23,11 +23,17 @@ public interface IApiEndpointStore
     /// </summary>
     bool RestrictRemoteCleartextHttp { get; }
 
+    /// <summary>Чи увімкнено явний офлайн-режим (без підключення до Waterfall API).</summary>
+    bool IsOfflineMode => false;
+
     /// <summary>Зручне відображення активної адреси без кінцевого «/».</summary>
     string DisplayBaseAddress => BaseAddress.AbsoluteUri.TrimEnd('/');
 
     /// <summary>Подія зміни активної базової адреси.</summary>
     event EventHandler<Uri>? BaseAddressChanged;
+
+    /// <summary>Подія перемикання офлайн-режиму.</summary>
+    event EventHandler<bool>? OfflineModeChanged;
 
     /// <summary>
     /// Валідує, нормалізує та зберігає нову адресу API.
@@ -37,4 +43,7 @@ public interface IApiEndpointStore
 
     /// <summary>Повертає базову адресу до значення за замовчуванням для платформи.</summary>
     void ResetToDefault();
+
+    /// <summary>Вмикає або вимикає явний офлайн-режим.</summary>
+    void SetOfflineMode(bool offline);
 }

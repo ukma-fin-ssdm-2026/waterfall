@@ -77,6 +77,12 @@ public partial class AIChatMessageViewModel : ObservableObject
     public partial bool ShowCatalogAction { get; set; }
 
     /// <summary>
+    /// Показати перехід у Налаштування (наприклад, щоб задати власний API-ключ для офлайн-ШІ).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowSettingsAction { get; set; }
+
+    /// <summary>
     /// Дописує фрагмент відповіді (SSE delta) у кінець тексту.
     /// </summary>
     public void AppendText(string chunk) => Text += chunk;
@@ -127,6 +133,9 @@ public partial class AIConsultantViewModel : ObservableObject
     private readonly IAuthTokenStore? _tokens;
     private readonly TimeProvider _time;
     private readonly INavigationService? _navigation;
+    private readonly IApiEndpointStore? _apiEndpointStore;
+    private readonly ILocalAiConfigStore? _localAiConfig;
+    private readonly IOfflineAiConsultantService? _offlineAi;
 
     private CancellationTokenSource? _streamCts;
     private Guid? _sessionId;
@@ -138,7 +147,10 @@ public partial class AIConsultantViewModel : ObservableObject
         IDistanceCalculatorService? distanceService = null,
         IAuthTokenStore? tokens = null,
         TimeProvider? time = null,
-        INavigationService? navigation = null)
+        INavigationService? navigation = null,
+        IApiEndpointStore? apiEndpointStore = null,
+        ILocalAiConfigStore? localAiConfig = null,
+        IOfflineAiConsultantService? offlineAi = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -147,6 +159,9 @@ public partial class AIConsultantViewModel : ObservableObject
         _tokens = tokens;
         _time = time ?? TimeProvider.System;
         _navigation = navigation;
+        _apiEndpointStore = apiEndpointStore;
+        _localAiConfig = localAiConfig;
+        _offlineAi = offlineAi;
 
         // Подія з картки у будь-якій вкладці: спершу показуємо розділ ШІ, потім запускаємо аналіз (FR-010).
         messenger.Register<AIConsultantViewModel, AnalyzeVacancyRequestedMessage>(this, static (vm, message) =>
@@ -208,12 +223,35 @@ public partial class AIConsultantViewModel : ObservableObject
             return;
         }
 
-        // Неавторизований запит сервер все одно відхилить (401/403), але краще не витрачати ліміт запитів.
-        string? denial = await AccessDenialAsync();
-        if (denial is not null)
+        bool useOfflineAi = _apiEndpointStore?.IsOfflineMode == true;
+        if (useOfflineAi)
         {
-            Messages.Add(BotMessage(denial));
-            return;
+            if (_offlineAi is null || _localAiConfig is null)
+            {
+                AIChatMessageViewModel missing = BotMessage("Локальний ШІ-клієнт не налаштовано.");
+                missing.ShowSettingsAction = _navigation is not null;
+                Messages.Add(missing);
+                return;
+            }
+
+            await _localAiConfig.EnsureLoadedAsync();
+            if (!_localAiConfig.IsConfigured)
+            {
+                AIChatMessageViewModel promptConfig = BotMessage("Для ШІ в офлайн-режимі вкажіть API-ключ і модель у Налаштуваннях.");
+                promptConfig.ShowSettingsAction = _navigation is not null;
+                Messages.Add(promptConfig);
+                return;
+            }
+        }
+        else
+        {
+            // Неавторизований запит сервер все одно відхилить (401/403), але краще не витрачати ліміт запитів.
+            string? denial = await AccessDenialAsync();
+            if (denial is not null)
+            {
+                Messages.Add(BotMessage(denial));
+                return;
+            }
         }
 
         InputText = string.Empty;
@@ -227,7 +265,11 @@ public partial class AIConsultantViewModel : ObservableObject
 
         try
         {
-            await foreach (AiStreamEvent streamEvent in _gateway.SendAiMessageAsync(_sessionId, prompt, cts.Token))
+            IAsyncEnumerable<AiStreamEvent> stream = useOfflineAi
+                ? _offlineAi!.SendMessageAsync(prompt, cts.Token)
+                : _gateway.SendAiMessageAsync(_sessionId, prompt, cts.Token);
+
+            await foreach (AiStreamEvent streamEvent in stream)
             {
                 switch (streamEvent)
                 {
@@ -256,7 +298,7 @@ public partial class AIConsultantViewModel : ObservableObject
         {
             // Користувач пішов зі сторінки або очистив чат — часткова відповідь лишається як є.
         }
-        catch (AiConsultantException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        catch (AiConsultantException ex) when (!useOfflineAi && ex.StatusCode == HttpStatusCode.NotFound)
         {
             // Сесія зникла на сервері (перезапуск API): далі діалог почнеться з чистого аркуша.
             _sessionId = null;
@@ -265,8 +307,9 @@ public partial class AIConsultantViewModel : ObservableObject
         catch (AiConsultantException ex)
         {
             reply ??= AddBotMessage();
-            reply.AppendBlock(PreStreamErrorMessage(ex));
+            reply.AppendBlock(useOfflineAi ? ex.Message : PreStreamErrorMessage(ex));
             reply.ShowCatalogAction = ex.IsLlmUnavailable || ex.IsRateLimited;
+            reply.ShowSettingsAction = useOfflineAi && _navigation is not null;
         }
         catch (ApiException ex)
         {
@@ -310,11 +353,34 @@ public partial class AIConsultantViewModel : ObservableObject
             return;
         }
 
-        string? denial = await AccessDenialAsync();
-        if (denial is not null)
+        bool useOfflineAi = _apiEndpointStore?.IsOfflineMode == true;
+        if (useOfflineAi)
         {
-            Messages.Add(BotMessage(denial));
-            return;
+            if (_offlineAi is null || _localAiConfig is null)
+            {
+                AIChatMessageViewModel missing = BotMessage("Локальний ШІ-клієнт не налаштовано.");
+                missing.ShowSettingsAction = _navigation is not null;
+                Messages.Add(missing);
+                return;
+            }
+
+            await _localAiConfig.EnsureLoadedAsync();
+            if (!_localAiConfig.IsConfigured)
+            {
+                AIChatMessageViewModel promptConfig = BotMessage("Для ШІ в офлайн-режимі вкажіть API-ключ і модель у Налаштуваннях.");
+                promptConfig.ShowSettingsAction = _navigation is not null;
+                Messages.Add(promptConfig);
+                return;
+            }
+        }
+        else
+        {
+            string? denial = await AccessDenialAsync();
+            if (denial is not null)
+            {
+                Messages.Add(BotMessage(denial));
+                return;
+            }
         }
 
         ErrorMessage = null;
@@ -326,8 +392,11 @@ public partial class AIConsultantViewModel : ObservableObject
 
         try
         {
-            await foreach (AiStreamEvent streamEvent in _gateway.AnalyzeVacanciesAsync(
-                batch.Select(v => v.Id).ToList(), cts.Token))
+            IAsyncEnumerable<AiStreamEvent> stream = useOfflineAi
+                ? _offlineAi!.AnalyzeVacanciesAsync(batch, cts.Token)
+                : _gateway.AnalyzeVacanciesAsync(batch.Select(v => v.Id).ToList(), cts.Token);
+
+            await foreach (AiStreamEvent streamEvent in stream)
             {
                 switch (streamEvent)
                 {
@@ -354,8 +423,9 @@ public partial class AIConsultantViewModel : ObservableObject
         catch (AiConsultantException ex)
         {
             reply ??= AddBotMessage();
-            reply.AppendBlock(PreStreamErrorMessage(ex));
+            reply.AppendBlock(useOfflineAi ? ex.Message : PreStreamErrorMessage(ex));
             reply.ShowCatalogAction = ex.IsLlmUnavailable || ex.IsRateLimited;
+            reply.ShowSettingsAction = useOfflineAi && _navigation is not null;
         }
         catch (ApiException ex)
         {
@@ -381,6 +451,15 @@ public partial class AIConsultantViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task OpenSettingsAsync()
+    {
+        if (_navigation is not null)
+        {
+            await _navigation.GoToSettingsAsync();
+        }
+    }
+
     /// <summary>
     /// Очищення чату (FR-009): зупиняє потік, видаляє сесію на сервері й починає новий діалог.
     /// </summary>
@@ -388,6 +467,7 @@ public partial class AIConsultantViewModel : ObservableObject
     private async Task ClearChatAsync()
     {
         CancelActiveStream();
+        _offlineAi?.ResetConversation();
         Guid? session = _sessionId;
         _sessionId = null;
         ResetConversation();

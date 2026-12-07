@@ -165,12 +165,20 @@
                                 </VerticalStackLayout>
 
                                 <!-- REL-003: запасний шлях, коли ШІ недоступний або вичерпано ліміт запитів -->
-                                <Button Text="Перейти до каталогу"
-                                        IsVisible="{Binding ShowCatalogAction}"
-                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AIConsultantViewModel}}, Path=GoToCatalogCommand}"
-                                        Style="{StaticResource LinkButton}"
-                                        HorizontalOptions="Start"
-                                        FontSize="12" />
+                                <HorizontalStackLayout Spacing="12">
+                                    <Button Text="Перейти до каталогу"
+                                            IsVisible="{Binding ShowCatalogAction}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AIConsultantViewModel}}, Path=GoToCatalogCommand}"
+                                            Style="{StaticResource LinkButton}"
+                                            HorizontalOptions="Start"
+                                            FontSize="12" />
+                                    <Button Text="Налаштувати ШІ"
+                                            IsVisible="{Binding ShowSettingsAction}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AIConsultantViewModel}}, Path=OpenSettingsCommand}"
+                                            Style="{StaticResource LinkButton}"
+                                            HorizontalOptions="Start"
+                                            FontSize="12" />
+                                </HorizontalStackLayout>
 
                                 <Label Text="{Binding TimeText}"
                                        Style="{StaticResource MutedLabel}"

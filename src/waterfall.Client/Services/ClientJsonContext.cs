@@ -79,4 +79,11 @@ namespace Waterfall.Client.Services;
 [JsonSerializable(typeof(AiErrorEvent))]
 [JsonSerializable(typeof(AiRelevanceEvent))]
 [JsonSerializable(typeof(AiRelevanceItem))]
+[JsonSerializable(typeof(OpenAiChatRequest))]
+[JsonSerializable(typeof(OpenAiChatMessage))]
+[JsonSerializable(typeof(OpenAiStreamChunk))]
+[JsonSerializable(typeof(OpenAiStreamChoice))]
+[JsonSerializable(typeof(OpenAiStreamDelta))]
+[JsonSerializable(typeof(OpenAiErrorEnvelope))]
+[JsonSerializable(typeof(OpenAiErrorDetail))]
 internal sealed partial class ClientJsonContext : JsonSerializerContext;

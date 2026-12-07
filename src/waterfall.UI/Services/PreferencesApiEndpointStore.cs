@@ -12,9 +12,11 @@ namespace waterfall.UI.Services;
 public sealed class PreferencesApiEndpointStore : IApiEndpointStore
 {
     private const string PreferenceKey = "waterfall_api_base_url";
+    private const string OfflineModePreferenceKey = "waterfall_offline_mode";
 
     private readonly Lock _sync = new();
     private Uri _baseAddress;
+    private bool _isOfflineMode;
 
     public PreferencesApiEndpointStore(Uri defaultBaseAddress, bool restrictRemoteCleartextHttp)
     {
@@ -22,6 +24,7 @@ public sealed class PreferencesApiEndpointStore : IApiEndpointStore
         DefaultBaseAddress = ApiEndpointUrl.EnsureTrailingSlash(defaultBaseAddress);
         RestrictRemoteCleartextHttp = restrictRemoteCleartextHttp;
         _baseAddress = LoadSavedOrDefault();
+        _isOfflineMode = LoadOfflineMode();
     }
 
     public Uri BaseAddress
@@ -41,7 +44,20 @@ public sealed class PreferencesApiEndpointStore : IApiEndpointStore
 
     public bool RestrictRemoteCleartextHttp { get; }
 
+    public bool IsOfflineMode
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _isOfflineMode;
+            }
+        }
+    }
+
     public event EventHandler<Uri>? BaseAddressChanged;
+
+    public event EventHandler<bool>? OfflineModeChanged;
 
     public bool TrySetBaseAddress(string? rawUrl, out Uri? normalized, out string? error)
     {
@@ -85,6 +101,23 @@ public sealed class PreferencesApiEndpointStore : IApiEndpointStore
         }
     }
 
+    public void SetOfflineMode(bool offline)
+    {
+        bool changed;
+        lock (_sync)
+        {
+            changed = _isOfflineMode != offline;
+            _isOfflineMode = offline;
+        }
+
+        PersistOfflineMode(offline);
+
+        if (changed)
+        {
+            OfflineModeChanged?.Invoke(this, offline);
+        }
+    }
+
     private Uri LoadSavedOrDefault()
     {
         try
@@ -104,6 +137,18 @@ public sealed class PreferencesApiEndpointStore : IApiEndpointStore
         return DefaultBaseAddress;
     }
 
+    private static bool LoadOfflineMode()
+    {
+        try
+        {
+            return Preferences.Default.Get(OfflineModePreferenceKey, false);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static void Persist(string? value)
     {
         try
@@ -116,6 +161,18 @@ public sealed class PreferencesApiEndpointStore : IApiEndpointStore
             {
                 Preferences.Default.Set(PreferenceKey, value);
             }
+        }
+        catch
+        {
+            // Ignore Preferences persistence errors in unsupported/unpackaged hosts.
+        }
+    }
+
+    private static void PersistOfflineMode(bool offline)
+    {
+        try
+        {
+            Preferences.Default.Set(OfflineModePreferenceKey, offline);
         }
         catch
         {

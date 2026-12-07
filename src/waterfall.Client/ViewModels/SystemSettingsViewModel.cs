@@ -46,6 +46,7 @@ public partial class SystemSettingsViewModel : ObservableObject
     private readonly IDistanceCalculatorService? _distanceService;
     private readonly IMessenger? _messenger;
     private readonly IApiEndpointStore? _apiEndpointStore;
+    private readonly ILocalAiConfigStore? _localAiConfigStore;
 
     // Що зараз на сервері: автозбереження сторінки не надсилає ті самі значення вдруге
     private (bool Enabled, TimeSpan Interval)? _serverState;
@@ -62,7 +63,8 @@ public partial class SystemSettingsViewModel : ObservableObject
         IVacancySyncService? vacancySyncService,
         IDistanceCalculatorService? distanceService = null,
         IMessenger? messenger = null,
-        IApiEndpointStore? apiEndpointStore = null)
+        IApiEndpointStore? apiEndpointStore = null,
+        ILocalAiConfigStore? localAiConfigStore = null)
     {
         _gateway = gateway;
         _tokens = tokens;
@@ -71,12 +73,15 @@ public partial class SystemSettingsViewModel : ObservableObject
         _distanceService = distanceService;
         _messenger = messenger;
         _apiEndpointStore = apiEndpointStore;
+        _localAiConfigStore = localAiConfigStore;
         IntervalOptions = new ObservableCollection<string>(IntervalMapping.Values);
 
         SyncServerUrlFromStore();
+        SyncLocalAiFieldsFromStore();
         if (_apiEndpointStore is not null)
         {
             _apiEndpointStore.BaseAddressChanged += OnEndpointBaseAddressChanged;
+            _apiEndpointStore.OfflineModeChanged += OnEndpointOfflineModeChanged;
         }
 
         // Вхід чи вихід, поки вкладка відкрита, змінює роль: перечитуємо, що показувати
@@ -180,6 +185,55 @@ public partial class SystemSettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowServerSuccessBanner))]
     [NotifyPropertyChangedFor(nameof(ShowServerErrorBanner))]
     private bool _isServerStatusSuccess;
+
+    /// <summary>Чи увімкнено явний офлайн-режим (без підключення до Waterfall API).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOnlineMode))]
+    private bool _isOfflineMode;
+
+    public bool IsOnlineMode => !IsOfflineMode;
+
+    /// <summary>OpenAI-сумісний Base URL для BYOK ШІ в офлайн-режимі.</summary>
+    [ObservableProperty]
+    private string _aiBaseUrlInput = ILocalAiConfigStore.DefaultBaseUrl;
+
+    /// <summary>Назва моделі для BYOK ШІ в офлайн-режимі.</summary>
+    [ObservableProperty]
+    private string _aiModelInput = ILocalAiConfigStore.DefaultModel;
+
+    /// <summary>Поле введення нового API-ключа (очищається одразу після збереження).</summary>
+    [ObservableProperty]
+    private string _aiApiKeyInput = string.Empty;
+
+    /// <summary>Чи збережено API-ключ у захищеному сховищі.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AiApiKeyPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(AiStatusBadgeText))]
+    private bool _hasSavedAiApiKey;
+
+    /// <summary>Повідомлення статусу збереження налаштувань BYOK ШІ.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAiStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(ShowAiSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowAiErrorBanner))]
+    private string? _aiStatusMessage;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAiSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowAiErrorBanner))]
+    private bool _isAiStatusSuccess;
+
+    public bool HasAiStatusMessage => !string.IsNullOrWhiteSpace(AiStatusMessage);
+
+    public bool ShowAiSuccessBanner => HasAiStatusMessage && IsAiStatusSuccess;
+
+    public bool ShowAiErrorBanner => HasAiStatusMessage && !IsAiStatusSuccess;
+
+    public string AiApiKeyPlaceholder => HasSavedAiApiKey
+        ? "Збережено (введіть новий, щоб замінити)"
+        : "sk-... (необов'язково для localhost)";
+
+    public string AiStatusBadgeText => HasSavedAiApiKey ? "Ключ збережено" : "Не налаштовано";
 
     /// <summary>Чи триває перевірка доступності сервера перед збереженням.</summary>
     [ObservableProperty]
@@ -406,6 +460,76 @@ public partial class SystemSettingsViewModel : ObservableObject
         ServerStatusMessage = null;
     }
 
+    /// <summary>Перемикає явний офлайн-режим (без звернень до Waterfall API).</summary>
+    public void SetOfflineMode(bool offline)
+    {
+        if (_apiEndpointStore is null)
+        {
+            IsOfflineMode = offline;
+            return;
+        }
+
+        _apiEndpointStore.SetOfflineMode(offline);
+        IsOfflineMode = _apiEndpointStore.IsOfflineMode;
+        ServerStatusMessage = offline
+            ? "Офлайн-режим увімкнено: використовується локальна БД, прямий збір DOU/Djinni та власний ШІ."
+            : $"Онлайн-режим: активний сервер {_apiEndpointStore.DisplayBaseAddress}.";
+        IsServerStatusSuccess = true;
+    }
+
+    /// <summary>Завантажує стан збереженого API-ключа BYOK ШІ із захищеного сховища.</summary>
+    public async Task LoadLocalAiConfigAsync(CancellationToken ct = default)
+    {
+        if (_localAiConfigStore is null)
+        {
+            return;
+        }
+
+        await _localAiConfigStore.EnsureLoadedAsync(ct);
+        SyncLocalAiFieldsFromStore();
+    }
+
+    /// <summary>Зберігає налаштування прямого (BYOK) ШІ-провайдера для офлайн-режиму.</summary>
+    [RelayCommand]
+    public async Task SaveLocalAiConfigAsync()
+    {
+        if (_localAiConfigStore is null)
+        {
+            AiStatusMessage = "Локальні налаштування ШІ недоступні в цій конфігурації.";
+            IsAiStatusSuccess = false;
+            return;
+        }
+
+        (bool ok, string? error) = await _localAiConfigStore.SaveAsync(AiBaseUrlInput, AiModelInput, AiApiKeyInput);
+        if (!ok)
+        {
+            AiStatusMessage = error;
+            IsAiStatusSuccess = false;
+            return;
+        }
+
+        AiApiKeyInput = string.Empty;
+        SyncLocalAiFieldsFromStore();
+        AiStatusMessage = "Налаштування власного ШІ збережено.";
+        IsAiStatusSuccess = true;
+    }
+
+    /// <summary>Очищає збережений API-ключ та повертає налаштування BYOK ШІ за замовчуванням.</summary>
+    [RelayCommand]
+    public async Task ClearLocalAiConfigAsync()
+    {
+        if (_localAiConfigStore is null)
+        {
+            return;
+        }
+
+        await _localAiConfigStore.ClearAsync();
+        AiApiKeyInput = string.Empty;
+        SyncLocalAiFieldsFromStore();
+        AiStatusMessage = "Налаштування власного ШІ очищено.";
+        IsAiStatusSuccess = true;
+    }
+
     private bool CanRunServerAction() => !IsTestingServerConnection;
 
     private async Task<bool> ClearSessionAfterServerSwitchAsync()
@@ -436,12 +560,30 @@ public partial class SystemSettingsViewModel : ObservableObject
         CurrentServerUrlDisplay = _apiEndpointStore.DisplayBaseAddress;
         ServerUrlInput = CurrentServerUrlDisplay;
         IsCustomServerUrl = _apiEndpointStore.IsCustom;
+        IsOfflineMode = _apiEndpointStore.IsOfflineMode;
+    }
+
+    private void SyncLocalAiFieldsFromStore()
+    {
+        if (_localAiConfigStore is null)
+        {
+            return;
+        }
+
+        AiBaseUrlInput = _localAiConfigStore.DisplayBaseUrl;
+        AiModelInput = _localAiConfigStore.Model;
+        HasSavedAiApiKey = _localAiConfigStore.HasApiKey;
     }
 
     private void OnEndpointBaseAddressChanged(object? sender, Uri uri)
     {
         CurrentServerUrlDisplay = uri.AbsoluteUri.TrimEnd('/');
         IsCustomServerUrl = _apiEndpointStore?.IsCustom ?? false;
+    }
+
+    private void OnEndpointOfflineModeChanged(object? sender, bool offline)
+    {
+        IsOfflineMode = offline;
     }
 
     public async Task RefreshSyncStatsAsync(CancellationToken ct = default)

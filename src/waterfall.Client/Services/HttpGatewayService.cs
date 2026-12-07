@@ -445,6 +445,12 @@ public sealed class HttpGatewayService : IHttpGatewayService
     /// </summary>
     private async Task<HttpResponseMessage> SendStreamingCoreAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        if (_endpoints?.IsOfflineMode == true)
+        {
+            request.Dispose();
+            throw new ApiException(null, null, "Увімкнено офлайн-режим (без підключення до сервера).");
+        }
+
         ResolveRequestUri(request);
         HttpResponseMessage response;
         try
@@ -530,6 +536,12 @@ public sealed class HttpGatewayService : IHttpGatewayService
     /// </summary>
     private async Task<HttpResponseMessage> SendCoreAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        if (_endpoints?.IsOfflineMode == true)
+        {
+            request.Dispose();
+            throw new ApiException(null, null, "Увімкнено офлайн-режим (без підключення до сервера).");
+        }
+
         ResolveRequestUri(request);
         HttpResponseMessage response;
         try

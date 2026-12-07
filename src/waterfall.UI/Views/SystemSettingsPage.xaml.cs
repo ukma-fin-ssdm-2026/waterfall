@@ -15,6 +15,7 @@ public partial class SystemSettingsPage : ContentPage, IHostedPage
     private readonly SystemSettingsViewModel _viewModel;
     private readonly ThemeService _themeService;
     private bool _isSyncingThemeUi;
+    private bool _isSyncingOfflineUi;
     private bool _isAutoSaveArmed;
 
     public SystemSettingsPage(SystemSettingsViewModel viewModel, ThemeService themeService)
@@ -34,7 +35,18 @@ public partial class SystemSettingsPage : ContentPage, IHostedPage
     {
         base.OnAppearing();
         SyncThemeUi();
+        _isSyncingOfflineUi = true;
+        try
+        {
+            OfflineModeSwitch.IsToggled = _viewModel.IsOfflineMode;
+        }
+        finally
+        {
+            _isSyncingOfflineUi = false;
+        }
+
         _ = LoadServerSettingsAsync();
+        _ = _viewModel.LoadLocalAiConfigAsync();
     }
 
     /// <summary>
@@ -125,6 +137,16 @@ public partial class SystemSettingsPage : ContentPage, IHostedPage
         }
 
         _themeService.SetAmoledDark(e.Value);
+    }
+
+    private void OnOfflineModeToggled(object? sender, ToggledEventArgs e)
+    {
+        if (_isSyncingOfflineUi)
+        {
+            return;
+        }
+
+        _viewModel.SetOfflineMode(e.Value);
     }
 
     private void OnBackgroundParsingToggled(object? sender, ToggledEventArgs e)

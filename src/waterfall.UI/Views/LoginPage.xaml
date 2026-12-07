@@ -90,7 +90,7 @@
                                        TextColor="{DynamicResource TextMuted}"
                                        VerticalOptions="Center" />
                                 <Label Grid.Column="1"
-                                       Text="{Binding CurrentServerUrl, StringFormat='Сервер: {0}'}"
+                                       Text="{Binding ServerStatusSummary}"
                                        FontSize="12"
                                        TextColor="{DynamicResource TextSecondary}"
                                        LineBreakMode="TailTruncation"

@@ -63,6 +63,7 @@ public partial class LoginViewModel : ObservableObject
         _apiEndpointStore = apiEndpointStore;
         _navigation = navigation;
         CurrentServerUrl = _apiEndpointStore?.DisplayBaseAddress ?? string.Empty;
+        IsOfflineMode = _apiEndpointStore?.IsOfflineMode == true;
         SelectedRole = Roles[0];
         // Адреса не відображається і не підтягується, поки користувач не увійшов у систему (завантажується з БД після входу)
         UserAddress = string.Empty;
@@ -74,6 +75,7 @@ public partial class LoginViewModel : ObservableObject
         if (_apiEndpointStore is not null)
         {
             _apiEndpointStore.BaseAddressChanged += OnApiBaseAddressChanged;
+            _apiEndpointStore.OfflineModeChanged += OnOfflineModeChanged;
         }
 
         _messenger?.Register<VacancySaveChangedMessage>(this, (r, m) =>
@@ -128,7 +130,16 @@ public partial class LoginViewModel : ObservableObject
     public partial AuthSession? Session { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ServerStatusSummary))]
     public partial string CurrentServerUrl { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ServerStatusSummary))]
+    public partial bool IsOfflineMode { get; private set; }
+
+    public string ServerStatusSummary => IsOfflineMode
+        ? "Режим: Офлайн (локальний)"
+        : $"Сервер: {CurrentServerUrl}";
 
     public bool HasServerSettingsShortcut => _apiEndpointStore is not null && _navigation is not null;
 
@@ -662,6 +673,12 @@ public partial class LoginViewModel : ObservableObject
     private void OnApiBaseAddressChanged(object? sender, Uri uri)
     {
         CurrentServerUrl = uri.AbsoluteUri.TrimEnd('/');
+        ErrorMessage = null;
+    }
+
+    private void OnOfflineModeChanged(object? sender, bool offline)
+    {
+        IsOfflineMode = offline;
         ErrorMessage = null;
     }
 

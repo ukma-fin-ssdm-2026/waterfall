@@ -63,6 +63,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.INavigationService, ShellNavigationService>();
         PreferencesApiEndpointStore apiEndpointStore = new(new Uri(DefaultApiBaseUrl), RestrictRemoteCleartextHttp);
         builder.Services.AddWaterfallClient<SecureStorageTokenStore>(apiEndpointStore);
+        builder.Services.AddSingleton<Waterfall.Client.Interfaces.ILocalAiConfigStore>(sp =>
+            new SecureLocalAiConfigStore(sp.GetRequiredService<ISecureStorage>(), RestrictRemoteCleartextHttp));
+        builder.Services.AddSingleton<Waterfall.Client.Interfaces.IOfflineAiConsultantService>(sp =>
+            new Waterfall.Client.Services.DirectOpenAiConsultantService(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(),
+                sp.GetRequiredService<Waterfall.Client.Interfaces.ILocalAiConfigStore>(),
+                sp.GetService<Waterfall.Client.Interfaces.ILocalVacancyStore>()));
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IVacancySyncService, Waterfall.Client.Services.VacancySyncService>();
 
         // ViewModels лишаються Singleton на всіх платформах (перемикання вкладок зберігає дані та фільтри).
@@ -81,7 +88,8 @@ public static class MauiProgram
             sp.GetService<Waterfall.Client.Interfaces.IVacancySyncService>(),
             sp.GetService<Waterfall.Client.Interfaces.IDistanceCalculatorService>(),
             sp.GetService<CommunityToolkit.Mvvm.Messaging.IMessenger>(),
-            sp.GetService<Waterfall.Client.Interfaces.IApiEndpointStore>()));
+            sp.GetService<Waterfall.Client.Interfaces.IApiEndpointStore>(),
+            sp.GetService<Waterfall.Client.Interfaces.ILocalAiConfigStore>()));
 
 #if WINDOWS
         // На Windows DesktopHostPage тримає сторінки живими в RAM для миттєвого перемикання (<16ms).
