@@ -668,6 +668,7 @@ public partial class LoginViewModel : ObservableObject
     private void ResetLocalSessionState()
     {
         Session = null;
+        Email = string.Empty;
         Password = string.Empty;
         ErrorMessage = null;
         UserAddress = string.Empty;

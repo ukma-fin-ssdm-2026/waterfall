@@ -48,11 +48,11 @@ internal static class MountedPageHelper
 
     public static bool HandleBack(ContentPage page) => (page as IHostedPage)?.OnHostBackPressed() == true;
 
-    public static async Task<(bool IsLoggedIn, UserRole? Role, string RoleLabel)> ResolveRoleAsync(IAuthTokenStore? tokens)
+    public static async Task<(bool IsLoggedIn, UserRole? Role, string RoleLabel, string? Email)> ResolveSessionAsync(IAuthTokenStore? tokens)
     {
         if (tokens is null)
         {
-            return (false, null, "Гостьовий режим");
+            return (false, null, "Гостьовий режим", null);
         }
 
         try
@@ -67,14 +67,20 @@ internal static class MountedPageHelper
                     UserRole.Admin => "Адміністратор",
                     _ => "Шукач роботи"
                 };
-                return (true, session.Role, roleLabel);
+                return (true, session.Role, roleLabel, session.Email);
             }
         }
         catch
         {
         }
 
-        return (false, null, "Гостьовий режим");
+        return (false, null, "Гостьовий режим", null);
+    }
+
+    public static async Task<(bool IsLoggedIn, UserRole? Role, string RoleLabel)> ResolveRoleAsync(IAuthTokenStore? tokens)
+    {
+        (bool isLoggedIn, UserRole? role, string roleLabel, _) = await ResolveSessionAsync(tokens);
+        return (isLoggedIn, role, roleLabel);
     }
 
 

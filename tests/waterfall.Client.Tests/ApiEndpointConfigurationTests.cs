@@ -243,6 +243,7 @@ public class ApiEndpointConfigurationTests
         StubNavigation navigation = new();
 
         LoginViewModel loginVm = new(gateway, tokens, TimeProvider.System, messenger: messenger, apiEndpointStore: store, navigation: navigation);
+        loginVm.Email = "admin@test.com";
         await loginVm.RestoreSessionCommand.ExecuteAsync(null);
         Assert.True(loginVm.IsLoggedIn);
 
@@ -259,6 +260,7 @@ public class ApiEndpointConfigurationTests
         Assert.False(settingsVm.IsAdmin);
         Assert.Null(await tokens.GetTokenAsync());
         Assert.False(loginVm.IsLoggedIn);
+        Assert.Equal(string.Empty, loginVm.Email);
         Assert.Equal("https://defense-demo.trycloudflare.com", loginVm.CurrentServerUrl);
     }
 

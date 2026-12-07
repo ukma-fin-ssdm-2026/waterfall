@@ -26,6 +26,7 @@ public sealed class DesktopHostPage : ContentPage, IAppNavigationHost
     private readonly IAuthTokenStore? _tokens;
     private readonly ThemeService _themeService;
     private readonly Label _roleBadgeLabel;
+    private readonly Label _accountEmailLabel;
     private readonly Label _pageTitleLabel;
     private readonly VerticalStackLayout _topNavStack;
     private readonly VerticalStackLayout _footerNavStack;
@@ -56,9 +57,19 @@ public sealed class DesktopHostPage : ContentPage, IAppNavigationHost
         _roleBadgeLabel = new Label
         {
             Text = "Гостьовий режим",
-            FontSize = 10.5
+            FontSize = 10.5,
+            LineBreakMode = LineBreakMode.TailTruncation
         };
         _roleBadgeLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        _accountEmailLabel = new Label
+        {
+            Text = string.Empty,
+            FontSize = 11,
+            LineBreakMode = LineBreakMode.TailTruncation,
+            IsVisible = false
+        };
+        _accountEmailLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
 
         _pageTitleLabel = new Label
         {
@@ -161,27 +172,31 @@ public sealed class DesktopHostPage : ContentPage, IAppNavigationHost
         BoxView divider = new() { HeightRequest = 1 };
         divider.SetDynamicResource(BoxView.ColorProperty, "DividerColor");
 
+        Grid headerRow = new()
+        {
+            ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)],
+            ColumnSpacing = 9,
+            VerticalOptions = LayoutOptions.Center
+        };
+        Grid.SetColumn(logoMark, 0);
+        headerRow.Children.Add(logoMark);
+
+        VerticalStackLayout titleStack = new()
+        {
+            Spacing = 1,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { appTitle, _accountEmailLabel, _roleBadgeLabel }
+        };
+        Grid.SetColumn(titleStack, 1);
+        headerRow.Children.Add(titleStack);
+
         return new VerticalStackLayout
         {
             Padding = new Thickness(14, 14, 14, 8),
             Spacing = 10,
             Children =
             {
-                new HorizontalStackLayout
-                {
-                    Spacing = 9,
-                    VerticalOptions = LayoutOptions.Center,
-                    Children =
-                    {
-                        logoMark,
-                        new VerticalStackLayout
-                        {
-                            Spacing = 0,
-                            VerticalOptions = LayoutOptions.Center,
-                            Children = { appTitle, _roleBadgeLabel }
-                        }
-                    }
-                },
+                headerRow,
                 divider
             }
         };
@@ -408,12 +423,16 @@ public sealed class DesktopHostPage : ContentPage, IAppNavigationHost
 
     private async Task RefreshRoleAsync()
     {
-        (_, UserRole? role, string roleLabel) = await MountedPageHelper.ResolveRoleAsync(_tokens);
+        (_, UserRole? role, string roleLabel, string? email) = await MountedPageHelper.ResolveSessionAsync(_tokens);
 
         bool railRebuilt = false;
         await MainThread.InvokeOnMainThreadAsync(() =>
         {
             _roleBadgeLabel.Text = roleLabel;
+            bool hasEmail = !string.IsNullOrWhiteSpace(email);
+            _accountEmailLabel.Text = hasEmail ? email! : string.Empty;
+            _accountEmailLabel.IsVisible = hasEmail;
+            ToolTipProperties.SetText(_accountEmailLabel, hasEmail ? $"{email} ({roleLabel})" : null);
             if (role != _role)
             {
                 RebuildRail(role);
