@@ -17,7 +17,16 @@ public sealed class AnalyticsControllerTests
     {
         FakeAnalyticsService service = new()
         {
-            Result = new MarketAnalyticsDto { TotalVacancies = 12, HasEnoughData = true }
+            Result = new MarketAnalyticsDto
+            {
+                TotalVacancies = 12,
+                HasEnoughData = true,
+                PrimaryCurrency = "USD",
+                AverageSalary = 3200m,
+                PublicationsByMonth = [new PublicationPointDto(2026, 10, 4), new PublicationPointDto(2026, 11, 8)],
+                MostDemandedTechnologies = [new CategoryShareDto("Python", 7, 58.3)],
+                SampleTruncated = true
+            }
         };
         AnalyticsController controller = new(service);
         SetupUser(controller, Guid.NewGuid(), UserRole.Analyst);
@@ -27,6 +36,10 @@ public sealed class AnalyticsControllerTests
         OkObjectResult ok = Assert.IsType<OkObjectResult>(result.Result);
         MarketAnalyticsDto payload = Assert.IsType<MarketAnalyticsDto>(ok.Value);
         Assert.Equal(12, payload.TotalVacancies);
+        Assert.Equal(3200m, payload.AverageSalary);
+        Assert.Equal(2, payload.PublicationsByMonth.Count);
+        Assert.Single(payload.MostDemandedTechnologies);
+        Assert.True(payload.SampleTruncated);
         Assert.Equal(("Python", 6), service.LastCall);
     }
 

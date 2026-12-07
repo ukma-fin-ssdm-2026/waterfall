@@ -126,6 +126,7 @@ public class HttpGatewayServiceTests
               "totalVacancies": 15,
               "hasEnoughData": true,
               "primaryCurrency": "USD",
+              "averageSalary": 3100,
               "salaryTransparencyPercent": 80.0,
               "entryLevelPercent": 26.7,
               "entryLevelCount": 4,
@@ -135,6 +136,9 @@ public class HttpGatewayServiceTests
               "topCities": [{ "name": "Київ", "count": 9, "sharePercent": 60.0 }],
               "sources": [{ "name": "Djinni", "count": 8, "sharePercent": 53.3 }],
               "topCompanies": [{ "name": "Genesis", "count": 3, "sharePercent": 20.0 }],
+              "publicationsByMonth": [{ "year": 2026, "month": 10, "count": 5 }, { "year": 2026, "month": 11, "count": 10 }],
+              "mostDemandedTechnologies": [{ "name": "Python", "count": 11, "sharePercent": 73.3 }],
+              "sampleTruncated": true,
               "availableCategories": ["Backend"]
             }
             """);
@@ -144,6 +148,7 @@ public class HttpGatewayServiceTests
         Assert.Equal("http://api.test:3000/api/v1/analytics?months=6&category=Backend", _server.Requests.Single().Uri);
         Assert.True(result.HasEnoughData);
         Assert.Equal(15, result.TotalVacancies);
+        Assert.Equal(3100m, result.AverageSalary);
         Assert.Equal(80.0, result.SalaryTransparencyPercent);
         Assert.Single(result.SalariesByGrade);
         Assert.Single(result.TopPayingTechnologies);
@@ -151,6 +156,11 @@ public class HttpGatewayServiceTests
         Assert.Single(result.TopCities);
         Assert.Single(result.Sources);
         Assert.Single(result.TopCompanies);
+        Assert.Equal(2, result.PublicationsByMonth.Count);
+        Assert.Equal(10, result.PublicationsByMonth[1].Count);
+        Assert.Single(result.MostDemandedTechnologies);
+        Assert.Equal("Python", result.MostDemandedTechnologies[0].Name);
+        Assert.True(result.SampleTruncated);
     }
 
     [Fact]
