@@ -304,9 +304,9 @@ public partial class FavoritesViewModel : ObservableObject
 
         try
         {
-            string ownerKey = await _favoritesSync.ResolveOwnerKeyAsync();
+            string ownerKey = await _favoritesSync.ResolveOwnerKeyAsync(CancellationToken.None);
             _isGuestOwner = string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal);
-            IReadOnlyList<LocalSavedVacancyEntry> entries = await _savedStore.GetByOwnerAsync(ownerKey);
+            IReadOnlyList<LocalSavedVacancyEntry> entries = await _savedStore.GetByOwnerAsync(ownerKey, CancellationToken.None);
             HasUnsyncedItems = entries.Any(e => !e.Favorite.IsSynced);
         }
         catch
