@@ -39,7 +39,10 @@ public static partial class VacancyExperienceParser
         FromText(experience) ?? FromText(description);
 
     /// <summary>Мінімальний досвід із довільного тексту; «до N років» (верхня межа) не є мінімумом і дає null.</summary>
-    public static int? FromText(string? text)
+    public static int? FromText(string? text) =>
+        FromText(text, NoExperienceRegex(), ExperienceRegex());
+
+    internal static int? FromText(string? text, Regex noExperienceRegex, Regex experienceRegex)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -49,7 +52,7 @@ public static partial class VacancyExperienceParser
         string normalized = text.ToLowerInvariant();
         try
         {
-            if (NoExperienceRegex().IsMatch(normalized))
+            if (noExperienceRegex.IsMatch(normalized))
             {
                 return 0;
             }
@@ -60,7 +63,7 @@ public static partial class VacancyExperienceParser
                 return null;
             }
 
-            Match match = ExperienceRegex().Match(normalized);
+            Match match = experienceRegex.Match(normalized);
             if (!match.Success)
             {
                 return null;

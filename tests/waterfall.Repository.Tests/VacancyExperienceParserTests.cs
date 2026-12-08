@@ -1,5 +1,6 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
+using System.Text.RegularExpressions;
 using Waterfall.Repository.Normalization;
 
 namespace Waterfall.Repository.Tests;
@@ -70,5 +71,13 @@ public sealed class VacancyExperienceParserTests
         string longText = string.Concat(Enumerable.Repeat("Без обмежень, без зайвих дзвінків, 0 прихованих умов. ", 400))
             + "Досвід роботи від 2 років.";
         Assert.Equal(24, VacancyExperienceParser.FromText(longText));
+    }
+
+    [Fact]
+    public void FromText_WhenRegexTimesOut_ReturnsNull()
+    {
+        Regex backtrackingRegex = new(@"(a+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(1));
+        string adversarialInput = new string('a', 40) + "!";
+        Assert.Null(VacancyExperienceParser.FromText(adversarialInput, backtrackingRegex, backtrackingRegex));
     }
 }
