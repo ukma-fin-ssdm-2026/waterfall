@@ -72,6 +72,16 @@ public sealed partial class SiteSearchRequest : IValidatableObject
     /// <summary>Лише Work.ua: читати тільки сторінки списку, без сторінки кожної вакансії. Пошук займає секунди замість хвилини на сторінку, але опис — 1–2 рядки з картки, без навичок, досвіду й графіка.</summary>
     public bool ListOnly { get; init; }
 
+    /// <summary>
+    /// Скільки сторінок вакансій прочитати (1–100) для Robota.ua і Work.ua без listOnly: решта вакансій — лише зі списку
+    /// (на Robota.ua в списку тільки назва, тож вони не зберігаються). null — усі. Так пошук ШІ-консультанта займає секунди.
+    /// </summary>
+    /// <example>5</example>
+    [Range(1, MaxJobPagesLimit, ErrorMessage = "maxJobPages має бути від 1 до 100")]
+    public int? MaxJobPages { get; init; }
+
+    public const int MaxJobPagesLimit = 100;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Source is not (JobSource.Djinni or JobSource.Dou or JobSource.WorkUa or JobSource.RobotaUa))

@@ -1,5 +1,6 @@
 // AI: розбір robota.ua (schema.org JobPosting у JSON-LD і посилання на вакансії в списку) (issue #62); перевірено: юніт-тести RobotaUaPageTests на розмітці за schema.org, ручний запит до robota.ua (листопад 2026: robots.txt — 403 від Cloudflare, список без JS — порожня оболонка, тож справжніх вакансій парсер поки не отримує), самоперевірка автора (§8)
 // AI: сторінка вакансії за розміткою robota.ua (#description-wrap, data-id полів), сторінка перевірки Cloudflare не стає вакансією (issue #62); перевірено: тести RobotaUaParserTests і RobotaUaPageTests, ручна перевірка robota.ua 14.11.2026, самоперевірка автора (§8)
+// AI: порожній пошук і блок «Рекомендовані вакансії» не стають результатами пошуку (issue #62); перевірено: тести RobotaUaParserTests на розмітці robota.ua 08.12.2026, самоперевірка автора (§8)
 
 using System.Globalization;
 using System.Net;
@@ -29,9 +30,24 @@ public sealed class RobotaUaParser : IJobSiteParser, IBrowserOnlySite
         ? page == 1 ? ListingUrl : $"{ListingUrl};page={page}"
         : null;
 
+    /// <summary>Порожній результат пошуку: «За вашим запитом поки немає вакансій» (грудень 2026).</summary>
+    public const string EmptyStateTag = "alliance-jobseeker-vacancies-empty-state";
+
+    /// <summary>Сторінка «Схоже, такої сторінки не існує» — неправильна адреса пошуку (наприклад, код міста).</summary>
+    public const string NotFoundTag = "alliance-not-found-block";
+
+    // Під порожнім результатом (і під звичайним списком) Robota.ua показує чужі «Рекомендовані вакансії»
+    private const string RecommendedListTag = "alliance-recommended-vacancy-list";
+
     public List<RawVacancy> ParseListPage(string html)
     {
         HtmlNode document = Html.Load(html).DocumentNode;
+        if (document.SelectSingleNode($"//{EmptyStateTag} | //{NotFoundTag}") is not null)
+        {
+            // Інакше рекомендовані «Маркетолог, SMM» ставали б результатом пошуку «токар»
+            return [];
+        }
+
         List<RawVacancy> jobs = ReadStructuredJobs(document).ToList();
         HashSet<string> ids = jobs.Select(job => job.Id).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
@@ -50,7 +66,9 @@ public sealed class RobotaUaParser : IJobSiteParser, IBrowserOnlySite
             }
 
             Match match = VacancyUrl.Match(href);
-            if (!match.Success || !ids.Add(match.Groups["id"].Value))
+            if (!match.Success
+                || link.SelectSingleNode($"ancestor::{RecommendedListTag}") is not null
+                || !ids.Add(match.Groups["id"].Value))
             {
                 continue;
             }
@@ -85,7 +103,7 @@ public sealed class RobotaUaParser : IJobSiteParser, IBrowserOnlySite
 
     /// <summary>
     /// Сторінка вакансії. Справжня сторінка robota.ua (листопад 2026) не має ні JSON-LD, ні &lt;main&gt;: опис лежить
-    /// у #description-wrap, а назва, зарплата, місто й адреса — в елементах з data-id (vacancy-title…).
+    /// у #description-wrap, назва, зарплата, місто й адреса — в елементах з data-id (vacancy-title…), а дата — у підказці під назвою.
     /// Якщо опису немає (зокрема це сторінка перевірки Cloudflare), DescriptionHtml і Title — null: обхід лишає
     /// вакансію такою, як у списку, а нормалізація без опису її не збереже, тож заглушка в базу не потрапляє.
     /// </summary>
@@ -127,9 +145,18 @@ public sealed class RobotaUaParser : IJobSiteParser, IBrowserOnlySite
             Salary = Html.Text(document, "//*[@data-id='vacancy-salary-from-to']"),
             Location = city,
             FullAddress = address is null ? null : city is null ? address : $"{city}, {address}",
+            Posted = ReadPosted(document),
             DescriptionHtml = !string.IsNullOrWhiteSpace(desc) ? desc : null
         };
     }
+
+    /// <summary>
+    /// Дата публікації: під назвою вакансії стоїть «4 дні тому», а в підказці до неї — точна дата («04 грудня 2026»).
+    /// Беремо точну; якщо підказки немає — відносну. Без дати вакансія виглядала б щойно опублікованою.
+    /// </summary>
+    private static string? ReadPosted(HtmlNode document) =>
+        Html.Text(document, "//h1[@data-id='vacancy-title']/following-sibling::santa-tooltip[1]//*[contains(@class,'tooltip-inner')]")
+        ?? Html.Text(document, "//h1[@data-id='vacancy-title']/following-sibling::santa-tooltip[1]//span[contains(@class,'santa-typo-secondary')]");
 
     private static IEnumerable<RawVacancy> ReadStructuredJobs(HtmlNode document)
     {

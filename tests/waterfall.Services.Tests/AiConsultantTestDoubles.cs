@@ -261,11 +261,14 @@ public sealed class ScriptedLlmClientProvider : ILlmClientProvider
 
     public ScriptedChatClient Analyze { get; } = new();
 
+    public ScriptedChatClient Rerank { get; } = new();
+
     public IChatClient GetClient(LlmRole role) => role switch
     {
         LlmRole.Extract => Extract,
         LlmRole.Chat => Chat,
         LlmRole.Analyze => Analyze,
+        LlmRole.Rerank => Rerank,
         _ => throw new NotSupportedException($"Роль {role} не використовується ШІ-консультантом.")
     };
 }

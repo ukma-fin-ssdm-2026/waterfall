@@ -18,7 +18,7 @@
 | :--- | :---: | :--- |
 | [`EfVacancyRepositoryTests`](EfVacancyRepositoryTests.cs) | 39 | `GetAllAsync` (сортування, пошук кирилицею, усі фільтри: `CategoryGroup`, `WorkFormat`, `ExperienceMonths`, `Location`, `Skills`, зарплати, джерела, пагінація), `BulkUpsertAsync`, `SyncMergeAsync` (дедуплікація та Last-Write-Wins), `GetAllForSyncAsync` (повна та дельта-вибірка), архівація застарілих |
 | [`VacancyNormalizerTests`](VacancyNormalizerTests.cs) | 32 | обчислення `CategoryGroup`, `WorkFormat`, `ExperienceMonths` |
-| [`VacancyExperienceParserTests`](VacancyExperienceParserTests.cs) | 27 | розбір досвіду роботи з текстів українською й англійською у місяці |
+| [`VacancyExperienceParserTests`](VacancyExperienceParserTests.cs) | 58 | розбір досвіду роботи з текстів українською й англійською у місяці; в описі — лише числа про досвід (не вік кандидата, не вік компанії, не випробувальний термін), пункти списку під заголовком вимог, дробові роки, «досвід не обов'язковий» |
 | [`EfChatSessionRepositoryTests`](EfChatSessionRepositoryTests.cs) | 13 | діалоги ШІ, вікно історії, FK-захист від вигаданих вакансій (FUNC-001) |
 | [`EfSavedVacancyRepositoryTests`](EfSavedVacancyRepositoryTests.cs) | 9 | закладки, ізоляція користувачів, перевірки існування та пакетне `GetSavedVacancyIdsAsync` |
 | [`EfGeoLocationCacheRepositoryTests`](EfGeoLocationCacheRepositoryTests.cs) | 7 | кешування й нормалізація адрес геокодування |

@@ -182,7 +182,7 @@ public class SiteSearchesControllerTests
         public Task<SiteSearchStatusDto?> GetAsync(Guid id, Guid userId, CancellationToken ct = default) =>
             Task.FromResult(Statuses.GetValueOrDefault(id));
 
-        public MultiSiteSearchStart StartBatch(MultiSiteSearchRequest request, Guid userId)
+        public MultiSiteSearchStart StartBatch(MultiSiteSearchRequest request, Guid userId, bool queueBehindActive = false)
         {
             StartedBy = userId;
             return NextBatchStart;
@@ -190,5 +190,8 @@ public class SiteSearchesControllerTests
 
         public Task<MultiSiteSearchStatusDto?> GetBatchAsync(Guid id, Guid userId, CancellationToken ct = default) =>
             Task.FromResult(BatchStatuses.GetValueOrDefault(id));
+
+        public Task<IReadOnlyList<VacancyDto>> GetFinishedBatchVacanciesAsync(Guid id, Guid userId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<VacancyDto>>([]);
     }
 }

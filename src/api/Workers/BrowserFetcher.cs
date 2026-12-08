@@ -1,6 +1,10 @@
 // AI: отримання сторінок, захищених перевіркою на ботів (Cloudflare), через справжній браузер; перевірено: юніт-тести JobParserServiceTests з підробленим браузером, самоперевірка автора (§8)
 // AI: перевірка Cloudflare розпізнається незалежно від мови браузера, сторінка вакансії robota.ua чекає опису (issue #62); перевірено: ручна перевірка robota.ua 14.11.2026, самоперевірка автора (§8)
 // AI: один Chrome на машину (%LOCALAPPDATA%\waterfall\chrome) замість копії в кожній теці збірки (issue #62); перевірено: ручний запуск API з пошуком на robota.ua 08.12.2026, самоперевірка автора (§8)
+// AI: перемикач WATERFALL_BROWSER_VISIBLE для ручного проходження перевірки Cloudflare, журнал часу етапів сторінки (issue #62); перевірено: живий прогін 08.12.2026, самоперевірка автора (§8)
+// AI: окрема черга для кожного сайту замість одного замка на весь браузер: Work.ua і Robota.ua читаються паралельно (issue #62); перевірено: живий прогін 08.12.2026, самоперевірка автора (§8)
+// AI: список Robota.ua не чекає 12 с, якщо сайт уже відповів «вакансій немає» чи «сторінки не існує» (issue #62); перевірено: живий прогін 08.12.2026, самоперевірка автора (§8)
+// AI: закриття Chromium, що лишився після аварійного завершення API й тримає профіль (issue #62); перевірено: живий прогін 08.12.2026 з примусово зупиненим API, самоперевірка автора (§8)
 
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
@@ -21,20 +25,40 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
     private readonly ILogger<BrowserFetcher> _logger;
     private IBrowser? _browser;
     private readonly ConcurrentDictionary<string, IPage> _sessionPages = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _warmedHosts = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim _lock = new(1, 1);
+    // Хости, де Cloudflare уже пройдено в цій сесії: сюди звертаються вкладки різних сайтів одночасно
+    private readonly ConcurrentDictionary<string, bool> _warmedHosts = new(StringComparer.OrdinalIgnoreCase);
+
+    // Кожен сайт має свою вкладку й свою чергу: Work.ua не чекає, поки Robota.ua вичитає свої сторінки
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _hostLocks = new(StringComparer.OrdinalIgnoreCase);
+
+    // Запуск самого браузера — один на всіх
+    private readonly SemaphoreSlim _launchLock = new(1, 1);
 
     public BrowserFetcher(ILogger<BrowserFetcher> logger)
     {
         _logger = logger;
     }
 
-    private async Task<IBrowser> EnsureBrowserAsync()
+    private async Task<IBrowser> EnsureBrowserAsync(CancellationToken ct)
     {
         if (_browser is { IsClosed: false })
         {
             return _browser;
         }
+
+        await _launchLock.WaitAsync(ct);
+        try
+        {
+            return _browser is { IsClosed: false } ? _browser : await LaunchBrowserAsync();
+        }
+        finally
+        {
+            _launchLock.Release();
+        }
+    }
+
+    private async Task<IBrowser> LaunchBrowserAsync()
+    {
 
         _logger.LogInformation("Ініціалізація Chromium з постійним профілем...");
 
@@ -45,9 +69,10 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
         // 1. Папка для збереження сесії, кешу та cookies (не забудьте додати .bot-profile/ у .gitignore)
         string profileDir = Path.Combine(AppContext.BaseDirectory, ".bot-profile");
 
-        _browser = await Puppeteer.LaunchAsync(new LaunchOptions
+        string executable = installed.GetExecutablePath();
+        LaunchOptions options = new()
         {
-            ExecutablePath = installed.GetExecutablePath(),
+            ExecutablePath = executable,
             Headless = false,          // 2. Для першого запуску робимо видимим, щоб зберегти сесію
             UserDataDir = profileDir,  // 3. ОСЬ ГОЛОВНЕ: всі куки та Cloudflare clearance зберігаються сюди
             Args =
@@ -57,12 +82,70 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
                 "--disable-blink-features=AutomationControlled",
                 "--disable-dev-shm-usage",
                 "--window-size=1920,1080",
-                "--window-position=-2000,-2000"
+                // WATERFALL_BROWSER_VISIBLE=1 — вікно на екрані, щоб пройти перевірку Cloudflare вручну, коли пропуск у профілі сплив
+                Environment.GetEnvironmentVariable("WATERFALL_BROWSER_VISIBLE") == "1" ? "--window-position=100,100" : "--window-position=-2000,-2000"
             ],
             IgnoredDefaultArgs = ["--enable-automation"]
-        });
+        };
+
+        try
+        {
+            _browser = await Puppeteer.LaunchAsync(options);
+        }
+        catch (ProcessException ex) when (ex.Message.Contains("already running", StringComparison.OrdinalIgnoreCase))
+        {
+            // Профіль тримає Chromium, що лишився після аварійного завершення API (процес API вбили, і браузер
+            // не закрився). Без цього всі пошуки на Work.ua і Robota.ua мовчки давали б 0
+            int closed = CloseLeftoverBrowsers(executable);
+            if (closed == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Профіль браузера {profileDir} зайнятий іншим Chromium, і закрити його не вдалося " +
+                    "(можливо, його запущено від адміністратора). Закрийте процеси chrome з цим профілем і повторіть пошук.",
+                    ex);
+            }
+
+            _logger.LogWarning(
+                "Профіль браузера {Profile} тримав Chromium, що лишився після аварійного завершення API; закрито процесів: {Count}.",
+                profileDir,
+                closed);
+            _browser = await Puppeteer.LaunchAsync(options);
+        }
 
         return _browser;
+    }
+
+    /// <summary>
+    /// Закриває процеси Chromium з нашої окремої теки браузера (<see cref="SharedBrowserDirectory"/>). Звичайний
+    /// Chrome користувача встановлено деінде, тож його це не зачіпає. Викликається лише тоді, коли профіль уже зайнятий,
+    /// тобто цей застосунок власного браузера ще не має; браузер іншого запущеного API з тим самим профілем теж закриється.
+    /// </summary>
+    private static int CloseLeftoverBrowsers(string executable)
+    {
+        int closed = 0;
+        foreach (System.Diagnostics.Process process in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (!string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(5000);
+                    closed++;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                    // Чужий процес без доступу (запущений від адміністратора) або вже завершився
+                }
+            }
+        }
+
+        return closed;
     }
 
     /// <summary>
@@ -86,7 +169,7 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
             return existing;
         }
 
-        _warmedHosts.Remove(host);
+        _warmedHosts.TryRemove(host, out _);
         IPage page = await browser.NewPageAsync();
         await page.SetViewportAsync(new ViewPortOptions { Width = 1920, Height = 1080 });
         await page.SetUserAgentAsync(BrowserUserAgent);
@@ -117,14 +200,14 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
 
     public async Task<string> GetPageAsync(string url, CancellationToken ct = default)
     {
-        await _lock.WaitAsync(ct);
+        string host = new Uri(url).Host;
+        SemaphoreSlim hostLock = _hostLocks.GetOrAdd(host, _ => new SemaphoreSlim(1, 1));
+        await hostLock.WaitAsync(ct);
         try
         {
-            IBrowser browser = await EnsureBrowserAsync();
-            Uri uri = new(url);
-            string host = uri.Host;
+            IBrowser browser = await EnsureBrowserAsync(ct);
             IPage page = await GetOrCreateSessionPageAsync(browser, host);
-            bool hadWarmSession = _warmedHosts.Contains(host);
+            bool hadWarmSession = _warmedHosts.ContainsKey(host);
 
             bool isRobota = host.Contains("robota.ua", StringComparison.OrdinalIgnoreCase);
 
@@ -143,7 +226,7 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
                     return fastHtml;
                 }
 
-                _warmedHosts.Remove(host);
+                _warmedHosts.TryRemove(host, out _);
             }
 
             if (_logger.IsEnabled(LogLevel.Debug))
@@ -151,11 +234,14 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
                 _logger.LogDebug("Відкриваємо через headless браузер: {Url}", url);
             }
 
+            // Час кожного етапу — у журнал рівня Debug: так видно, що саме гальмує (навігація, Cloudflare чи вміст)
+            System.Diagnostics.Stopwatch stage = System.Diagnostics.Stopwatch.StartNew();
             await page.GoToAsync(url, new NavigationOptions
             {
                 WaitUntil = [WaitUntilNavigation.DOMContentLoaded],
                 Timeout = 35000
             });
+            long navigationMs = stage.ElapsedMilliseconds;
 
             try
             {
@@ -163,11 +249,12 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
             }
             catch (WaitTaskTimeoutException)
             {
-                _warmedHosts.Remove(host);
+                _warmedHosts.TryRemove(host, out _);
                 throw new TimeoutException($"Cloudflare не пропустив {url} за 20 секунд.");
             }
 
-            _warmedHosts.Add(host);
+            _warmedHosts[host] = true;
+            long checkMs = stage.ElapsedMilliseconds - navigationMs;
 
             bool isRobotaList = isRobota && url.Contains("/zapros", StringComparison.OrdinalIgnoreCase);
             bool isRobotaJobPage = isRobota && url.Contains("/vacancy", StringComparison.OrdinalIgnoreCase);
@@ -179,10 +266,12 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
 
                 try
                 {
-                    await page.WaitForFunctionAsync(@"() => {
+                    // Чекаємо карток або явної відповіді «вакансій немає» / «сторінки не існує»: без цього
+                    // порожній пошук щоразу вичікував повні 12 секунд (живий прогін 08.12.2026)
+                    await page.WaitForFunctionAsync($@"() => {{
                         const links = document.querySelectorAll('main a[href*=""/company""], main a[href*=""/vacancy""]');
-                        return links.length > 0;
-                    }", new WaitForFunctionOptions { Timeout = 12000 });
+                        return links.length > 0 || !!document.querySelector('{RobotaUaParser.EmptyStateTag}, {RobotaUaParser.NotFoundTag}');
+                    }}", new WaitForFunctionOptions { Timeout = 12000 });
                 }
                 catch (WaitTaskTimeoutException)
                 {
@@ -206,12 +295,21 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
             }
 
             string content = await page.GetContentAsync();
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(
+                    "Браузер: {Url} — навігація {Navigation} мс, перевірка Cloudflare {Check} мс, очікування вмісту {Content} мс",
+                    url,
+                    navigationMs,
+                    checkMs,
+                    stage.ElapsedMilliseconds - navigationMs - checkMs);
+            }
 
             // Друга лінія: якщо перевірку не розпізнав скрипт у браузері, сторінка перевірки не має піти парсеру
             // як «порожній список» (у лозі це виглядало як «сайт змінив розмітку»)
             if (BotCheckPage.Is(Html.Load(content).DocumentNode))
             {
-                _warmedHosts.Remove(host);
+                _warmedHosts.TryRemove(host, out _);
                 throw new TimeoutException($"Cloudflare не пропустив {url}: браузер отримав сторінку перевірки.");
             }
 
@@ -224,7 +322,7 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
         }
         finally
         {
-            _lock.Release();
+            hostLock.Release();
         }
     }
 
@@ -299,6 +397,10 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
             await _browser.CloseAsync();
             await _browser.DisposeAsync();
         }
-        _lock.Dispose();
+        _launchLock.Dispose();
+        foreach (SemaphoreSlim hostLock in _hostLocks.Values)
+        {
+            hostLock.Dispose();
+        }
     }
 }

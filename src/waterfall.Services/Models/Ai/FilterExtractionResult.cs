@@ -64,4 +64,34 @@ public sealed class FilterExtractionResult
     /// </summary>
     [JsonPropertyName("clear")]
     public string[]? Clear { get; set; }
+
+    /// <summary>
+    /// Нові пошукові запити-здогадки (див. <see cref="AppliedFilter.Queries"/>).
+    /// </summary>
+    [JsonPropertyName("queries")]
+    public string[]? Queries { get; set; }
+
+    /// <summary>
+    /// Нові нечіткі вимоги (див. <see cref="AppliedFilter.SoftCriteria"/>).
+    /// </summary>
+    [JsonPropertyName("soft_criteria")]
+    public string? SoftCriteria { get; set; }
+
+    /// <summary>
+    /// Місто латиницею для адрес сайтів (див. <see cref="AppliedFilter.CitySlug"/>).
+    /// </summary>
+    [JsonPropertyName("city_slug")]
+    public string? CitySlug { get; set; }
+
+    /// <summary>
+    /// На яких сайтах шукати, якщо в базі мало збігів: djinni, dou, workua, robotaua. Лише для цього повідомлення.
+    /// </summary>
+    [JsonPropertyName("sites")]
+    public string[]? Sites { get; set; }
+
+    /// <summary>
+    /// Скільки сторінок списку читати на кожному сайті (сервер обмежує 1–2). Лише для цього повідомлення.
+    /// </summary>
+    [JsonPropertyName("pages")]
+    public int? Pages { get; set; }
 }

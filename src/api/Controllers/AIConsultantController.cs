@@ -46,6 +46,8 @@ public class AIConsultantController : ApiControllerBase
     /// </summary>
     /// <remarks>
     /// Послідовність подій: <c>meta</c>, <c>vacancies</c>, багато <c>delta</c>, завершальна <c>done</c>.
+    /// Якщо в базі замало доречних вакансій, консультант шукає на сайтах: тоді після <c>meta</c> йдуть події <c>status</c>
+    /// (прогрес пошуку й відбору), а <c>vacancies</c> — уже з тим, що знайдено.
     /// Помилки до початку стрімінгу повертаються звичайним JSON (400/401/403/404/429/503),
     /// після початку — термінальною подією <c>error</c>.
     /// </remarks>
@@ -61,8 +63,9 @@ public class AIConsultantController : ApiControllerBase
     [EnableRateLimiting(AiConsultantRateLimitingExtensions.PolicyName)]
     [SwaggerOperation(
         Summary = "Надіслати повідомлення ШІ-консультанту (SSE)",
-        Description = "Витягує структурований фільтр із запиту, шукає вакансії в каталозі та стрімить "
-            + "коротку відповідь ШІ. Якщо точних збігів немає — повертає до 3 найближчих вакансій із позначкою.",
+        Description = "Витягує з запиту фільтр і кілька пошукових запитів, збирає кандидатів у каталозі "
+            + "і відбирає найкращих моделлю за описами (якщо доречних замало — шукає на сайтах, прогрес у подіях status) "
+            + "й стрімить коротку відповідь ШІ. Якщо збігів немає — повертає до 3 найближчих вакансій із позначкою.",
         OperationId = "SendAiConsultantMessage",
         Tags = ["AiConsultant"])]
     [ProducesResponseType(typeof(string), StatusCodes.Status200OK, "text/event-stream")]
@@ -116,17 +119,21 @@ public class AIConsultantController : ApiControllerBase
                 new MetaEventPayload { SessionId = turn.SessionId, AppliedFilter = turn.Filter },
                 ct);
 
-            await SseEventWriter.WriteAsync(
-                Response,
-                AiConsultantEventNames.Vacancies,
-                new VacanciesEventPayload
-                {
-                    Items = turn.Vacancies,
-                    Exact = turn.Exact,
-                    Relaxed = turn.Relaxed,
-                    Disclaimer = turn.Disclaimer
-                },
-                ct);
+            // Якщо консультант шукатиме на сайтах, перелік прийде пізніше — після подій status
+            if (!turn.LiveSearchPending)
+            {
+                await SseEventWriter.WriteAsync(
+                    Response,
+                    AiConsultantEventNames.Vacancies,
+                    new VacanciesEventPayload
+                    {
+                        Items = turn.Vacancies,
+                        Exact = turn.Exact,
+                        Relaxed = turn.Relaxed,
+                        Disclaimer = turn.Disclaimer
+                    },
+                    ct);
+            }
 
             await StreamAnswerAsync(turn, ct);
         }
@@ -297,6 +304,28 @@ public class AIConsultantController : ApiControllerBase
                             new DoneEventPayload { MessageId = completed.MessageId },
                             ct);
                         doneSent = true;
+                        break;
+
+                    case AIConsultantStatus status:
+                        await SseEventWriter.WriteAsync(
+                            Response,
+                            AiConsultantEventNames.Status,
+                            new StatusEventPayload { Text = status.Text },
+                            ct);
+                        break;
+
+                    case AIConsultantVacancies vacancies:
+                        await SseEventWriter.WriteAsync(
+                            Response,
+                            AiConsultantEventNames.Vacancies,
+                            new VacanciesEventPayload
+                            {
+                                Items = vacancies.Items,
+                                Exact = vacancies.Exact,
+                                Relaxed = vacancies.Relaxed,
+                                Disclaimer = vacancies.Disclaimer
+                            },
+                            ct);
                         break;
 
                     default:

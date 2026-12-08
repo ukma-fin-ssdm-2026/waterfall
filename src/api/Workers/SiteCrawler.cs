@@ -1,6 +1,8 @@
 // AI: ввічливий обхід сайтів-джерел вакансій; перевірено: юніт-тести JobParserServiceTests з підробленими сайтами, ручний запуск API проти djinni.co і work.ua, самоперевірка автора (§8)
 // AI: читання фасетних стрічок досвіду тим самим ввічливим механізмом; перевірено: тести JobParserServiceTests
 // AI: вакансія без прочитаної сторінки позначається ListOnly (issue #62); перевірено: тести SiteSearchServiceTests, самоперевірка автора (§8)
+// AI: ліміт сторінок вакансій за обхід (maxJobPages) для швидкого пошуку ШІ-консультанта (issue #62); перевірено: тести SiteSearchServiceTests, живий прогін 08.12.2026, самоперевірка автора (§8)
+// AI: ознака неповного обходу LastCrawlIncomplete, щоб пошук на запит не кешував збій як порожній результат (issue #62); перевірено: тести SiteSearchServiceTests, живий прогін 08.12.2026, самоперевірка автора (§8)
 
 using System.Net;
 using System.Net.Http.Headers;
@@ -76,6 +78,7 @@ public sealed class SiteCrawler
     private readonly IBrowserFetcher? _browserFetcher;
     private readonly bool _readJobPages;
     private readonly bool _followRobotsTxt;
+    private readonly int? _maxJobPages;
     private readonly ILogger _logger;
     private readonly TimeProvider _time;
 
@@ -87,8 +90,10 @@ public sealed class SiteCrawler
 
     // readJobPages = false — лише сторінки списку, без сторінки кожної вакансії: так пошук на запит відповідає за секунди, а не хвилини.
     // followRobotsTxt = false — robots.txt не читаємо (пошук на запит по Work.ua і Robota.ua, рішення команди); пауза між запитами лишається
-    public SiteCrawler(IJobSiteParser site, int pages, TimeSpan requestDelay, IHttpClientFactory httpClientFactory, ILogger logger, TimeProvider? time = null, IBrowserFetcher? browserFetcher = null, bool readJobPages = true, bool followRobotsTxt = true)
+    // maxJobPages — скільки сторінок вакансій прочитати за обхід (null — усі): решта вакансій лише зі списку
+    public SiteCrawler(IJobSiteParser site, int pages, TimeSpan requestDelay, IHttpClientFactory httpClientFactory, ILogger logger, TimeProvider? time = null, IBrowserFetcher? browserFetcher = null, bool readJobPages = true, bool followRobotsTxt = true, int? maxJobPages = null)
     {
+        _maxJobPages = maxJobPages;
         _site = site;
         _pages = pages;
         _requestDelay = requestDelay;
@@ -102,6 +107,12 @@ public sealed class SiteCrawler
 
     public string Name => _site.Name;
 
+    /// <summary>
+    /// Останній обхід не дочитав список: сторінка списку не відкрилася (браузер, Cloudflare, мережа), сайт на паузі
+    /// після відмови або robots.txt недоступний. Такий результат неповний, і кешувати його як «нічого не знайдено» не можна.
+    /// </summary>
+    public bool LastCrawlIncomplete { get; private set; }
+
     /// <summary>Сайт вимкнено, якщо в налаштуваннях для нього 0 сторінок.</summary>
     public bool Enabled => _pages > 0;
 
@@ -112,6 +123,7 @@ public sealed class SiteCrawler
     /// </summary>
     public async Task<List<RawVacancy>> CrawlAsync(CancellationToken ct, Action<int, int>? onListPage = null)
     {
+        LastCrawlIncomplete = true;
         if (_time.GetUtcNow() < _pausedUntil)
         {
             _logger.LogInformation("{Site} пропускаємо до {Until:u}: сайт нещодавно відмовив у доступі.", _site.Name, _pausedUntil);
@@ -162,6 +174,7 @@ public sealed class SiteCrawler
         }
 
         RememberJobPages(crawl);
+        LastCrawlIncomplete = crawl.ListPageFailed;
         if (crawl.Refusal is null)
         {
             _pause = TimeSpan.Zero;
@@ -203,6 +216,8 @@ public sealed class SiteCrawler
             _logger.LogWarning("Сторінка {Url} недоступна ({Error}); обробляємо {Count} вакансій, зібраних раніше.", url, ex.Message, crawl.Items.Count);
             crawl.Refusal = ex as SiteRefusedException;
             crawl.Interrupted = true;
+            // 404 на сторінці списку — сторінки просто немає (кінець списку), а не збій сайту
+            crawl.ListPageFailed |= ex is not HttpRequestException { StatusCode: HttpStatusCode.NotFound };
             return [];
         }
 
@@ -224,8 +239,10 @@ public sealed class SiteCrawler
     private async Task<RawVacancy> WithJobPageAsync(HttpClient http, RobotsTxt robots, RawVacancy job, CrawlState crawl, CancellationToken ct)
     {
         RawVacancy? details = null;
-        if (job.Id is not null && !_jobPages.TryGetValue(job.Id, out details) && crawl.ReadJobPages && IsAllowedJobPage(job.Url, robots))
+        if (job.Id is not null && !_jobPages.TryGetValue(job.Id, out details) && crawl.ReadJobPages
+            && (_maxJobPages is null || crawl.JobPagesRead < _maxJobPages) && IsAllowedJobPage(job.Url, robots))
         {
+            crawl.JobPagesRead++;
             details = await ReadJobPageAsync(http, job.Url!, crawl, ct);
         }
 
@@ -529,6 +546,12 @@ public sealed class SiteCrawler
 
         // Сторінка списку не відкрилася, і обхід обірвався
         public bool Interrupted { get; set; }
+
+        // Сторінка списку не відкрилася через збій (не 404): результат обходу неповний
+        public bool ListPageFailed { get; set; }
+
+        // Скільки сторінок вакансій уже відкрито в цьому обході (для ліміту maxJobPages)
+        public int JobPagesRead { get; set; }
 
         // Останній збій, якщо це була пряма відмова сайту (403, 429, 503): привід для паузи
         public SiteRefusedException? Refusal { get; set; }

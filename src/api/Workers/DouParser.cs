@@ -21,7 +21,12 @@ public sealed class DouParser : IJobSiteParser, IExperienceFacetSource
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(200);
     private static readonly Regex VacancyUrl = new(@"^https://jobs\.dou\.ua/companies/[^/]+/vacancies/(?<id>\d+)/", RegexOptions.IgnoreCase, RegexTimeout);
     // Зарплата в заголовку стрічки: «$2500–3000», «від $5000», «до 4000 €»
-    private static readonly Regex Salary = new(@"^(?:від|до)?\s*[$€₴\d]", RegexOptions.IgnoreCase, RegexTimeout);
+    // Частина заголовка — зарплата лише тоді, коли вся вона з суми й валюти: «$2500–3000», «від $5000», «до 60 000 грн».
+    // Перевірки лише першого символу замало: «Азов, 1-ий корпус НГУ» ставав зарплатою «1–1 USD»
+    private static readonly Regex Salary = new(
+        @"^(?:від|до)?\s*[$€₴]?\s*\d[\d\s]*(?:\s*[–—-]\s*[$€₴]?\s*\d[\d\s]*)?\s*(?:[$€₴]|грн|usd|eur|uah)?$",
+        RegexOptions.IgnoreCase,
+        RegexTimeout);
 
     public string Name => "jobs.dou.ua";
 

@@ -1,3 +1,5 @@
+// AI: тести порожнього пошуку, блоку «Рекомендовані вакансії» і сторінки «не існує» robota.ua (issue #62); перевірено: dotnet test на розмітці robota.ua 08.12.2026, самоперевірка автора (§8)
+
 using Waterfall.Api.Workers;
 using Waterfall.Services;
 using Waterfall.Services.Interfaces;
@@ -168,13 +170,19 @@ public sealed class RobotaUaParserTests
         Assert.Null(details.DescriptionHtml);
     }
 
-    /// <summary>Фрагмент справжньої сторінки вакансії robota.ua (14.11.2026): без JSON-LD і без &lt;main&gt;.</summary>
+    /// <summary>
+    /// Фрагмент справжньої сторінки вакансії robota.ua (14.11.2026, дата — 08.12.2026): без JSON-LD і без &lt;main&gt;;
+    /// дата під назвою — «1 день тому», а в підказці до неї — точна дата.
+    /// </summary>
     internal const string RealJobPage = """
         <html><head><title>Robota.ua</title></head><body>
         <alliance-jobseeker-vacancy-page><div class="vacancy-page-container"><lib-content>
           <div class="santa-min-w-0">
             <h1 class="santa-typo-h3" data-id="vacancy-title">Junior QA engineer</h1>
-            <span class="santa-typo-secondary">1 день тому</span>
+            <santa-tooltip class="ng-star-inserted"><div class="tooltip-wrapper">
+              <div class="santa-h-full santa-flex"><span class="santa-typo-secondary santa-text-black-500 santa-whitespace-nowrap">1 день тому</span></div>
+              <div class="tooltip-bottom tooltip-content"><div class="tooltip-inner"><span class="santa-text-white santa-typo-additional"> 13 листопада 2026 </span></div></div>
+            </div></santa-tooltip>
             <span data-id="vacancy-salary-from-to">40 000 — 50 000 ₴</span>
             <span data-id="vacancy-city">Дніпро</span><span data-id="vacancy-address">вул. Володимира Мономаха, 5</span>
             <div class="santa-typo-regular santa-flex"><a href="/company1774349"><span>РАДАБАНК, АБ, АТ</span></a></div>
@@ -196,11 +204,26 @@ public sealed class RobotaUaParserTests
         Assert.DoesNotContain("1 день тому", details.DescriptionHtml);
         Assert.Equal(("40 000 — 50 000 ₴", "Дніпро", "РАДАБАНК, АБ, АТ"), (details.Salary, details.Location, details.Company));
         Assert.Equal("Дніпро, вул. Володимира Мономаха, 5", details.FullAddress);
+        Assert.Equal("13 листопада 2026", details.Posted);
 
         // Дані сторінки разом зі списком проходять нормалізацію: зарплата з «—» і «₴» стає 40–50 тис. грн
         RawVacancy fromList = new() { Source = JobSource.RobotaUa, Id = "11407352", Url = "https://robota.ua/company1774349/vacancy11407352", Title = "Junior QA engineer" };
         var vacancy = VacancyIngestionService.Normalize(SiteCrawler.WithJobPage(fromList, details), DateTimeOffset.UtcNow).Vacancy!;
         Assert.Equal((40000m, 50000m, "UAH"), (vacancy.SalaryMin, vacancy.SalaryMax, vacancy.Currency));
+        // Раніше дати не було взагалі, і всі вакансії robota.ua виглядали щойно опублікованими
+        Assert.Equal(new DateTimeOffset(2026, 11, 13, 0, 0, 0, TimeSpan.Zero), vacancy.PublishedAt);
+    }
+
+    [Fact]
+    public void ParseJobPage_WithoutExactDateTooltip_FallsBackToRelativeDate()
+    {
+        string page = RealJobPage.Replace(" 13 листопада 2026 ", string.Empty, StringComparison.Ordinal);
+
+        RawVacancy details = _parser.ParseJobPage(page);
+
+        Assert.Equal("1 день тому", details.Posted);
+        DateTimeOffset now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal(now.AddDays(-1), VacancyIngestionService.ParsePublishedAt(details.Posted, now));
     }
 
     [Theory]
@@ -214,6 +237,51 @@ public sealed class RobotaUaParserTests
         // Інакше назва вакансії стала б «robota.ua», а опис — заглушкою
         Assert.Null(details.Title);
         Assert.Null(details.DescriptionHtml);
+    }
+
+    /// <summary>Розмітка robota.ua (08.12.2026): під списком — блок «Рекомендовані вакансії» з чужими вакансіями.</summary>
+    private static string SearchPage(string results) => $"""
+        <html><head><title>Робота токар в Житомирі | robota.ua</title></head><body><main>
+          {results}
+          <alliance-recommended-vacancy-list><h2>Рекомендовані вакансії</h2>
+            <alliance-vacancy-card-desktop><a href="/company14255730/vacancy10603253"><h2>Маркетолог, Таргетолог, SMM</h2></a></alliance-vacancy-card-desktop>
+          </alliance-recommended-vacancy-list>
+        </main></body></html>
+        """;
+
+    [Fact]
+    public void ParseListPage_EmptySearch_IgnoresRecommendedVacancies()
+    {
+        // Живий прогін 08.12.2026: порожній пошук «токар» зберігав рекомендованих маркетологів як знайдене
+        string html = SearchPage("""
+            <h1>Робота підводний космонавт в Житомирі</h1><span>0 вакансій</span>
+            <alliance-jobseeker-vacancies-empty-state><p>За вашим запитом поки немає вакансій</p></alliance-jobseeker-vacancies-empty-state>
+            """);
+
+        Assert.Empty(_parser.ParseListPage(html));
+    }
+
+    [Fact]
+    public void ParseListPage_WithResults_SkipsTheRecommendedBlock()
+    {
+        string html = SearchPage("""
+            <alliance-vacancy-card-desktop><a href="/company1/vacancy11400001"><h2>Токар</h2></a></alliance-vacancy-card-desktop>
+            """);
+
+        RawVacancy only = Assert.Single(_parser.ParseListPage(html));
+        Assert.Equal(("11400001", "Токар"), (only.Id, only.Title));
+    }
+
+    [Fact]
+    public void ParseListPage_PageNotFound_HasNoVacancies()
+    {
+        // Неправильний код міста в адресі: robota.ua показує «Схоже, такої сторінки не існує» з посиланнями на вакансії
+        string html = """
+            <html><body><alliance-not-found-block>Схоже, такої сторінки не існує :(</alliance-not-found-block>
+            <a href="/company2/vacancy11400002"><h2>Будь-яка вакансія</h2></a></body></html>
+            """;
+
+        Assert.Empty(_parser.ParseListPage(html));
     }
 
     [Fact]

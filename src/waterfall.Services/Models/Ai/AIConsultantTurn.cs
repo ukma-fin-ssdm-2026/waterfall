@@ -53,4 +53,19 @@ public sealed class AIConsultantTurn
     /// вакансій. Заповнюється сервісом, контролеру не потрібен.
     /// </summary>
     internal IReadOnlyList<ChatMessage> SummaryPrompt { get; init; } = Array.Empty<ChatMessage>();
+
+    /// <summary>
+    /// true — у базі замало вакансій, і консультант шукатиме на сайтах уже під час стрімінгу:
+    /// перелік вакансій прийде пізніше (елемент <see cref="AIConsultantVacancies"/>), а не одразу після <c>meta</c>.
+    /// </summary>
+    public bool LiveSearchPending => PendingLiveSearch is not null;
+
+    /// <summary>План живого пошуку на сайтах, якщо він потрібен.</summary>
+    public LiveSearchPlan? PendingLiveSearch { get; init; }
+
+    /// <summary>Історія діалогу, з якою готувалася репліка (для промпту відповіді після живого пошуку).</summary>
+    internal IReadOnlyList<Waterfall.Repository.Entities.ChatMessageDB> History { get; init; } = Array.Empty<Waterfall.Repository.Entities.ChatMessageDB>();
+
+    /// <summary>Текст повідомлення користувача.</summary>
+    internal string UserText { get; init; } = string.Empty;
 }

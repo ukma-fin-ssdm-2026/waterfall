@@ -132,6 +132,8 @@ builder.Services.AddHostedService<VacancyExpirationService>();
 builder.Services.AddHostedService<PersonalDataEncryptionMigrationService>();
 // Пошук на сайтах на запит користувача: черга, прогрес і кеш живуть у пам'яті, тож сервіс один на застосунок
 builder.Services.AddSingleton<ISiteSearchService, SiteSearchService>();
+// ШІ-консультант шукає на сайтах тим самим пошуком, коли в базі замало вакансій (issue #62)
+builder.Services.AddSingleton<Waterfall.Services.Interfaces.ILiveVacancySearch, SiteSearchLiveVacancySearch>();
 builder.Services.AddSingleton<ISystemSettingsStore>(sp => new EfSystemSettingsStore(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<IConfiguration>(),

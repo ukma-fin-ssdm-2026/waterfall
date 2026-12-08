@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -57,6 +58,33 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>Максимальна довжина повідомлення користувача.</summary>
     private const int MaxUserMessageLength = 1000;
 
+    /// <summary>Скільки пошукових запитів-здогадок максимум бере консультант.</summary>
+    private const int MaxQueries = 5;
+
+    /// <summary>Максимальна довжина одного пошукового запиту-здогадки.</summary>
+    private const int MaxQueryLength = 60;
+
+    /// <summary>Максимальна довжина нечітких побажань.</summary>
+    private const int MaxSoftCriteriaLength = 300;
+
+    /// <summary>
+    /// Скільки символів опису кожного кандидата читає модель під час відбору. 400 замало: у половини вакансій
+    /// стільки займає вступ про компанію. 40 кандидатів × 800 символів — близько 10 тис. токенів на дешевій моделі.
+    /// </summary>
+    private const int RerankDescriptionLength = 800;
+
+    /// <summary>Максимальна довжина пояснення, чому вакансію відібрано.</summary>
+    private const int MaxReasonLength = 200;
+
+    /// <summary>Скільки сторінок кожного сайту читає живий пошук щонайбільше.</summary>
+    private const int MaxLivePages = 2;
+
+    /// <summary>Довжина пошукового запиту для сайтів (обмеження SiteSearchRequest.Keywords).</summary>
+    private const int MaxLiveKeywordsLength = 100;
+
+    /// <summary>Межі налаштування CandidateLimit.</summary>
+    private const int MaxCandidateLimit = 100;
+
     /// <summary>
     /// Ключі фільтра в сталому порядку: він визначає і порядок послаблення, і детермінованість відповіді.
     /// </summary>
@@ -87,6 +115,30 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>Дозволені значення формату роботи (закритий словник).</summary>
     private static readonly string[] WorkFormatValues = ["remote", "hybrid", "office"];
 
+    /// <summary>Місто латиницею, як в адресах сайтів: kyiv, lviv, ivano-frankivsk.</summary>
+    private static readonly Regex CitySlugPattern = new("^[a-z][a-z-]{1,29}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>Слово запиту для звірки з назвою вакансії, коли відбір моделлю недоступний.</summary>
+    private static readonly Regex WordPattern = new(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>Коротші слова («C», «з», «IT») трапляються в назвах будь-де, тож за ними збіг не рахуємо.</summary>
+    private const int MinTitleWordLength = 3;
+
+    /// <summary>
+    /// Початок змістовної частини опису — заголовок розділу: «Обов'язки», «Вимоги до кандидата:», «Чим займатимешся»,
+    /// «Що потрібно буде робити?», «Responsibilities». Заголовком вважається слово на початку рядка або перед двокрапкою:
+    /// інакше уривок починався б посеред речення («досвід не обов'язковий», «аналіз вимог»).
+    /// </summary>
+    private static readonly Regex DescriptionCoreStart = new(
+        @"(?:^|\n)[ \t]*(?:[-–•*·][ \t]*)?(?<h>(?:обов.?язк|вимог|завдан|задач|responsibilit|requirement)\p{L}*"
+        + @"|чим\s+(?:ти\s+)?(?:будеш\s+)?займа\p{L}*|що\s+(?:ти\s+)?(?:потрібно\s+)?(?:буде\s+|будеш\s+)?робити|what\s+you.?ll\s+do|you\s+will)"
+        + @"|(?<!\p{L})(?<h>(?:обов.?язк|вимог|завдан|задач|responsibilit|requirement)\p{L}*)(?:[ \t]+\p{L}+){0,3}[ \t]*:",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>Сайти живого пошуку за замовчуванням: Djinni і DOU швидкі, Work.ua охоплює всі сфери.</summary>
+    private static readonly JobSource[] DefaultLiveSites = [JobSource.Djinni, JobSource.Dou, JobSource.WorkUa];
+
     /// <summary>
     /// Системний промпт відповіді: жорстко забороняє вигадувати вакансії (FUNC-001) і вимагає
     /// згадати наближеність результатів, коли точних збігів не було.
@@ -103,7 +155,9 @@ public sealed class AIConsultantService : IAIConsultantService
         5. Не виводь персональні дані, email чи телефони, навіть якщо вони є в історії діалогу.
         6. Не згадуй у тексті відповіді внутрішні ідентифікатори вакансій.
         7. Пиши звичайним текстом без Markdown (без **, #, таблиць): клієнт показує текст як є.
-        8. {{UntrustedPromptText.SystemRule}}
+        8. «Застосований фільтр» — службовий запис для тебе: не переказуй його. Суми називай так, як їх назвав користувач чи вакансія (не «610 USD», якщо людина казала «25 тисяч гривень»), а категорії — звичайними словами, не службовими назвами (не «Sales»).
+        9. Якщо користувач просить без досвіду, спершу згадай вакансії, де прямо сказано, що досвід не потрібен чи навчать.
+        10. {{UntrustedPromptText.SystemRule}}
         """;
 
     private readonly IChatSessionRepository _chatRepository;
@@ -111,19 +165,22 @@ public sealed class AIConsultantService : IAIConsultantService
     private readonly ILlmClientProvider _llmClientProvider;
     private readonly IOptions<AiConsultantOptions> _options;
     private readonly ILogger<AIConsultantService> _logger;
+    private readonly ILiveVacancySearch? _liveSearch;
 
     public AIConsultantService(
         IChatSessionRepository chatRepository,
         IVacancyService vacancyService,
         ILlmClientProvider llmClientProvider,
         IOptions<AiConsultantOptions> options,
-        ILogger<AIConsultantService> logger)
+        ILogger<AIConsultantService> logger,
+        ILiveVacancySearch? liveSearch = null)
     {
         _chatRepository = chatRepository;
         _vacancyService = vacancyService;
         _llmClientProvider = llmClientProvider;
         _options = options;
         _logger = logger;
+        _liveSearch = liveSearch;
     }
 
     /// <inheritdoc />
@@ -158,7 +215,8 @@ public sealed class AIConsultantService : IAIConsultantService
 
         // Найризикованіший крок (зовнішній LLM) виконується до створення діалогу й до першого байта SSE:
         // відмова провайдера дає клієнту звичайний 503, а не обірваний потік (REL-003)
-        AppliedFilter filter = await ExtractFilterAsync(previousFilter, history, userText, ct);
+        (AppliedFilter filter, FilterExtractionResult? extraction) =
+            await ExtractFilterAsync(previousFilter, history, userText, ct);
 
         if (session is null)
         {
@@ -175,13 +233,50 @@ public sealed class AIConsultantService : IAIConsultantService
             throw new ChatSessionNotFoundException(session.Id);
         }
 
-        SearchOutcome outcome = await SearchVacanciesAsync(filter, ct);
+        // Кандидати з бази: фільтр діалогу й кожен пошуковий запит-здогадка (дешево, без LLM)
+        List<VacancyDto> candidates = await CollectCandidatesAsync(filter, ct);
+
+        // Чи йти на сайти, вирішує кількість саме доречних вакансій, а не знайдених за словами:
+        // п'ять випадкових збігів на «водій у Львові» — не привід не шукати далі. Тож спершу відбір моделлю
+        SearchOutcome? outcome = null;
+        int relevantCount = candidates.Count;
+        if (CanSearchLive(filter) && candidates.Count > 0)
+        {
+            outcome = await FinishSearchAsync(filter, userText, candidates, ct);
+            // Без відбору моделлю (тайм-аут) неперевірені кандидати не рахуються доречними: лише збіги за назвою
+            relevantCount = outcome.Exact ? outcome.RelevantCount ?? outcome.Vacancies.Count : 0;
+        }
+
+        LiveSearchPlan? livePlan = PlanLiveSearch(filter, extraction, relevantCount);
+        if (livePlan is not null)
+        {
+            // Живий пошук триває десятки секунд, тож він іде вже в потоці SSE з подіями status
+            _logger.LogInformation(
+                "ШІ-консультант: діалог {SessionId}, у базі {CandidateCount} кандидатів, доречних {RelevantCount} — шукаємо на сайтах ({SiteCount})",
+                session.Id,
+                candidates.Count,
+                relevantCount,
+                livePlan.Sites.Count);
+
+            return new AIConsultantTurn
+            {
+                SessionId = session.Id,
+                UserId = userId,
+                Filter = filter,
+                PendingLiveSearch = livePlan,
+                History = history,
+                UserText = userText
+            };
+        }
+
+        outcome ??= await FinishSearchAsync(filter, userText, candidates, ct);
 
         _logger.LogInformation(
-            "ШІ-консультант: діалог {SessionId}, точних збігів {Exact}, показано {VacancyCount} вакансій, знято критеріїв {RelaxedCount}",
+            "ШІ-консультант: діалог {SessionId}, кандидатів {CandidateCount}, показано {VacancyCount}, точних збігів {Exact}, знято критеріїв {RelaxedCount}",
             session.Id,
-            outcome.Exact,
+            candidates.Count,
             outcome.Vacancies.Count,
+            outcome.Exact,
             outcome.Relaxed.Count);
 
         return new AIConsultantTurn
@@ -193,6 +288,8 @@ public sealed class AIConsultantService : IAIConsultantService
             Exact = outcome.Exact,
             Relaxed = outcome.Relaxed,
             Disclaimer = outcome.Disclaimer,
+            History = history,
+            UserText = userText,
             SummaryPrompt = BuildSummaryPrompt(history, userText, filter, outcome)
         };
     }
@@ -204,10 +301,54 @@ public sealed class AIConsultantService : IAIConsultantService
     {
         ArgumentNullException.ThrowIfNull(turn);
 
+        IReadOnlyList<ChatMessage> summaryPrompt = turn.SummaryPrompt;
+        IReadOnlyList<VacancyDto> shown = turn.Vacancies;
+
+        if (turn.PendingLiveSearch is LiveSearchPlan plan)
+        {
+            yield return new AIConsultantStatus(DescribeLiveSearchStart(plan));
+
+            List<VacancyDto> found = [];
+            if (_liveSearch is not null)
+            {
+                await using IAsyncEnumerator<LiveSearchProgress> progress =
+                    _liveSearch.SearchAsync(turn.UserId, plan, ct).GetAsyncEnumerator(ct);
+                while (await TryReadNextAsync(progress, ct) is LiveSearchProgress step)
+                {
+                    yield return new AIConsultantStatus(step.Message);
+                    if (step.Completed)
+                    {
+                        found.AddRange(step.Vacancies ?? []);
+                        break;
+                    }
+                }
+            }
+
+            // Знайдене на сайтах уже в базі: збираємо кандидатів заново тими самими запитами й додаємо решту знайденого
+            List<VacancyDto> candidates = await CollectCandidatesAsync(turn.Filter, ct);
+            AddLiveResults(candidates, found, turn.Filter);
+            candidates = MergeCrossSiteDuplicates(candidates);
+            if (candidates.Count > 0 && !turn.Filter.IsEmpty)
+            {
+                yield return new AIConsultantStatus("Відбираю найкращі вакансії за описами…");
+            }
+
+            SearchOutcome outcome = await FinishSearchAsync(turn.Filter, turn.UserText, candidates, ct);
+            _logger.LogInformation(
+                "ШІ-консультант: діалог {SessionId}, після пошуку на сайтах кандидатів {CandidateCount}, показано {VacancyCount}",
+                turn.SessionId,
+                candidates.Count,
+                outcome.Vacancies.Count);
+
+            shown = outcome.Vacancies;
+            summaryPrompt = BuildSummaryPrompt(turn.History, turn.UserText, turn.Filter, outcome);
+            yield return new AIConsultantVacancies(outcome.Vacancies, outcome.Exact, outcome.Relaxed, outcome.Disclaimer);
+        }
+
         IChatClient client = _llmClientProvider.GetClient(LlmRole.Chat);
         StringBuilder answer = new();
 
-        await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(turn.SummaryPrompt, cancellationToken: ct))
+        await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(summaryPrompt, cancellationToken: ct))
         {
             string? chunk = update.Text;
             if (string.IsNullOrEmpty(chunk))
@@ -224,7 +365,7 @@ public sealed class AIConsultantService : IAIConsultantService
             turn.SessionId,
             turn.UserId,
             answer.ToString(),
-            turn.Vacancies.Select(vacancy => vacancy.Id).ToList(),
+            shown.Select(vacancy => vacancy.Id).ToList(),
             ct);
 
         if (messageId is null)
@@ -243,7 +384,7 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>
     /// Витягнути фільтр із нового повідомлення з урахуванням попереднього фільтра та історії діалогу.
     /// </summary>
-    private async Task<AppliedFilter> ExtractFilterAsync(
+    private async Task<(AppliedFilter Filter, FilterExtractionResult? Extraction)> ExtractFilterAsync(
         AppliedFilter previousFilter,
         IReadOnlyList<ChatMessageDB> history,
         string userText,
@@ -292,10 +433,10 @@ public sealed class AIConsultantService : IAIConsultantService
         if (extraction is null)
         {
             _logger.LogWarning("LLM не повернула структурований фільтр; лишаємо попередній фільтр діалогу");
-            return MergeWithPrevious(previousFilter, new FilterExtractionResult());
+            return (MergeWithPrevious(previousFilter, new FilterExtractionResult()), null);
         }
 
-        return MergeWithPrevious(previousFilter, extraction);
+        return (MergeWithPrevious(previousFilter, extraction), extraction);
     }
 
     /// <summary>
@@ -346,6 +487,21 @@ public sealed class AIConsultantService : IAIConsultantService
             merged.Skills = extraction.Skills;
         }
 
+        if (extraction.Queries is { Length: > 0 })
+        {
+            merged.Queries = extraction.Queries;
+        }
+
+        if (!string.IsNullOrWhiteSpace(extraction.SoftCriteria))
+        {
+            merged.SoftCriteria = extraction.SoftCriteria;
+        }
+
+        if (!string.IsNullOrWhiteSpace(extraction.CitySlug))
+        {
+            merged.CitySlug = extraction.CitySlug;
+        }
+
         foreach (string key in extraction.Clear ?? [])
         {
             ClearKey(merged, key);
@@ -381,6 +537,13 @@ public sealed class AIConsultantService : IAIConsultantService
                 break;
             case "location":
                 filter.Location = null;
+                filter.CitySlug = null;
+                break;
+            case "queries":
+                filter.Queries = null;
+                break;
+            case "soft_criteria":
+                filter.SoftCriteria = null;
                 break;
             case "skills":
                 filter.Skills = null;
@@ -403,7 +566,10 @@ public sealed class AIConsultantService : IAIConsultantService
             MinSalary = NormalizeSalary(filter.MinSalary),
             MaxSalary = NormalizeSalary(filter.MaxSalary),
             Location = NormalizeText(filter.Location, MaxFilterTextLength),
-            Skills = NormalizeSkills(filter.Skills)
+            Skills = NormalizeSkills(filter.Skills),
+            Queries = NormalizeQueries(filter.Queries),
+            SoftCriteria = NormalizeText(filter.SoftCriteria, MaxSoftCriteriaLength),
+            CitySlug = NormalizeCitySlug(filter.CitySlug)
         };
 
         if (sanitized.MinSalary is decimal minSalary
@@ -513,20 +679,463 @@ public sealed class AIConsultantService : IAIConsultantService
         return normalized.Count == 0 ? null : normalized;
     }
 
-    /// <summary>
-    /// Пошук за фільтром; якщо збігів немає — послаблення критеріїв (US-005, критерій 3).
-    /// </summary>
-    private async Task<SearchOutcome> SearchVacanciesAsync(AppliedFilter filter, CancellationToken ct)
+    private static IReadOnlyList<string>? NormalizeQueries(IReadOnlyList<string>? queries)
     {
-        int pageSize = Math.Clamp(_options.Value.MaxVacancies, 1, 20);
-        PagedResult<VacancyDto> exact = await _vacancyService.GetAllAsync(BuildParameters(filter, pageSize), ct);
-
-        if (exact.Items.Count > 0 || filter.IsEmpty)
+        if (queries is null || queries.Count == 0)
         {
-            // Порожній каталог без критеріїв — не привід вигадувати «послаблення»
-            return new SearchOutcome(exact.Items, true, Array.Empty<string>(), null);
+            return null;
         }
 
+        List<string> normalized = [];
+        foreach (string query in queries)
+        {
+            string? cleaned = NormalizeText(query, MaxQueryLength);
+            if (cleaned is not null && !normalized.Contains(cleaned, StringComparer.OrdinalIgnoreCase))
+            {
+                normalized.Add(cleaned);
+            }
+
+            if (normalized.Count == MaxQueries)
+            {
+                break;
+            }
+        }
+
+        return normalized.Count == 0 ? null : normalized;
+    }
+
+    private static string? NormalizeCitySlug(string? value)
+    {
+        string? slug = value?.Trim().ToLowerInvariant();
+        return slug is not null && CitySlugPattern.IsMatch(slug) ? slug : null;
+    }
+
+    private int ResolveShownCount() => Math.Clamp(_options.Value.MaxVacancies, 1, 20);
+
+    private int ResolveCandidateLimit() => Math.Clamp(_options.Value.CandidateLimit, ResolveShownCount(), MaxCandidateLimit);
+
+    /// <summary>
+    /// Кандидати з бази без LLM: за фільтром діалогу (якщо в ньому є суть запиту — пошук, категорія чи навички)
+    /// і за кожним пошуковим запитом-здогадкою з тими самими умовами (формат, досвід, зарплата, місто),
+    /// але без навичок і категорії, які запит замінює. Ліміт ділиться між пошуками, щоб перший не витіснив решту.
+    /// </summary>
+    private async Task<List<VacancyDto>> CollectCandidatesAsync(AppliedFilter filter, CancellationToken ct, bool queriesFirst = false)
+    {
+        int limit = ResolveCandidateLimit();
+        if (filter.IsEmpty)
+        {
+            // Без жодного критерію відбирати нема за чим: досить кількох найсвіжіших
+            PagedResult<VacancyDto> latest = await _vacancyService.GetAllAsync(BuildParameters(filter, ResolveShownCount()), ct);
+            return latest.Items.ToList();
+        }
+
+        List<AppliedFilter> searches = [];
+        // «Other» — збірна категорія для всього, чого немає в довіднику, а не суть запиту: пошук «будь-що з Other
+        // у Житомирі» заповнював кандидатів слюсарями й піцайоло замість електриків (живий прогін 08.12.2026)
+        bool hasCore = !string.IsNullOrWhiteSpace(filter.Search)
+            || (!string.IsNullOrWhiteSpace(filter.CategoryGroup) && filter.CategoryGroup != CategoryGroups.Other)
+            || filter.Skills is { Count: > 0 };
+        IReadOnlyList<string> queries = filter.Queries ?? [];
+
+        // Самі умови без суті й без запитів-здогадок (наприклад, «щось віддалено») — теж пошук
+        if (hasCore || queries.Count == 0)
+        {
+            searches.Add(filter);
+        }
+
+        foreach (string query in queries)
+        {
+            AppliedFilter byQuery = filter.Clone();
+            byQuery.Search = query;
+            byQuery.Skills = null;
+            byQuery.CategoryGroup = null;
+            searches.Add(byQuery);
+        }
+
+        if (queriesFirst && searches.Count > 1 && ReferenceEquals(searches[0], filter))
+        {
+            searches.RemoveAt(0);
+            searches.Add(filter);
+        }
+
+        int perSearch = Math.Max(ResolveShownCount(), limit / searches.Count);
+        List<VacancyDto> candidates = [];
+        HashSet<Guid> seen = [];
+        foreach (AppliedFilter search in searches)
+        {
+            if (candidates.Count >= limit)
+            {
+                break;
+            }
+
+            PagedResult<VacancyDto> found = await _vacancyService.GetAllAsync(BuildParameters(search, perSearch), ct);
+            AddDistinct(candidates, seen, found.Items, limit);
+        }
+
+        return MergeCrossSiteDuplicates(candidates);
+    }
+
+    /// <summary>
+    /// Та сама вакансія буває на кількох сайтах (Work.ua і Robota.ua) чи викладена двічі: однакові назва й компанія.
+    /// Лишаємо одну копію на місці першої — з довшим описом, бо Work.ua зі списку дає лише уривок.
+    /// </summary>
+    private static List<VacancyDto> MergeCrossSiteDuplicates(List<VacancyDto> candidates)
+    {
+        List<VacancyDto> merged = [];
+        Dictionary<string, int> positions = new(StringComparer.Ordinal);
+        foreach (VacancyDto vacancy in candidates)
+        {
+            string key = DuplicateKey(vacancy);
+            if (!positions.TryGetValue(key, out int position))
+            {
+                positions[key] = merged.Count;
+                merged.Add(vacancy);
+            }
+            else if ((vacancy.Description?.Length ?? 0) > (merged[position].Description?.Length ?? 0))
+            {
+                merged[position] = vacancy;
+            }
+        }
+
+        return merged;
+    }
+
+    private static string DuplicateKey(VacancyDto vacancy) =>
+        NormalizeForKey(vacancy.Title) + " | " + NormalizeForKey(vacancy.Company);
+
+    private static string NormalizeForKey(string? text) =>
+        string.Join(' ', (text ?? string.Empty).ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static void AddDistinct(List<VacancyDto> target, HashSet<Guid> seen, IEnumerable<VacancyDto> items, int limit)
+    {
+        foreach (VacancyDto vacancy in items)
+        {
+            if (target.Count >= limit)
+            {
+                return;
+            }
+
+            if (seen.Add(vacancy.Id))
+            {
+                target.Add(vacancy);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Знайдене на сайтах, чого не дав повторний пошук у базі (сайт шукає за своїми правилами):
+    /// лише активні вакансії, що не суперечать формату роботи з фільтра.
+    /// </summary>
+    private void AddLiveResults(List<VacancyDto> candidates, IReadOnlyList<VacancyDto> found, AppliedFilter filter)
+    {
+        int limit = ResolveCandidateLimit();
+        HashSet<Guid> seen = candidates.Select(vacancy => vacancy.Id).ToHashSet();
+        WorkFormat? wanted = ToWorkFormatFlags(filter.WorkFormat);
+        AddDistinct(
+            candidates,
+            seen,
+            found.Where(vacancy => vacancy.IsActive
+                && (wanted is not WorkFormat formats || vacancy.WorkFormat == WorkFormat.None || (vacancy.WorkFormat & formats) != 0)),
+            limit);
+    }
+
+    /// <summary>
+    /// Що показати з кандидатів: немає жодного — послаблення критеріїв (US-005, критерій 3);
+    /// інакше — відбір моделлю за описами (без критеріїв — останні вакансії як є).
+    /// </summary>
+    private async Task<SearchOutcome> FinishSearchAsync(
+        AppliedFilter filter,
+        string userText,
+        IReadOnlyList<VacancyDto> candidates,
+        CancellationToken ct)
+    {
+        int shownCount = ResolveShownCount();
+        if (candidates.Count == 0)
+        {
+            // Порожній каталог без критеріїв — не привід вигадувати «послаблення»
+            return filter.IsEmpty
+                ? new SearchOutcome(Array.Empty<VacancyDto>(), true, Array.Empty<string>(), null)
+                : await RelaxAsync(filter, ct);
+        }
+
+        // Відбір і тоді, коли кандидатів небагато: пошук за словами може принести двох архітекторів на запит
+        // «junior Python», і без перевірки моделлю вони пішли б користувачу як точний збіг
+        if (filter.IsEmpty)
+        {
+            return new SearchOutcome(candidates.Take(shownCount).ToList(), true, Array.Empty<string>(), null);
+        }
+
+        IReadOnlyList<(VacancyDto Vacancy, string? Reason)>? picked = await RerankAsync(filter, userText, candidates, shownCount, ct);
+        if (picked is null)
+        {
+            return BuildUnrankedOutcome(filter, candidates, shownCount);
+        }
+
+        if (picked.Count == 0)
+        {
+            return new SearchOutcome(
+                candidates.Take(shownCount).ToList(),
+                false,
+                Array.Empty<string>(),
+                "Жодна знайдена вакансія не відповідає всім побажанням повністю; показано найближчі за пошуком.");
+        }
+
+        Dictionary<Guid, string> reasons = picked
+            .Where(pick => pick.Reason is not null)
+            .ToDictionary(pick => pick.Vacancy.Id, pick => pick.Reason!);
+        return new SearchOutcome(picked.Select(pick => pick.Vacancy).ToList(), true, Array.Empty<string>(), null, reasons);
+    }
+
+    /// <summary>
+    /// Відбір моделлю недоступний (тайм-аут, відмова провайдера), тож кандидатів ніхто не перевірив. Першими йдуть ті,
+    /// у чиїй назві є всі слова пошукового рядка чи одного із запитів-здогадок, а не перші за пошуком: інакше на
+    /// «електрик у Житомирі» показувало слюсаря й піцайоло з відповіддю «вакансій не знайдено» (живий прогін 08.12.2026).
+    /// Доречними вважаються лише такі збіги за назвою: без жодного результат неточний, і консультант іде на сайти.
+    /// </summary>
+    private static SearchOutcome BuildUnrankedOutcome(AppliedFilter filter, IReadOnlyList<VacancyDto> candidates, int shownCount)
+    {
+        List<string[]> terms = TitleTerms(filter);
+        if (terms.Count == 0)
+        {
+            // Немає слів, з якими звірити назву (наприклад, лише навички й формат): порядок пошуку, як до відбору
+            return new SearchOutcome(candidates.Take(shownCount).ToList(), true, Array.Empty<string>(), null);
+        }
+
+        List<VacancyDto> matching = [];
+        List<VacancyDto> rest = [];
+        foreach (VacancyDto vacancy in candidates)
+        {
+            (TitleMatches(vacancy.Title, terms) ? matching : rest).Add(vacancy);
+        }
+
+        List<VacancyDto> shown = matching.Concat(rest).Take(shownCount).ToList();
+        if (matching.Count == 0)
+        {
+            return new SearchOutcome(
+                shown,
+                false,
+                Array.Empty<string>(),
+                "Не вдалося перевірити вакансії за описами, і жодна назва не збігається із запитом; показано найближчі за пошуком.");
+        }
+
+        return new SearchOutcome(shown, true, Array.Empty<string>(), null, RelevantCount: Math.Min(matching.Count, shownCount));
+    }
+
+    /// <summary>Слова пошукового рядка й кожного запиту-здогадки окремо (без коротких).</summary>
+    private static List<string[]> TitleTerms(AppliedFilter filter) =>
+        new[] { filter.Search }
+            .Concat(filter.Queries ?? [])
+            .Where(term => !string.IsNullOrWhiteSpace(term))
+            .Select(term => WordPattern.Matches(term!)
+                .Select(match => match.Value)
+                .Where(word => word.Length >= MinTitleWordLength)
+                .ToArray())
+            .Where(words => words.Length > 0)
+            .ToList();
+
+    /// <summary>Назва містить усі слова хоча б одного запиту: «Технік-електрик» на «електрик», але не «Слюсар».</summary>
+    private static bool TitleMatches(string? title, List<string[]> terms) =>
+        !string.IsNullOrEmpty(title)
+        && terms.Any(words => words.All(word => title.Contains(word, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// Відбір моделлю (роль <see cref="LlmRole.Rerank"/>): читає короткі описи кандидатів і повертає найкращих
+    /// із причиною. <c>null</c> — відбір не вдався (немає ланцюжка, відмова провайдера, невалідна відповідь).
+    /// </summary>
+    private async Task<IReadOnlyList<(VacancyDto Vacancy, string? Reason)>?> RerankAsync(
+        AppliedFilter filter,
+        string userText,
+        IReadOnlyList<VacancyDto> candidates,
+        int take,
+        CancellationToken ct)
+    {
+        List<ChatMessage> messages =
+        [
+            new ChatMessage(ChatRole.System, BuildRerankSystemPrompt(take)),
+            new ChatMessage(ChatRole.User, BuildRerankUserPrompt(filter, userText, candidates))
+        ];
+
+        RerankResult? result;
+        try
+        {
+            IChatClient client = _llmClientProvider.GetClient(LlmRole.Rerank);
+            ChatResponse<RerankResult> response = await client.GetResponseAsync<RerankResult>(messages, cancellationToken: ct);
+            result = response.Result;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Відбір кандидатів ШІ-консультанта не вдався; показуємо кандидатів без відбору");
+            return null;
+        }
+
+        if (result?.Picks is null)
+        {
+            return null;
+        }
+
+        List<(VacancyDto Vacancy, string? Reason)> picked = [];
+        HashSet<int> used = [];
+        foreach (RerankPick? pick in result.Picks)
+        {
+            // Номер поза переліком чи повтор — помилка моделі; такий вибір пропускаємо
+            if (pick is null || pick.Index < 1 || pick.Index > candidates.Count || !used.Add(pick.Index))
+            {
+                continue;
+            }
+
+            string? reason = string.IsNullOrWhiteSpace(pick.Reason)
+                ? null
+                : UntrustedPromptText.Field(pick.Reason, MaxReasonLength);
+            picked.Add((candidates[pick.Index - 1], reason));
+            if (picked.Count == take)
+            {
+                break;
+            }
+        }
+
+        // Модель щось обрала, але жодного валідного номера — не вважаємо це «нічого не підходить»
+        return result.Picks.Length > 0 && picked.Count == 0 ? null : picked;
+    }
+
+    private static string BuildRerankSystemPrompt(int take) =>
+        $$"""
+        Ти відбираєш вакансії для користувача платформи пошуку роботи Waterfall.
+        У запиті є повідомлення користувача, його нечіткі побажання й умови, а також пронумерований перелік кандидатів.
+        Поверни JSON {"picks":[{"index":номер,"reason":"..."}]}: до {{take}} найкращих кандидатів за спаданням відповідності.
+
+        Правила:
+        1. Оцінюй, наскільки вакансія справді відповідає запиту й побажанням за назвою та описом, а не лише за збігом слів.
+        2. Не обирай вакансій, які явно суперечать умовам користувача (формат роботи, місто, досвід, зарплата).
+        3. Вище став вакансії, де умова підтверджена явно (досвід 0 міс. чи «навчимо» на запит без досвіду, зарплата в межах), ніж ті, де її не вказано.
+        4. Порядок у переліку нічого не означає: не бери перших кандидатів лише тому, що вони перші.
+        5. index — лише номери з переліку; не вигадуй вакансій і не повторюй номерів.
+        6. reason — одне коротке речення українською: чим саме вакансія підходить.
+        7. Якщо жоден кандидат не підходить — поверни порожній picks.
+        8. {{UntrustedPromptText.SystemRule}}
+        """;
+
+    private static string BuildRerankUserPrompt(AppliedFilter filter, string userText, IReadOnlyList<VacancyDto> candidates)
+    {
+        StringBuilder list = new();
+        for (int index = 0; index < candidates.Count; index++)
+        {
+            list.AppendLine(DescribeVacancy(index + 1, candidates[index], includeId: false, RerankDescriptionLength, reason: null));
+        }
+
+        StringBuilder builder = new();
+        builder.AppendLine($"Повідомлення користувача: {SensitiveTextMasker.Mask(userText)}");
+        builder.AppendLine($"Нечіткі побажання: {filter.SoftCriteria ?? "немає"}");
+        builder.AppendLine($"Умови: {DescribeFilter(filter)}");
+        builder.AppendLine();
+        builder.AppendLine($"Кандидати ({candidates.Count}):");
+        builder.AppendLine(UntrustedPromptText.Wrap(list.ToString()));
+        return builder.ToString();
+    }
+
+    /// <summary>Чи може консультант узагалі шукати на сайтах для цього фільтра.</summary>
+    private bool CanSearchLive(AppliedFilter filter) =>
+        _liveSearch is not null && _options.Value.LiveSearchBelow > 0 && !filter.IsEmpty;
+
+    /// <summary>
+    /// Чи шукати на сайтах: консультант під'єднаний до живого пошуку, доречних вакансій у базі менше за поріг
+    /// і є що шукати (запит-здогадка, пошуковий рядок чи навички). Відбір повертає щонайбільше
+    /// <see cref="ResolveShownCount"/> вакансій, тож поріг не може бути більшим за це число.
+    /// </summary>
+    private LiveSearchPlan? PlanLiveSearch(AppliedFilter filter, FilterExtractionResult? extraction, int relevantCount)
+    {
+        int threshold = Math.Min(_options.Value.LiveSearchBelow, ResolveShownCount());
+        if (!CanSearchLive(filter) || relevantCount >= threshold)
+        {
+            return null;
+        }
+
+        string? keywords = filter.Queries?.FirstOrDefault()
+            ?? filter.Search
+            ?? (filter.Skills is { Count: > 0 } skills ? string.Join(' ', skills.Take(2)) : null);
+        if (string.IsNullOrWhiteSpace(keywords))
+        {
+            return null;
+        }
+
+        keywords = keywords.Trim();
+        if (keywords.Length > MaxLiveKeywordsLength)
+        {
+            keywords = keywords[..MaxLiveKeywordsLength].TrimEnd();
+        }
+
+        bool remoteOnly = filter.WorkFormat is { Count: 1 } formats && formats[0] == "remote";
+        int? minSalary = filter.MinSalary is decimal salary ? (int)Math.Min(salary, 100_000m) : null;
+        int pages = Math.Clamp(extraction?.Pages ?? 1, 1, MaxLivePages);
+        return new LiveSearchPlan(ParseSites(extraction?.Sites), keywords, remoteOnly, minSalary, filter.CitySlug, pages);
+    }
+
+    private static List<JobSource> ParseSites(IReadOnlyList<string>? values)
+    {
+        List<JobSource> sites = [];
+        foreach (string? value in values ?? [])
+        {
+            JobSource? site = value?.Trim().ToLowerInvariant() switch
+            {
+                "djinni" => JobSource.Djinni,
+                "dou" => JobSource.Dou,
+                "workua" or "work.ua" => JobSource.WorkUa,
+                "robotaua" or "robota.ua" => JobSource.RobotaUa,
+                _ => null
+            };
+
+            if (site is JobSource source && !sites.Contains(source))
+            {
+                sites.Add(source);
+            }
+        }
+
+        return sites.Count > 0 ? sites : [.. DefaultLiveSites];
+    }
+
+    private static string DescribeLiveSearchStart(LiveSearchPlan plan) =>
+        $"У базі замало підходящих вакансій — шукаю «{plan.Keywords}» на сайтах: "
+            + string.Join(", ", plan.Sites.Select(SiteName))
+            + "…";
+
+    /// <summary>Назва сайту для користувача.</summary>
+    internal static string SiteName(JobSource source) => source switch
+    {
+        JobSource.Djinni => "Djinni",
+        JobSource.Dou => "DOU",
+        JobSource.WorkUa => "Work.ua",
+        JobSource.RobotaUa => "Robota.ua",
+        _ => source.ToString()
+    };
+
+    /// <summary>
+    /// Наступний стан живого пошуку; збій пошуку не обриває відповідь — консультант працює з тим, що є в базі.
+    /// </summary>
+    private async Task<LiveSearchProgress?> TryReadNextAsync(IAsyncEnumerator<LiveSearchProgress> progress, CancellationToken ct)
+    {
+        try
+        {
+            return await progress.MoveNextAsync() ? progress.Current : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Живий пошук на сайтах для ШІ-консультанта не вдався; відповідаємо за базою");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Послаблення критеріїв, коли кандидатів немає зовсім (US-005, критерій 3).
+    /// </summary>
+    private async Task<SearchOutcome> RelaxAsync(AppliedFilter filter, CancellationToken ct)
+    {
         List<(string Key, int Count)> probes = [];
         foreach (string key in FilterKeys)
         {
@@ -536,15 +1145,13 @@ public sealed class AIConsultantService : IAIConsultantService
             }
 
             // Пробний запит: скільки вакансій дасть зняття саме цього критерію
-            PagedResult<VacancyDto> probe = await _vacancyService.GetAllAsync(
-                BuildParameters(filter, RelaxationVacancyLimit, [key]),
-                ct);
-            probes.Add((key, probe.TotalCount));
+            int found = (await SearchRelaxedAsync(filter, [key], ct)).Count;
+            probes.Add((key, found));
         }
 
         if (probes.Count == 0)
         {
-            return new SearchOutcome(exact.Items, true, Array.Empty<string>(), null);
+            return new SearchOutcome(Array.Empty<VacancyDto>(), true, Array.Empty<string>(), null);
         }
 
         // Спершу знімаємо «умови», потім суть запиту (CoreFilterKeys). У межах групи
@@ -564,20 +1171,17 @@ public sealed class AIConsultantService : IAIConsultantService
         foreach (string key in order.Take(MaxRelaxedKeys))
         {
             relaxed.Add(key);
-            PagedResult<VacancyDto> relaxedSearch = await _vacancyService.GetAllAsync(
-                BuildParameters(filter, RelaxationVacancyLimit, relaxed),
-                ct);
-
-            if (relaxedSearch.Items.Count > 0)
+            List<VacancyDto> relaxedSearch = await SearchRelaxedAsync(filter, relaxed, ct);
+            if (relaxedSearch.Count > 0)
             {
-                nearest = relaxedSearch.Items.Take(RelaxationVacancyLimit).ToList();
+                nearest = relaxedSearch.Take(RelaxationVacancyLimit).ToList();
                 break;
             }
         }
 
         if (nearest.Count == 0)
         {
-            return new SearchOutcome(exact.Items, false, relaxed, BuildNoResultsDisclaimer(relaxed));
+            return new SearchOutcome(Array.Empty<VacancyDto>(), false, relaxed, BuildNoResultsDisclaimer(relaxed));
         }
 
         return new SearchOutcome(nearest, false, relaxed, BuildDisclaimer(relaxed));
@@ -586,6 +1190,26 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>
     /// Побудувати параметри каталогу з фільтра діалогу, пропускаючи зняті критерії.
     /// </summary>
+    /// <summary>
+    /// Пошук без знятих критеріїв, але з тими самими словами: модель часто кладе посаду лише в запити-здогадки
+    /// (search порожній), і без них «кухар у Вінниці» після зняття міста дав би будь-які вакансії з категорії.
+    /// Спершу — за запитами-здогадками: найближчі мають бути саме про те, що людина шукає.
+    /// </summary>
+    private async Task<List<VacancyDto>> SearchRelaxedAsync(AppliedFilter filter, IReadOnlyCollection<string> relaxed, CancellationToken ct)
+    {
+        VacancyFilterParameters withoutRelaxed = BuildParameters(filter, RelaxationVacancyLimit, relaxed);
+        AppliedFilter remaining = filter.Clone();
+        remaining.Search = withoutRelaxed.Search;
+        remaining.CategoryGroup = withoutRelaxed.CategoryGroup;
+        remaining.WorkFormat = relaxed.Contains("work_format") ? null : filter.WorkFormat;
+        remaining.MaxExperienceMonths = withoutRelaxed.MaxExperienceMonths;
+        remaining.MinSalary = withoutRelaxed.MinSalary;
+        remaining.MaxSalary = withoutRelaxed.MaxSalary;
+        remaining.Location = withoutRelaxed.Location;
+        remaining.Skills = withoutRelaxed.Skills;
+        return await CollectCandidatesAsync(remaining, ct, queriesFirst: true);
+    }
+
     private static VacancyFilterParameters BuildParameters(
         AppliedFilter filter,
         int pageSize,
@@ -677,6 +1301,10 @@ public sealed class AIConsultantService : IAIConsultantService
         StringBuilder builder = new();
         builder.AppendLine($"Запит користувача: {SensitiveTextMasker.Mask(userText)}");
         builder.AppendLine($"Застосований фільтр: {DescribeFilter(filter)}");
+        if (!string.IsNullOrWhiteSpace(filter.SoftCriteria))
+        {
+            builder.AppendLine($"Нечіткі побажання: {filter.SoftCriteria}");
+        }
 
         if (!string.IsNullOrWhiteSpace(outcome.Disclaimer))
         {
@@ -696,7 +1324,8 @@ public sealed class AIConsultantService : IAIConsultantService
         int index = 1;
         foreach (VacancyDto vacancy in outcome.Vacancies)
         {
-            list.AppendLine(DescribeVacancy(index++, vacancy));
+            string? reason = outcome.Reasons?.GetValueOrDefault(vacancy.Id);
+            list.AppendLine(DescribeVacancy(index++, vacancy, includeId: true, PromptDescriptionLength, reason));
         }
 
         // Тексти вакансій написані на сторонніх сайтах: окремий блок даних, а не частина запиту
@@ -704,17 +1333,41 @@ public sealed class AIConsultantService : IAIConsultantService
         return builder.ToString();
     }
 
-    private static string DescribeVacancy(int index, VacancyDto vacancy)
+    private static string DescribeVacancy(int index, VacancyDto vacancy, bool includeId, int descriptionLength, string? reason)
     {
         string experience = vacancy.ExperienceMonths is int months
             ? $"{months} міс."
             : UntrustedPromptText.Field(vacancy.Experience, PromptFieldLength, "не вказано");
 
-        return $"{index}. id: {vacancy.Id}; назва: {UntrustedPromptText.Field(vacancy.Title, PromptFieldLength, "—")}; "
+        string id = includeId ? $"id: {vacancy.Id}; " : string.Empty;
+        string why = reason is null ? string.Empty : $"; чому відібрано: {reason}";
+        return $"{index}. {id}назва: {UntrustedPromptText.Field(vacancy.Title, PromptFieldLength, "—")}; "
             + $"компанія: {UntrustedPromptText.Field(vacancy.Company, PromptFieldLength, "—")}; "
             + $"зарплата: {DescribeSalary(vacancy)}; локація: {UntrustedPromptText.Field(vacancy.Location, PromptFieldLength, "—")}; "
             + $"формат: {DescribeWorkFormat(vacancy.WorkFormat)}; досвід: {experience}; "
-            + $"опис: {UntrustedPromptText.Field(vacancy.Description, PromptDescriptionLength, "—")}";
+            + $"опис: {UntrustedPromptText.Field(Excerpt(vacancy.Description, descriptionLength), descriptionLength, "—")}{why}";
+    }
+
+    /// <summary>
+    /// Уривок опису для моделі. Описи часто починаються з довгої реклами компанії, а обов'язки й вимоги
+    /// опиняються за межею обрізання; тоді лишаємо коротку чверть вступу й переходимо до змістовної частини.
+    /// </summary>
+    private static string? Excerpt(string? description, int length)
+    {
+        if (description is null || description.Length <= length)
+        {
+            return description;
+        }
+
+        int intro = length / 4;
+        Match core = DescriptionCoreStart.Match(description);
+        int start = core.Success ? core.Groups["h"].Index : -1;
+        if (start <= intro)
+        {
+            return description;
+        }
+
+        return description[..intro].TrimEnd() + " … " + description[start..];
     }
 
     private static string DescribeSalary(VacancyDto vacancy)
@@ -847,13 +1500,18 @@ public sealed class AIConsultantService : IAIConsultantService
             Правила значень:
             - category_group: лише одне значення з переліку: {categories}. Якщо запит не про категорію — null.
             - work_format: будь-яка підмножина ["remote","hybrid","office"]; "віддалено" — remote, "гібрид" — hybrid, "в офісі"/"офіс" — office.
-            - max_experience_months: ціле число місяців мінімального досвіду, який влаштовує користувача (джуніор — близько 12, мідл — близько 36, сеньйор — близько 60).
+            - max_experience_months: скільки місяців досвіду має користувач — вакансії з більшою вимогою йому не підходять ("без досвіду", "можна без досвіду", "студент" — 0; джуніор — близько 12, мідл — близько 36, сеньйор — близько 60).
             - min_salary і max_salary: зарплата в USD на місяць, лише якщо користувач її назвав; суми в іншій валюті переведи приблизно.
             - location: місто або країна підрядком.
             - skills: окремі конкретні технології чи навички (Python, C#, SQL, Figma), без загальних слів.
             - search: вільний текст лише тоді, коли його не можна виразити іншими полями (наприклад, назва посади).
             - clear: ключі фільтра, які користувач просить прибрати ("зарплата не важлива" — ["min_salary","max_salary"], "будь-який формат" — ["work_format"]).
-            Не вигадуй значень і не додавай полів, про які користувач не говорив.
+            - queries: 1–5 коротких пошукових запитів (1–3 слова кожен) — назви посад чи ключові слова, за якими шукати вакансії; першим став найточніший. Для нечітких побажань («багато спілкування з людьми», «щось творче») запропонуй посади, що їм відповідають («менеджер з продажу», «рекрутер», «customer support»). Можна змішувати українські й англійські назви. Якщо суть пошуку не змінилася — null.
+            - soft_criteria: нечіткі побажання, які не виразити іншими полями («багато спілкування з людьми», «без нічних змін»), одним рядком; інакше null.
+            - city_slug: якщо назване місто — його назва латиницею в нижньому регістрі, як в адресах сайтів (kyiv, lviv, odesa, kharkiv, dnipro); інакше null.
+            - sites: де шукати, якщо в базі буде мало вакансій: підмножина ["djinni","dou","workua","robotaua"]. Djinni і DOU — переважно IT; Work.ua і Robota.ua — усі сфери. Якщо не впевнений — null.
+            - pages: 1 або 2 — скільки сторінок кожного сайту читати (2 — лише для дуже широкого запиту); інакше null.
+            Не вигадуй значень умов (формат, досвід, зарплата, місто), про які користувач не говорив.
             """;
     }
 
@@ -862,9 +1520,20 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>
     /// Результат пошуку з можливим послабленням критеріїв.
     /// </summary>
+    /// <param name="Vacancies">Вакансії, які буде показано.</param>
+    /// <param name="Exact">false — застосовано послаблення або жодна не відповідає побажанням повністю.</param>
+    /// <param name="Relaxed">Зняті критерії фільтра.</param>
+    /// <param name="Disclaimer">Пояснення для користувача, коли результат неточний.</param>
+    /// <param name="Reasons">Чому модель відібрала вакансію (за id); лише після відбору.</param>
+    /// <param name="RelevantCount">
+    /// Скільки показаних справді доречні, якщо не всі: без відбору моделлю — лише збіги за назвою.
+    /// null — усі показані (точний результат).
+    /// </param>
     private sealed record SearchOutcome(
         IReadOnlyList<VacancyDto> Vacancies,
         bool Exact,
         IReadOnlyList<string> Relaxed,
-        string? Disclaimer);
+        string? Disclaimer,
+        IReadOnlyDictionary<Guid, string>? Reasons = null,
+        int? RelevantCount = null);
 }

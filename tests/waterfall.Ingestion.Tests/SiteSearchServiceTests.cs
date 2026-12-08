@@ -1,4 +1,5 @@
 // AI: тести пошуку на сайтах на запит (адреси з фільтрами, прогрес, збереження, кеш, ліміти) (issue #62); перевірено: запуск dotnet test, самоперевірка автора (§8)
+// AI: тести збою читання сайту (не кешується як порожній результат) і 404 як кінця списку, вакансії вже завершених сайтів пакета (issue #62); перевірено: dotnet test, тести падають без виправлень, самоперевірка автора (§8)
 
 using System.ComponentModel.DataAnnotations;
 using System.Net;
@@ -158,6 +159,47 @@ public sealed class SiteSearchServiceTests : IDisposable
         Assert.Equal("https://robota.ua/zapros/python-developer/kyiv/params;experienceType=true;salary=40000;scheduleIds=3", SiteSearchService.ListPageUrl(request, 1));
         Assert.Equal("https://robota.ua/zapros/ukraine", SiteSearchService.ListPageUrl(new SiteSearchRequest { Source = JobSource.RobotaUa }, 1));
         Assert.Equal("https://robota.ua/zapros/ukraine/params;page=2", SiteSearchService.ListPageUrl(new SiteSearchRequest { Source = JobSource.RobotaUa }, 2));
+    }
+
+    [Fact]
+    public async Task SiteThatDidNotOpen_IsAFailure_AndIsNotCachedAsEmptyResult()
+    {
+        // Живий прогін 08.12.2026: браузер не стартував, пошук «електрик у Житомирі» закешувався як 0 на 3 години
+        SiteSearchRequest request = new() { Source = JobSource.WorkUa, City = "zhytomyr", Keywords = "електрик", ListOnly = true };
+        string url = SiteSearchService.ListPageUrl(request, 1)!;
+        _browser.Failing.Add(url);
+
+        SiteSearchStatusDto failed = await WaitDoneAsync(_search.Start(request, User).Status!.Id);
+
+        Assert.Equal(SiteSearchStates.Failed, failed.State);
+        using (IServiceScope scope = _services.CreateScope())
+        {
+            Assert.Empty(scope.ServiceProvider.GetRequiredService<WaterfallDbContext>().SiteSearchCache);
+        }
+
+        // Сайт знову відкривається: той самий пошук іде на сайт, а не в кеш
+        _browser.Failing.Clear();
+        _browser.Pages[url] = WorkUaPageTests.ListPage(WorkUaPageTests.Card(111, "Електрик"));
+        SiteSearchStart again = _search.Start(request, User);
+        Assert.False(again.Status!.FromCache);
+        SiteSearchStatusDto done = await WaitDoneAsync(again.Status.Id);
+
+        Assert.Equal(SiteSearchStates.Completed, done.State);
+        Assert.Equal(["Електрик"], done.Vacancies!.Select(v => v.Title));
+        Assert.Equal(2, _browser.Urls.Count(u => u == url));
+    }
+
+    [Fact]
+    public async Task MissingNextListPage_IsTheEndOfList_AndTheResultIsCached()
+    {
+        // 404 на другій сторінці — список просто скінчився, а не збій: результат повний і кешується
+        SiteSearchRequest request = new() { Source = JobSource.Djinni, Pages = 2 };
+        _sites.Pages[SiteSearchService.ListPageUrl(request, 1)!] = DjinniPageTests.Page(DjinniPageTests.Job(121));
+
+        SiteSearchStatusDto done = await WaitDoneAsync(_search.Start(request, User).Status!.Id);
+
+        Assert.Equal(SiteSearchStates.Completed, done.State);
+        Assert.True(_search.Start(request, Guid.NewGuid()).Status!.FromCache);
     }
 
     [Fact]
@@ -524,6 +566,9 @@ public sealed class SiteSearchServiceTests : IDisposable
 
         public Dictionary<string, string> Pages { get; } = [];
 
+        // Адреси, які браузер не відкриває (як BrowserFetcher, коли Cloudflare не пропустив або браузер не стартував)
+        public HashSet<string> Failing { get; } = [];
+
         public IReadOnlyList<string> Urls
         {
             get
@@ -542,7 +587,9 @@ public sealed class SiteSearchServiceTests : IDisposable
                 _urls.Add(url);
             }
 
-            return Task.FromResult(Pages.TryGetValue(url, out string? html) ? html : string.Empty);
+            return Failing.Contains(url)
+                ? Task.FromException<string>(new TimeoutException($"Cloudflare не пропустив {url} за 20 секунд."))
+                : Task.FromResult(Pages.TryGetValue(url, out string? html) ? html : string.Empty);
         }
     }
 
@@ -704,6 +751,85 @@ public sealed class SiteSearchServiceTests : IDisposable
         await WaitBatchDoneAsync(first.Status.Id);
 
         Assert.Null(await _search.GetBatchAsync(first.Status.Id, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task RobotaUaSearch_ReadsOnlyMaxJobPages_AndDropsTheRestWithoutDescription()
+    {
+        // Живий прогін 08.12.2026: Robota.ua відкривав сторінку кожної вакансії (1–2 с кожна), пошук консультанта
+        // тягнувся хвилинами у фоні й блокував наступний
+        SiteSearchRequest request = new() { Source = JobSource.RobotaUa, Keywords = "кухар", City = "zhitomir", MaxJobPages = 1 };
+        _browser.Pages[SiteSearchService.ListPageUrl(request, 1)!] = """
+            <main><a href="/company7/vacancy931"><h2>Кухар</h2></a><a href="/company8/vacancy932"><h2>Кухар-універсал</h2></a></main>
+            """;
+        _browser.Pages["https://robota.ua/company7/vacancy931"] = """<main><h1>Кухар</h1><div itemprop="description">Гарячий цех</div></main>""";
+        _browser.Pages["https://robota.ua/company8/vacancy932"] = """<main><h1>Кухар-універсал</h1><div itemprop="description">Холодний цех</div></main>""";
+
+        SiteSearchStatusDto done = await WaitDoneAsync(_search.Start(request, User).Status!.Id);
+
+        Assert.Equal(["Кухар"], done.Vacancies!.Select(v => v.Title));
+        Assert.Contains("https://robota.ua/company7/vacancy931", _browser.Urls);
+        Assert.DoesNotContain("https://robota.ua/company8/vacancy932", _browser.Urls);
+        // Повний пошук тієї самої адреси не бере неповний результат з кешу
+        Assert.False(_search.Start(new SiteSearchRequest { Source = JobSource.RobotaUa, Keywords = "кухар", City = "zhitomir" }, User).Status!.FromCache);
+    }
+
+    [Fact]
+    public async Task BatchSearch_QueueBehindActive_StartsInsteadOfRejecting()
+    {
+        // Консультант не має отримувати «Попередній пошук ще триває», поки його ж попередній пошук дочитує сайт
+        SiteSearchRequest heldReq = new() { Source = JobSource.Djinni, Pages = 1 };
+        string heldPage = SiteSearchService.ListPageUrl(heldReq, 1)!;
+        _sites.Pages[heldPage] = DjinniPageTests.Page(DjinniPageTests.Job(941));
+        _sites.Hold(heldPage);
+        MultiSiteSearchStart first = _search.StartBatch(new MultiSiteSearchRequest { Requests = [heldReq] }, User);
+
+        SiteSearchRequest douReq = new() { Source = JobSource.Dou, Categories = ["QA"] };
+        _sites.Pages[SiteSearchService.ListPageUrl(douReq, 1)!] = DouPageTests.Feed(DouPageTests.Item(942));
+        MultiSiteSearchRequest next = new() { Requests = [douReq] };
+
+        Assert.Null(_search.StartBatch(next, User).Status);
+        MultiSiteSearchStart queued = _search.StartBatch(next, User, queueBehindActive: true);
+        Assert.NotNull(queued.Status);
+
+        MultiSiteSearchStatusDto queuedDone = await WaitBatchDoneAsync(queued.Status.Id);
+        Assert.Equal([JobSource.Dou], queuedDone.Vacancies!.Select(v => v.Source));
+
+        _sites.Release(heldPage);
+        await WaitBatchDoneAsync(first.Status!.Id);
+    }
+
+    [Fact]
+    public async Task BatchSearch_FinishedSitesVacancies_AreAvailableWhileOtherSitesStillRun()
+    {
+        // ШІ-консультант не чекає найповільнішого сайту: при тайм-ауті бере те, що вже знайшли інші
+        SiteSearchRequest djinniReq = new() { Source = JobSource.Djinni, Pages = 1 };
+        SiteSearchRequest douReq = new() { Source = JobSource.Dou, Categories = ["QA"] };
+        _sites.Pages[SiteSearchService.ListPageUrl(djinniReq, 1)!] = DjinniPageTests.Page(DjinniPageTests.Job(901));
+        string douPage = SiteSearchService.ListPageUrl(douReq, 1)!;
+        _sites.Pages[douPage] = DouPageTests.Feed(DouPageTests.Item(902));
+        _sites.Hold(douPage);
+
+        MultiSiteSearchStart start = _search.StartBatch(new MultiSiteSearchRequest { Requests = [djinniReq, douReq] }, User);
+        Guid id = start.Status!.Id;
+
+        using (CancellationTokenSource limit = new(WaitLimit))
+        {
+            while ((await _search.GetBatchAsync(id, User, limit.Token))!.Sites.Single(s => s.Source == JobSource.Djinni).State != SiteSearchStates.Completed)
+            {
+                await Task.Delay(10, limit.Token);
+            }
+        }
+
+        IReadOnlyList<VacancyDto> finished = await _search.GetFinishedBatchVacanciesAsync(id, User);
+        Assert.Equal(SiteSearchStates.Running, (await _search.GetBatchAsync(id, User))!.State);
+        Assert.Equal([JobSource.Djinni], finished.Select(v => v.Source));
+        Assert.Empty(await _search.GetFinishedBatchVacanciesAsync(id, Guid.NewGuid()));
+        Assert.Empty(await _search.GetFinishedBatchVacanciesAsync(Guid.NewGuid(), User));
+
+        _sites.Release(douPage);
+        MultiSiteSearchStatusDto done = await WaitBatchDoneAsync(id);
+        Assert.Equal(2, done.Vacancies!.Count);
     }
 
     [Fact]

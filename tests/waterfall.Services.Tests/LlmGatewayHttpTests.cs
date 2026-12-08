@@ -75,6 +75,8 @@ public sealed class LlmGatewayHttpTests : IDisposable
             request.ApiKeyHeader == "sk-ant-test" || request.Authorization == "Bearer sk-ant-test",
             "ключ із конфігурації не потрапив у запит");
         Assert.Contains("\"model\":\"claude-test\"", request.Body, StringComparison.Ordinal);
+        // Типові 1024 токени SDK з'їдали міркування моделі, і JSON відбору обривався посередині
+        Assert.Contains($"\"max_tokens\":{LlmClientFactory.AnthropicMaxOutputTokens}", request.Body, StringComparison.Ordinal);
     }
 
     [Fact]

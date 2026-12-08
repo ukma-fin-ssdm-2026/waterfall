@@ -14,6 +14,12 @@ namespace Waterfall.Services.Llm;
 public static class LlmClientFactory
 {
     /// <summary>
+    /// Ліміт відповіді для Anthropic, якщо виклик не задав свій: API вимагає max_tokens, а типове значення SDK
+    /// (1024) з'їдають міркування моделі. Відповіді консультанта короткі, тож це лише стеля, а не витрата.
+    /// </summary>
+    public const int AnthropicMaxOutputTokens = 4096;
+
+    /// <summary>
     /// Створює клієнт для провайдера. Автоматичні повторні спроби SDK вимкнено:
     /// резервування робить <see cref="FallbackChatClient"/>, інакше таймаути й порядок
     /// ланцюжка були б непередбачуваними.
@@ -49,7 +55,13 @@ public static class LlmClientFactory
                 MaxRetries = 0
             };
 
-            return anthropicClient.AsIChatClient(model);
+            // SDK Anthropic може мовчки відкинути схему відповіді: дублюємо її текстом (див. обгортку).
+            // Без явного ліміту SDK просить лише 1024 токени, і модель, що спершу міркує, обриває JSON відбору
+            // посередині чи не встигає написати нічого (перевірено на claude-haiku-5-5, грудень 2026)
+            return new JsonSchemaPromptChatClient(anthropicClient.AsIChatClient(model))
+                .AsBuilder()
+                .ConfigureOptions(options => options.MaxOutputTokens ??= AnthropicMaxOutputTokens)
+                .Build();
         }
 
         throw new InvalidOperationException(
