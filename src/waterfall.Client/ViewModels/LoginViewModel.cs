@@ -591,10 +591,17 @@ public partial class LoginViewModel : ObservableObject
         }
 
         AuthSession? session = token is null ? null : AuthSession.FromToken(token);
+        bool hadStoredToken = token is not null;
+
+        if (session is not null && session.IsExpired(_time.GetUtcNow()))
+        {
+            // Access-JWT сплив: пробуємо оновити за refresh-токеном (THR-02) перед виходом.
+            session = await TryRefreshSessionAsync();
+        }
 
         if (session is null || session.IsExpired(_time.GetUtcNow()))
         {
-            if (token is not null)
+            if (hadStoredToken)
             {
                 await _tokens.ClearAsync();
             }
@@ -622,6 +629,25 @@ public partial class LoginViewModel : ObservableObject
         _messenger?.Send(new UserAuthStateChangedMessage(true, session.Email));
         await LoadProfileAddressAsync();
         await LoadPersonalStatsAsync();
+    }
+
+    private async Task<AuthSession?> TryRefreshSessionAsync()
+    {
+        try
+        {
+            string? refreshToken = await _tokens.GetRefreshTokenAsync(CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(refreshToken))
+            {
+                return null;
+            }
+
+            AuthResponse response = await _gateway.RefreshTokenAsync(refreshToken, CancellationToken.None);
+            return AuthSession.FromResponse(response);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
     }
 
     [RelayCommand]

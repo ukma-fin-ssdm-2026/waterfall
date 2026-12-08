@@ -33,6 +33,7 @@ public sealed class HttpGatewayService : IHttpGatewayService
 
     private readonly HttpClient _http;
     private readonly IAuthTokenStore _tokens;
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
     public HttpGatewayService(HttpClient http, IAuthTokenStore tokens)
     {
@@ -152,7 +153,30 @@ public sealed class HttpGatewayService : IHttpGatewayService
     public Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default) =>
         AuthenticateAsync(Post("api/v1/auth/register", request, Json.RegisterRequest), ct);
 
-    public Task LogoutAsync(CancellationToken ct = default) => _tokens.ClearAsync(ct);
+    public Task<AuthResponse> RefreshTokenAsync(string refreshToken, CancellationToken ct = default) =>
+        AuthenticateAsync(Post("api/v1/auth/refresh", new RefreshRequest { RefreshToken = refreshToken }, Json.RefreshRequest), ct);
+
+    public async Task LogoutAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            string? refreshToken = await _tokens.GetRefreshTokenAsync(ct);
+            if (!string.IsNullOrWhiteSpace(refreshToken))
+            {
+                using HttpResponseMessage response = await _http.SendAsync(
+                    Post("api/v1/auth/logout", new RefreshRequest { RefreshToken = refreshToken }, Json.RefreshRequest), ct);
+                response.Dispose();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ApiException)
+        {
+            // Best-effort: локальний вихід відбувається навіть без мережі чи при простроченому токені.
+        }
+        finally
+        {
+            await _tokens.ClearAsync(ct);
+        }
+    }
 
     public async Task<string?> GetProfileAddressAsync(CancellationToken ct = default)
     {
@@ -440,6 +464,11 @@ public sealed class HttpGatewayService : IHttpGatewayService
     {
         AuthResponse response = await SendAsync(request, Json.AuthResponse, ct);
         await _tokens.SetTokenAsync(response.Token, ct);
+        if (!string.IsNullOrWhiteSpace(response.RefreshToken))
+        {
+            await _tokens.SetRefreshTokenAsync(response.RefreshToken, ct);
+        }
+
         return response;
     }
 
@@ -463,16 +492,42 @@ public sealed class HttpGatewayService : IHttpGatewayService
 
     /// <summary>
     /// Надсилає запит і повертає лише успішну відповідь; усе інше перетворює на <see cref="ApiException"/>.
+    /// На 401 від не-auth ендпоінта один раз оновлює access-JWT за refresh-токеном (THR-02)
+    /// і повторює вихідний запит; після невдачі токени очищуються.
     /// Скасування через <paramref name="ct"/> не перехоплюється — це не помилка.
     /// </summary>
     private async Task<HttpResponseMessage> SendCoreAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        HttpResponseMessage response;
+        // Клонуємо заздалегідь: перша відправка володіє оригіналом і знищує його.
+        HttpRequestMessage? retry = IsAuthEndpoint(request.RequestUri)
+            ? null
+            : await CloneRequestAsync(request, ct);
+
+        HttpResponseMessage response = await SendOnceAsync(request, ct);
+        if (response.IsSuccessStatusCode || response.StatusCode != HttpStatusCode.Unauthorized
+            || retry is null)
+        {
+            retry?.Dispose();
+            return await EnsureSuccessAsync(response, ct);
+        }
+
+        response.Dispose();
+        if (!await TryRefreshAsync(ct))
+        {
+            retry.Dispose();
+            throw new ApiException(HttpStatusCode.Unauthorized, null, DefaultMessage(HttpStatusCode.Unauthorized));
+        }
+
+        return await EnsureSuccessAsync(await SendOnceAsync(retry, ct), ct);
+    }
+
+    private async Task<HttpResponseMessage> SendOnceAsync(HttpRequestMessage request, CancellationToken ct)
+    {
         try
         {
             using (request)
             {
-                response = await _http.SendAsync(request, ct);
+                return await _http.SendAsync(request, ct);
             }
         }
         catch (HttpRequestException ex)
@@ -484,7 +539,10 @@ public sealed class HttpGatewayService : IHttpGatewayService
             // HttpClient.Timeout сигналізує через TaskCanceledException без скасування ct.
             throw new ApiException(null, null, "Сервер не відповів вчасно.", ex);
         }
+    }
 
+    private async Task<HttpResponseMessage> EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    {
         if (response.IsSuccessStatusCode)
         {
             return response;
@@ -497,6 +555,61 @@ public sealed class HttpGatewayService : IHttpGatewayService
                 ? error.Message
                 : DefaultMessage(response.StatusCode);
             throw new ApiException(response.StatusCode, error, message);
+        }
+    }
+
+    // Шляхи запитів відносні ("api/v1/..."), тож шукаємо без початкового слеша.
+    private static bool IsAuthEndpoint(Uri? uri) =>
+        uri?.OriginalString.Contains("api/v1/auth/", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static async Task<HttpRequestMessage> CloneRequestAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        HttpRequestMessage clone = new(request.Method, request.RequestUri);
+        foreach (var header in request.Headers)
+        {
+            clone.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        if (request.Content is not null)
+        {
+            byte[] body = await request.Content.ReadAsByteArrayAsync(ct);
+            clone.Content = new ByteArrayContent(body);
+            foreach (var header in request.Content.Headers)
+            {
+                clone.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+        }
+
+        clone.Version = request.Version;
+        return clone;
+    }
+
+    private async Task<bool> TryRefreshAsync(CancellationToken ct)
+    {
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            string? refreshToken = await _tokens.GetRefreshTokenAsync(ct);
+            if (string.IsNullOrWhiteSpace(refreshToken))
+            {
+                return false;
+            }
+
+            try
+            {
+                await AuthenticateAsync(
+                    Post("api/v1/auth/refresh", new RefreshRequest { RefreshToken = refreshToken }, Json.RefreshRequest), ct);
+                return true;
+            }
+            catch (Exception ex) when (ex is ApiException or HttpRequestException or TaskCanceledException)
+            {
+                await _tokens.ClearAsync(ct);
+                return false;
+            }
+        }
+        finally
+        {
+            _refreshLock.Release();
         }
     }
 
@@ -524,6 +637,7 @@ public sealed class HttpGatewayService : IHttpGatewayService
         HttpStatusCode.Unauthorized => "Потрібно увійти в обліковий запис.",
         HttpStatusCode.Forbidden => "Недостатньо прав для цієї дії.",
         HttpStatusCode.NotFound => "Ресурс не знайдено.",
+        HttpStatusCode.TooManyRequests => "Забагато спроб. Спробуйте пізніше.",
         _ => $"Сервер повернув помилку {(int)status}."
     };
 }

@@ -163,7 +163,7 @@ Found:  "victim.user@example.com"
 ### Загроза THR-01: Перебір паролів та атака за часом відповіді (Timing Attack, межа TB-1)
 - **Сценарій з моделі загроз:** Зловмисник визначає існування облікового запису за різницею часу відповіді сервера: обчислення для існуючого користувача з хешем виконується довше, ніж швидкий вихід при відсутності email у БД.
 - **Як код протистоїть:**  
-  У [`AuthenticationService.cs`](./src/api/Services/AuthenticationService.cs) та [`AspNetPasswordHasher.cs`](./src/api/Services/AspNetPasswordHasher.cs) реалізовано вирівнювання часу обчислень через статичний `DummyHash`:
+  У [`AuthenticationService.cs`](./src/api/Services/AuthenticationService.cs) та [`SecurityService.cs`](./src/api/Services/SecurityService.cs) (`VerifyPassword`) реалізовано вирівнювання часу обчислень через статичний `DummyHash`:
   ```csharp
   // Якщо користувача з таким email немає, IPasswordHasher все одно обчислює
   // повну перевірку проти DummyHash (виконуючи еквівалентні раунди PBKDF2):

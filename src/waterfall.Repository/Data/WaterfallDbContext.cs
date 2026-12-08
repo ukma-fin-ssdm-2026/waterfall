@@ -25,6 +25,7 @@ public class WaterfallDbContext : DbContext
     public DbSet<SavedVacancyDB> SavedVacancies => Set<SavedVacancyDB>();
     public DbSet<UserDB> Users => Set<UserDB>();
     public DbSet<UserPersonalDataDB> UserPersonalData => Set<UserPersonalDataDB>();
+    public DbSet<UserSessionDB> UserSessions => Set<UserSessionDB>();
     public DbSet<GeoLocationCacheDB> GeoLocationCache => Set<GeoLocationCacheDB>();
     public DbSet<SiteSearchCacheDB> SiteSearchCache => Set<SiteSearchCacheDB>();
     public DbSet<SearchQueryDB> SearchQueries => Set<SearchQueryDB>();
@@ -96,6 +97,12 @@ public class WaterfallDbContext : DbContext
             .HasOne(p => p.User)
             .WithMany()
             .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<UserSessionDB>()
+            .HasOne(s => s.User)
+            .WithMany()
+            .HasForeignKey(s => s.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
         // Складений ключ (message_id, vacancy_id) не дає зберегти ту саму вакансію в одній відповіді двічі

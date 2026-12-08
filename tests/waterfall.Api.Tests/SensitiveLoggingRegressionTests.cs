@@ -55,7 +55,7 @@ public sealed class SensitiveLoggingRegressionTests
         var userRepo = new FakeUserRepository();
         var hasher = new FakePasswordHasher();
         var jwt = new FakeJwtTokenService();
-        var service = new AuthenticationService(userRepo, hasher, jwt, logger);
+        var service = new AuthenticationService(userRepo, new FakeUserSessionRepository(), hasher, jwt, logger);
 
         var request = new RegisterRequest
         {
@@ -110,7 +110,7 @@ public sealed class SensitiveLoggingRegressionTests
         var userRepo = new FakeUserRepository();
         var hasher = new FakePasswordHasher();
         var jwt = new FakeJwtTokenService();
-        var service = new AuthenticationService(userRepo, hasher, jwt, logger);
+        var service = new AuthenticationService(userRepo, new FakeUserSessionRepository(), hasher, jwt, logger);
 
         var existingUser = new UserDB
         {
@@ -148,7 +148,7 @@ public sealed class SensitiveLoggingRegressionTests
         var userRepo = new FakeUserRepository(); // Empty repo -> user is null -> login fails
         var hasher = new FakePasswordHasher();
         var jwt = new FakeJwtTokenService();
-        var service = new AuthenticationService(userRepo, hasher, jwt, logger);
+        var service = new AuthenticationService(userRepo, new FakeUserSessionRepository(), hasher, jwt, logger);
 
         var request = new LoginRequest
         {
@@ -215,6 +215,24 @@ public sealed class SensitiveLoggingRegressionTests
         public PasswordVerifyResult VerifyPassword(string? hashedPassword, string providedPassword) => PasswordVerifyResult.Success;
     }
 
+    private sealed class FakeUserSessionRepository : IUserSessionRepository
+    {
+        public Task<UserSessionDB> CreateAsync(UserSessionDB session, CancellationToken ct = default) =>
+            Task.FromResult(session);
+
+        public Task<UserSessionDB?> GetByTokenHashAsync(string tokenHash, CancellationToken ct = default) =>
+            Task.FromResult<UserSessionDB?>(null);
+
+        public Task<UserSessionDB> RotateAsync(UserSessionDB oldSession, UserSessionDB newSession, DateTimeOffset now, CancellationToken ct = default) =>
+            Task.FromResult(newSession);
+
+        public Task RevokeAsync(UserSessionDB session, DateTimeOffset now, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task RevokeAllForUserAsync(Guid userId, DateTimeOffset now, CancellationToken ct = default) =>
+            Task.CompletedTask;
+    }
+
     private sealed class FakeJwtTokenService : IJwtTokenService
     {
         public (string Token, DateTimeOffset ExpiresAt) Generate(Guid userId, string email, string role) =>
@@ -248,6 +266,12 @@ public sealed class SensitiveLoggingRegressionTests
                 ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15)
             });
         }
+
+        public Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task RevokeAsync(Guid userId, string refreshToken, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     #endregion

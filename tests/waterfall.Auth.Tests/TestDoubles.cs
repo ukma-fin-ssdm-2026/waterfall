@@ -46,8 +46,8 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.FromResult(user);
     }
 
-    public Task<UserDB?> GetByIdAsync(Guid id, CancellationToken ct = default)
-        => throw new NotSupportedException("GetByIdAsync не використовується цими тестами.");
+    public Task<UserDB?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
+        Task.FromResult(_users.Values.FirstOrDefault(u => u.Id == id));
 
     public Task<UserDB> CreateAsync(UserDB entity, CancellationToken ct = default)
     {
@@ -89,6 +89,48 @@ internal sealed class FakePasswordHasher : ISecurityService
     {
         VerifyCalls.Add((hashedPassword, providedPassword));
         return VerifyFunc(hashedPassword, providedPassword);
+    }
+}
+
+internal sealed class FakeUserSessionRepository : IUserSessionRepository
+{
+    public List<UserSessionDB> Sessions { get; } = [];
+    public List<UserSessionDB> Rotated { get; } = [];
+    public List<Guid> RevokedUsers { get; } = [];
+
+    public Task<UserSessionDB> CreateAsync(UserSessionDB session, CancellationToken ct = default)
+    {
+        Sessions.Add(session);
+        return Task.FromResult(session);
+    }
+
+    public Task<UserSessionDB?> GetByTokenHashAsync(string tokenHash, CancellationToken ct = default) =>
+        Task.FromResult(Sessions.FirstOrDefault(s => s.RefreshTokenHash == tokenHash));
+
+    public Task<UserSessionDB> RotateAsync(UserSessionDB oldSession, UserSessionDB newSession, DateTimeOffset now, CancellationToken ct = default)
+    {
+        oldSession.RevokedAt = now;
+        oldSession.ReplacedBySessionId = newSession.Id;
+        Sessions.Add(newSession);
+        Rotated.Add(oldSession);
+        return Task.FromResult(newSession);
+    }
+
+    public Task RevokeAsync(UserSessionDB session, DateTimeOffset now, CancellationToken ct = default)
+    {
+        session.RevokedAt = now;
+        return Task.CompletedTask;
+    }
+
+    public Task RevokeAllForUserAsync(Guid userId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        foreach (UserSessionDB session in Sessions.Where(s => s.UserId == userId && s.RevokedAt == null))
+        {
+            session.RevokedAt = now;
+        }
+
+        RevokedUsers.Add(userId);
+        return Task.CompletedTask;
     }
 }
 

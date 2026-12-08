@@ -45,4 +45,14 @@ public class UserDB
     /// Момент створення облікового запису (UTC).
     /// </summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Лічильник послідовних невдалих спроб входу (THR-01); скидається після успішного входу.
+    /// </summary>
+    public int FailedLoginAttempts { get; set; }
+
+    /// <summary>
+    /// Момент, до якого обліковий запис заблоковано (THR-01); null, коли блокування немає.
+    /// </summary>
+    public DateTimeOffset? LockedUntil { get; set; }
 }

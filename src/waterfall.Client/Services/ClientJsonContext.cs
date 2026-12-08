@@ -53,6 +53,7 @@ namespace Waterfall.Client.Services;
 [JsonSerializable(typeof(UpdateSavedNotesRequest))]
 [JsonSerializable(typeof(LoginRequest))]
 [JsonSerializable(typeof(RegisterRequest))]
+[JsonSerializable(typeof(RefreshRequest))]
 [JsonSerializable(typeof(AuthResponse))]
 [JsonSerializable(typeof(ApiErrorResponse))]
 [JsonSerializable(typeof(UserAddressDto))]

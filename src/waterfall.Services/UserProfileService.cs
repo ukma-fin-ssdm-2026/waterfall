@@ -13,17 +13,19 @@ namespace Waterfall.Services;
 public class UserProfileService : IUserProfileService
 {
     private readonly WaterfallDbContext _context;
+    private readonly IDataProtector _protector;
 
-    public UserProfileService(WaterfallDbContext context)
+    public UserProfileService(WaterfallDbContext context, IDataProtector protector)
     {
         _context = context;
+        _protector = protector;
     }
 
     public async Task<string?> GetUserAddressAsync(Guid userId, CancellationToken ct = default)
     {
         UserPersonalDataDB? data = await _context.UserPersonalData
             .FirstOrDefaultAsync(p => p.UserId == userId, ct);
-        return data?.Address;
+        return _protector.Unprotect(data?.Address);
     }
 
     public async Task SaveUserAddressAsync(Guid userId, string address, CancellationToken ct = default)
@@ -37,14 +39,14 @@ public class UserProfileService : IUserProfileService
             {
                 Id = Guid.NewGuid(),
                 UserId = userId,
-                Address = address.Trim(),
+                Address = _protector.Protect(address.Trim()),
                 UpdatedAt = DateTimeOffset.UtcNow
             };
             await _context.UserPersonalData.AddAsync(data, ct);
         }
         else
         {
-            data.Address = address.Trim();
+            data.Address = _protector.Protect(address.Trim());
             data.UpdatedAt = DateTimeOffset.UtcNow;
         }
 

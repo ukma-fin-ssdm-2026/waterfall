@@ -260,6 +260,54 @@ public class LoginViewModelTests
     }
 
     [Fact]
+    public async Task Restore_ExpiredAccessWithValidRefresh_RestoresSession()
+    {
+        InMemoryTokenStore tokens = new()
+        {
+            Token = Jwt($$"""{"sub":"u1","email":"kosta@ukma.edu.ua","role":"JobSeeker","exp":{{Unix(Now.AddMinutes(-5))}}}"""),
+            RefreshToken = "rt-1"
+        };
+        FakeGateway gateway = new() { TokenStore = tokens };
+        string freshJwt = Jwt($$"""{"sub":"u1","email":"kosta@ukma.edu.ua","role":"JobSeeker","exp":{{Unix(Now.AddMinutes(10))}}}""");
+        gateway.RefreshFunc = _ => new AuthResponse
+        {
+            Token = freshJwt,
+            ExpiresAt = Now.AddMinutes(10),
+            UserId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+            Email = "kosta@ukma.edu.ua",
+            Role = UserRole.JobSeeker,
+            RefreshToken = "rt-2",
+            RefreshExpiresAt = Now.AddDays(14)
+        };
+        LoginViewModel vm = new(gateway, tokens, _time);
+
+        await vm.RestoreSessionCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsLoggedIn);
+        Assert.Equal("rt-2", tokens.RefreshToken);
+        Assert.Equal(1, gateway.RefreshCalls);
+    }
+
+    [Fact]
+    public async Task Restore_ExpiredAccessWithFailingRefresh_LogsOut()
+    {
+        InMemoryTokenStore tokens = new()
+        {
+            Token = Jwt($$"""{"email":"a@b.c","role":"JobSeeker","exp":{{Unix(Now.AddMinutes(-5))}}}"""),
+            RefreshToken = "bad-rt"
+        };
+        FakeGateway gateway = new();
+        gateway.RefreshFunc = _ => throw new ApiException(System.Net.HttpStatusCode.Unauthorized, null, "bad");
+        LoginViewModel vm = new(gateway, tokens, _time);
+
+        await vm.RestoreSessionCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsLoggedOut);
+        Assert.Null(tokens.Token);
+        Assert.Equal(1, gateway.RefreshCalls);
+    }
+
+    [Fact]
     public async Task Submit_WhileRequestPending_DisablesSubmit()
     {
         // Поки сервер не відповів: кнопка недоступна (інакше користувач надіслав би дублікат запиту).
