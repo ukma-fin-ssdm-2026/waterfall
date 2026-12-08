@@ -169,7 +169,10 @@ public static class MauiProgram
         {
             if (handler.PlatformView is AndroidX.RecyclerView.Widget.RecyclerView rv)
             {
-                rv.SetItemViewCacheSize(12);
+                // Keep Android's small offscreen bound cache (2) so scrolled-off cards move into
+                // RecycledViewPool immediately and get reused for incoming cards instead of
+                // inflating ~16 fresh VacancyCard view trees per 20-card page.
+                rv.SetItemViewCacheSize(2);
                 rv.SetItemAnimator(null);
                 rv.OverScrollMode = Android.Views.OverScrollMode.Always;
             }
