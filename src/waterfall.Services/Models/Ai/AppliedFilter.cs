@@ -61,6 +61,25 @@ public sealed class AppliedFilter
     public IReadOnlyList<string>? Skills { get; set; }
 
     /// <summary>
+    /// Короткі пошукові запити-здогадки (назви посад, ключові слова), за якими збираються кандидати
+    /// в базі й на сайтах. Модель пропонує їх і для нечітких бажань («багато спілкування» — «менеджер з продажу», «рекрутер»).
+    /// </summary>
+    [JsonPropertyName("queries")]
+    public IReadOnlyList<string>? Queries { get; set; }
+
+    /// <summary>
+    /// Нечіткі вимоги, які не виразити фільтром («багато спілкування з людьми»); за ними модель відбирає кандидатів за описами.
+    /// </summary>
+    [JsonPropertyName("soft_criteria")]
+    public string? SoftCriteria { get; set; }
+
+    /// <summary>
+    /// Місто латиницею в позначенні адрес сайтів (kyiv, lviv) для живого пошуку; доповнює <see cref="Location"/>.
+    /// </summary>
+    [JsonPropertyName("city_slug")]
+    public string? CitySlug { get; set; }
+
+    /// <summary>
     /// Порожній фільтр (новий діалог без жодного критерію).
     /// </summary>
     public static AppliedFilter Empty => new();
@@ -77,7 +96,9 @@ public sealed class AppliedFilter
         && MinSalary is null
         && MaxSalary is null
         && string.IsNullOrWhiteSpace(Location)
-        && (Skills is null || Skills.Count == 0);
+        && (Skills is null || Skills.Count == 0)
+        && (Queries is null || Queries.Count == 0)
+        && string.IsNullOrWhiteSpace(SoftCriteria);
 
     /// <summary>
     /// Створити незалежну копію фільтра.
@@ -91,7 +112,10 @@ public sealed class AppliedFilter
         MinSalary = MinSalary,
         MaxSalary = MaxSalary,
         Location = Location,
-        Skills = Skills?.ToArray()
+        Skills = Skills?.ToArray(),
+        Queries = Queries?.ToArray(),
+        SoftCriteria = SoftCriteria,
+        CitySlug = CitySlug
     };
 
     /// <summary>

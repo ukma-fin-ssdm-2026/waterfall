@@ -138,9 +138,13 @@
                                            FontSize="14"
                                            LineBreakMode="WordWrap" />
 
-                                    <!-- Після завершення стрімінгу (та для статичних повідомлень) одноразово рендеримо Markdown -->
+                                    <!-- Після завершення стрімінгу (та для статичних повідомлень) одноразово рендеримо Markdown.
+                                         Не ховаємо цей Label через IsVisible: під час стрімінгу MarkdownText порожній, тож він і так нічого не займає.
+                                         Прихований TextBlock, що отримав FormattedText, запам'ятовує висоту рядка 0, і MAUI 10.0.0 на WinUI
+                                         потім зациклюється в FormattedStringExtensions.RecalculateSpanPositions (List<double> росте до
+                                         OutOfMemory — застосунок зависав і вилітав наприкінці кожної багаторядкової відповіді; у MAUI main
+                                         це виправлено перевіркою lineHeight <= 0) -->
                                     <Label FormattedText="{Binding MarkdownText, Converter={StaticResource MarkdownConverter}}"
-                                           IsVisible="{Binding IsNotStreaming}"
                                            LineBreakMode="WordWrap" />
 
                                     <!-- Оцінка релевантності вакансії з результату /analyze (FR-010) -->

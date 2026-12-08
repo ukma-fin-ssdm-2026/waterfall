@@ -3,6 +3,9 @@
 // AI: стартова сторінка fromPage, кілька значень фільтра Work.ua через «+» (issue #62, на прохання Дениса); перевірено: тести SiteSearchServiceTests, самоперевірка автора (§8)
 // AI: додаткові фільтри Djinni (english_level, company_type, domain, region, country) в адресі (issue #62); перевірено: тести SiteSearchServiceTests, самоперевірка автора (§8)
 // AI: Work.ua і Robota.ua через браузер автора (IBrowserFetcher) без robots.txt, адреси з фільтрами звірено в браузері 10.11.2026 (issue #62); перевірено: юніт-тести з підробленим браузером, самоперевірка автора (§8)
+// AI: пошук ШІ-консультанта стає в чергу за попереднім, а не отримує відмову (queueBehindActive) (issue #62); перевірено: тести SiteSearchServiceTests і SiteSearchLiveVacancySearchTests, живий прогін 08.12.2026, самоперевірка автора (§8)
+// AI: збій читання сайту не кешується як порожній результат, сайт позначається як збій (issue #62); перевірено: тести SiteSearchServiceTests, живий прогін 08.12.2026, самоперевірка автора (§8)
+// AI: вакансії вже завершених сайтів пакетного пошуку для ШІ-консультанта (issue #62); перевірено: тести SiteSearchServiceTests і SiteSearchLiveVacancySearchTests, живий прогін 08.12.2026, самоперевірка автора (§8)
 
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -28,11 +31,21 @@ public interface ISiteSearchService
     /// <summary>Стан пошуку; знайдені вакансії — коли він завершився. null — такого пошуку цього користувача немає.</summary>
     Task<SiteSearchStatusDto?> GetAsync(Guid id, Guid userId, CancellationToken ct = default);
 
-    /// <summary>Запускає одночасний пошук на кількох сайтах (1–4) з індивідуальними фільтрами кожного сайту.</summary>
-    MultiSiteSearchStart StartBatch(MultiSiteSearchRequest request, Guid userId);
+    /// <summary>
+    /// Запускає одночасний пошук на кількох сайтах (1–4) з індивідуальними фільтрами кожного сайту.
+    /// queueBehindActive — не відмовляти, якщо в користувача ще йде попередній пошук, а стати в чергу сайтів за ним
+    /// (ШІ-консультант: його пошук обмежено лімітом повідомлень, а попередній міг лишитися дочитуватися у фоні).
+    /// </summary>
+    MultiSiteSearchStart StartBatch(MultiSiteSearchRequest request, Guid userId, bool queueBehindActive = false);
 
     /// <summary>Агрегований стан і прогрес багатосайтового пошуку (плюс об'єднані вакансії після завершення).</summary>
     Task<MultiSiteSearchStatusDto?> GetBatchAsync(Guid id, Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Вакансії сайтів, які вже завершили пошук, навіть якщо інші ще працюють: ШІ-консультант не чекає
+    /// найповільнішого сайту, але й не викидає готове. Порожньо — якщо такого пошуку цього користувача немає.
+    /// </summary>
+    Task<IReadOnlyList<VacancyDto>> GetFinishedBatchVacanciesAsync(Guid id, Guid userId, CancellationToken ct = default);
 }
 
 public sealed record SiteSearchStart(SiteSearchStatusDto? Status, string? Rejection);
@@ -113,7 +126,7 @@ public sealed class SiteSearchService : ISiteSearchService, IDisposable
         return new SiteSearchStart(job.Snapshot(), null);
     }
 
-    public MultiSiteSearchStart StartBatch(MultiSiteSearchRequest request, Guid userId)
+    public MultiSiteSearchStart StartBatch(MultiSiteSearchRequest request, Guid userId, bool queueBehindActive = false)
     {
         DateTimeOffset now = _time.GetUtcNow();
         ForgetOldJobs(now);
@@ -141,7 +154,7 @@ public sealed class SiteSearchService : ISiteSearchService, IDisposable
             .Select(item => (item.Request, item.Job))
             .ToList();
 
-        if (uncached.Count > 0 && HasActiveJob(userId))
+        if (uncached.Count > 0 && !queueBehindActive && HasActiveJob(userId))
         {
             return new MultiSiteSearchStart(null, "Попередній пошук ще триває: дочекайтеся його завершення.");
         }
@@ -281,6 +294,17 @@ public sealed class SiteSearchService : ISiteSearchService, IDisposable
         }
 
         return status with { Vacancies = await LoadBatchVacanciesAsync(batch.Jobs, userId, ct) };
+    }
+
+    public async Task<IReadOnlyList<VacancyDto>> GetFinishedBatchVacanciesAsync(Guid id, Guid userId, CancellationToken ct = default)
+    {
+        if (!_batchJobs.TryGetValue(id, out BatchSearchJob? batch) || batch.UserId != userId)
+        {
+            return [];
+        }
+
+        // LoadBatchVacanciesAsync бере лише завершені сайти, тож незавершені просто пропускаються
+        return await LoadBatchVacanciesAsync(batch.Jobs, userId, ct);
     }
 
     private async Task<IReadOnlyList<VacancyDto>> LoadBatchVacanciesAsync(IReadOnlyList<SearchJob> jobs, Guid userId, CancellationToken ct)
@@ -481,14 +505,31 @@ public sealed class SiteSearchService : ISiteSearchService, IDisposable
                     _browserFetcher,
                     readJobPages: ReadsJobPages(request),
                     // Work.ua і Robota.ua обходимо браузером без robots.txt (рішення команди, 10.11.2026)
-                    followRobotsTxt: job.Source is JobSource.Djinni or JobSource.Dou);
+                    followRobotsTxt: job.Source is JobSource.Djinni or JobSource.Dou,
+                    maxJobPages: request.MaxJobPages);
                 List<RawVacancy> raw = WithRequestedCategory(await crawler.CrawlAsync(_stopping, job.Progress), request);
 
                 await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<IVacancyIngestionService>().ProcessRawVacanciesAsync(raw, _stopping);
 
                 List<string> ids = raw.Select(item => item.Id?.Trim()).OfType<string>().Where(id => id.Length > 0).Distinct().ToList();
+                if (crawler.LastCrawlIncomplete && ids.Count == 0)
+                {
+                    // Сайт не відкрився (браузер, Cloudflare, мережа): це збій, а не «нічого не знайдено».
+                    // Без кешу: інакше такий самий пошук 3 години віддавав би 0, не звертаючись до сайту
+                    _logger.LogWarning("Пошук на {Source}: сайт не вдалося прочитати, результат не кешуємо.", job.Source);
+                    job.Fail("Сайт зараз не відкрився. Спробуйте пізніше.");
+                    return;
+                }
+
                 job.Complete(ids, ids.Count);
+                if (crawler.LastCrawlIncomplete)
+                {
+                    // Частина сторінок списку не відкрилася: показуємо знайдене, але не кешуємо неповний результат
+                    _logger.LogWarning("Пошук на {Source}: прочитано не всі сторінки, знайдено {Count}; результат не кешуємо.", job.Source, ids.Count);
+                    return;
+                }
+
                 DateTimeOffset cachedAt = _time.GetUtcNow();
                 _cache[job.Key] = (cachedAt, ids);
                 await SaveToDbCacheAsync(scope.ServiceProvider, job.Key, ids, cachedAt, _stopping);
@@ -580,7 +621,8 @@ public sealed class SiteSearchService : ISiteSearchService, IDisposable
         PagesFor(request),
         request.FromPage,
         // Швидкий результат без описів не має підміняти повний (і навпаки)
-        ReadsJobPages(request));
+        ReadsJobPages(request),
+        request.MaxJobPages);
 
     private void ForgetOldJobs(DateTimeOffset now)
     {

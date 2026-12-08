@@ -68,6 +68,21 @@ public class DouPageTests
         Assert.Equal("Київ", job.Location);
     }
 
+    // Справжній заголовок зі стрічки: кома в назві компанії, а частина після неї починається з цифри
+    [Theory]
+    [InlineData("DevOps Engineer в Азов, 1-ий корпус НГУ, Київ", null, "1-ий корпус НГУ, Київ")]
+    [InlineData("QA в Acme, 2 офіси, віддалено", null, "2 офіси, віддалено")]
+    [InlineData("QA в Acme, до 60 000 грн, Київ", "до 60 000 грн", "Київ")]
+    [InlineData("QA в Acme, $1500 – $2000, Київ", "$1500 – $2000", "Київ")]
+    public void ParseListPage_TakesOnlyAmountsAsSalary(string title, string? salary, string? location)
+    {
+        string item = $"<item><title>{title}</title><link>https://jobs.dou.ua/companies/x/vacancies/1/</link></item>";
+
+        RawVacancy job = Assert.Single(Dou.ParseListPage(Feed(item)));
+
+        Assert.Equal((salary, location), (job.Salary, job.Location));
+    }
+
     [Theory]
     [InlineData("<item><title>Без компанії</title><link>https://jobs.dou.ua/companies/x/vacancies/1/</link></item>", "Без компанії", null)]
     [InlineData("<item><title>QA в Acme</title><link>https://jobs.dou.ua/companies/x/vacancies/1/</link><pubDate>вчора</pubDate></item>", "QA", "Acme")]

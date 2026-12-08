@@ -604,6 +604,48 @@ public sealed class AIConsultantControllerTests
     }
 
     /// <summary>
+    /// Коли в базі замало вакансій, консультант шукає на сайтах: після meta йдуть події status з прогресом,
+    /// а vacancies — лише раз, уже з тим, що знайдено (а не порожній перелік одразу після meta).
+    /// </summary>
+    [Fact]
+    public async Task SendMessage_LiveSearch_StreamsStatusThenVacancies()
+    {
+        // Arrange
+        StubConsultantService service = new()
+        {
+            Turn = new AIConsultantTurn
+            {
+                SessionId = Guid.Parse("11111111-2222-3333-4444-555555555555"),
+                Filter = new AppliedFilter { Queries = ["водій"] },
+                PendingLiveSearch = new LiveSearchPlan([JobSource.WorkUa], "водій", false, null, "lviv", 1)
+            },
+            StreamItems =
+            [
+                new AIConsultantStatus("У базі замало підходящих вакансій — шукаю «водій» на сайтах: Work.ua…"),
+                new AIConsultantStatus("На сайтах знайдено вакансій: 1."),
+                new AIConsultantVacancies([CreateVacancy("Водій категорії C")], true, Array.Empty<string>(), null),
+                new AIConsultantDelta("Знайшов вакансію."),
+                new AIConsultantCompleted(7)
+            ]
+        };
+        await using ApiHost host = await ApiHost.StartAsync(service);
+
+        // Act
+        HttpResponseMessage response = await host.Client.SendAsync(
+            SendMessageRequest(SeekerId, "JobSeeker", new { text = "робота водієм у Львові" }));
+        List<(string Event, string Data)> events = await ReadEventsAsync(response);
+
+        // Assert
+        Assert.Equal(["meta", "status", "status", "vacancies", "delta", "done"], events.Select(e => e.Event));
+        Assert.Equal(
+            "На сайтах знайдено вакансій: 1.",
+            Parse(events[2].Data).GetProperty("text").GetString());
+        JsonElement vacancies = Parse(events[3].Data);
+        Assert.Equal("Водій категорії C", vacancies.GetProperty("items")[0].GetProperty("title").GetString());
+        Assert.True(vacancies.GetProperty("exact").GetBoolean());
+    }
+
+    /// <summary>
     /// Мінімальний хост із справжнім контролером, справжньою політикою rate limiting і підміненою
     /// автентифікацією (заголовки <c>X-Test-User</c> / <c>X-Test-Role</c>), щоб LLM не викликалася.
     /// </summary>

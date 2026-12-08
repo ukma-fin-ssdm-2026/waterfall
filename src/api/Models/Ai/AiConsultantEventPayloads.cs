@@ -29,6 +29,9 @@ public static class AiConsultantEventNames
 
     /// <summary>Термінальна помилка після початку стрімінгу.</summary>
     public const string Error = "error";
+
+    /// <summary>Що консультант робить зараз (пошук на сайтах, відбір); клієнт може показати це замість індикатора.</summary>
+    public const string Status = "status";
 }
 
 /// <summary>
@@ -153,4 +156,15 @@ public sealed record StreamErrorEventPayload
     /// <summary>Текст помилки для користувача.</summary>
     [JsonPropertyName("message")]
     public string Message { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Дані події <c>status</c>: короткий опис поточного кроку («Шукаю на сайтах: Djinni — готово (12)…»).
+/// Старі клієнти пропускають невідомі події, тож вона нічого не ламає.
+/// </summary>
+public sealed record StatusEventPayload
+{
+    /// <summary>Текст для користувача.</summary>
+    [JsonPropertyName("text")]
+    public string Text { get; init; } = string.Empty;
 }

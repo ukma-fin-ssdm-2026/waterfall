@@ -1,4 +1,5 @@
 // AI: тести нормалізації та збереження вакансій (issue #62), регресійні тести з челенджу «Зламай, потім відлагодь» (Lab 06); перевірено: запуск dotnet test, тести падають з внесеними помилками, самоперевірка автора (§8)
+// AI: тест скидання кешу каталогу після збереження (issue #62); перевірено: dotnet test, тест падає без скидання, самоперевірка автора (§8)
 
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ using Waterfall.Repository.Entities;
 using Waterfall.Repository.Repositories;
 using Waterfall.Services;
 using Waterfall.Services.Interfaces;
+using Waterfall.Services.Models.Common;
 using Waterfall.Services.Models.Vacancies;
 
 namespace Waterfall.Ingestion.Tests;
@@ -53,6 +55,78 @@ public class VacancyIngestionServiceTests
     }
 
 
+    // Казуси з перевірки евристик на реалістичних рядках (грудень 2026)
+    [Theory]
+    [InlineData("від 20 000 грн, бонуси за домовленістю", 20000, null, "UAH")] // «до» всередині «домовленістю»
+    [InlineData("25000 грн + доплати", 25000, 25000, "UAH")]
+    [InlineData("20 000 грн + премії до 5 000", 20000, 20000, "UAH")]
+    [InlineData("до 30 000 грн + 5% від продажів", null, 30000, "UAH")]
+    [InlineData("до 30 000 грн, 5% від продажів", null, 30000, "UAH")]
+    [InlineData("15000 грн, оплата 2 рази на місяць", 15000, 15000, "UAH")]
+    [InlineData("від 40 000 грн доходу", 40000, null, "UAH")]
+    [InlineData("$3k-4k", 3000, 4000, "USD")]
+    [InlineData("3,5–4,5 тис. $", 3500, 4500, "USD")]
+    [InlineData("до 50к грн", null, 50000, "UAH")]
+    [InlineData("$4,500", 4500, 4500, "USD")]
+    [InlineData("$1000 або 41 000 грн", 1000, 1000, "USD")]
+    [InlineData("41 000 грн або $1000", 41000, 41000, "UAH")]
+    [InlineData("1500-2000 $ (60 000–80 000 грн)", 1500, 2000, "USD")]
+    [InlineData("від 1 000 € до 2000 €", 1000, 2000, "EUR")]
+    [InlineData("45000грн", 45000, 45000, "UAH")]
+    [InlineData("1 500 грн/зміна", null, null, "UAH")]
+    [InlineData("1200 грн за зміну", null, null, "UAH")]
+    [InlineData("250 грн за годину", null, null, "UAH")]
+    [InlineData("100 грн/година", null, null, "UAH")]
+    [InlineData("$25 per hour", null, null, "USD")]
+    public void ParseSalary_HandlesBonusesThousandsAndRates(string salary, int? min, int? max, string currency)
+    {
+        (decimal? actualMin, decimal? actualMax, string actualCurrency) = VacancyIngestionService.ParseSalary(salary, "UAH");
+
+        Assert.Equal((min, max, currency), ((int?)actualMin, (int?)actualMax, actualCurrency));
+    }
+
+    [Theory]
+    [InlineData("позавчора", 2 * 24 * 60)]                // містить «вчора»
+    [InlineData("тиждень тому", 7 * 24 * 60)]            // без числа — одна одиниця
+    [InlineData("годину тому", 60)]
+    [InlineData("хвилину тому", 1)]
+    [InlineData("4 дні тому", 4 * 24 * 60)]
+    [InlineData("2 days ago", 2 * 24 * 60)]
+    [InlineData("an hour ago", 60)]
+    [InlineData("yesterday", 24 * 60)]
+    [InlineData("today", 0)]
+    [InlineData("10 хвилин", 0)]                         // без «тому» це не дата
+    public void ParsePublishedAt_ReadsRelativeDatesWithoutNumbersAndInEnglish(string posted, int minutesAgo)
+    {
+        Assert.Equal(Now.AddMinutes(-minutesAgo), VacancyIngestionService.ParsePublishedAt(posted, Now));
+    }
+
+    [Theory]
+    [InlineData("8.10.2026", 2026, 10, 8)]               // день першим і з однією цифрою, а не 10 серпня
+    [InlineData("5/10/2026", 2026, 10, 5)]
+    [InlineData("04 жовтня 2026", 2026, 10, 4)]          // так дату пише robota.ua
+    [InlineData("27 вересня", 2026, 9, 27)]              // без року — цей рік
+    [InlineData("28 грудня", 2025, 12, 28)]              // без року й «з майбутнього» — минулий рік
+    public void ParsePublishedAt_ReadsDayFirstAndMonthNames(string posted, int year, int month, int day)
+    {
+        Assert.Equal(new DateTimeOffset(year, month, day, 0, 0, 0, TimeSpan.Zero), VacancyIngestionService.ParsePublishedAt(posted, Now));
+    }
+
+    [Theory]
+    [InlineData("2 роки тому", 24)]
+    [InlineData("1 рік тому", 12)]
+    [InlineData("2 місяці тому", 2)]
+    public void ParsePublishedAt_ReadsMonthsAndYears(string posted, int monthsAgo)
+    {
+        Assert.Equal(Now.AddMonths(-monthsAgo), VacancyIngestionService.ParsePublishedAt(posted, Now));
+    }
+
+    [Fact]
+    public void ParsePublishedAt_TooManyYearsAgo_FallsBackToNow()
+    {
+        Assert.Equal(Now, VacancyIngestionService.ParsePublishedAt("9000 років тому", Now));
+    }
+
     [Fact]
     public void ParsePublishedAt_ReadsMonths()
     {
@@ -82,6 +156,19 @@ public class VacancyIngestionServiceTests
         string html = "<p>Шукаємо&nbsp;розробника</p><script>alert('x')</script><ul><li>C#</li><li>SQL</li></ul>";
 
         Assert.Equal("Шукаємо розробника\nC#\nSQL", VacancyIngestionService.CleanText(html));
+    }
+
+    // Так приходять тексти з Djinni та Robota.ua, набрані роботодавцем без Unicode-апострофа
+    [Theory]
+    [InlineData("Обов?язки: дзвінки", "Обов’язки: дзвінки")]
+    [InlineData("Інтерв?ю з рекрутером, кар?єрне зростання", "Інтерв’ю з рекрутером, кар’єрне зростання")]
+    [InlineData("Кам?янське", "Кам’янське")]
+    [InlineData("Готові? Ясно, що так", "Готові? Ясно, що так")]
+    [InlineData("Що?Як?", "Що?Як?")]
+    [InlineData("C#?юніт", "C#?юніт")]
+    public void CleanText_RestoresOnlyLostApostrophes(string text, string expected)
+    {
+        Assert.Equal(expected, VacancyIngestionService.CleanText(text));
     }
 
     [Fact]
@@ -415,11 +502,59 @@ public class VacancyIngestionServiceTests
         Assert.DoesNotContain("alert", lead.Description);
     }
 
-    private static async Task<IngestionResult> ProcessAsync(DbContextOptions<WaterfallDbContext> options, List<RawVacancy> rawItems)
+    [Fact]
+    public async Task SavedVacancies_ResetCatalogCache_SoSearchSeesThemAtOnce()
+    {
+        // Живий прогін 08.12.2026: пошук на сайтах зберіг 17 водіїв, а ШІ-консультант і далі отримував
+        // із кешу каталогу порожню сторінку, закешовану до пошуку
+        using SqliteConnection connection = new("DataSource=:memory:");
+        connection.Open();
+        DbContextOptions<WaterfallDbContext> options = new DbContextOptionsBuilder<WaterfallDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        using (WaterfallDbContext db = new(options))
+        {
+            db.Database.EnsureCreated();
+        }
+
+        CountingCache cache = new();
+        List<RawVacancy> rawItems = JobParserService.ParseDump(File.ReadAllText(SampleDumpPath()));
+
+        await ProcessAsync(options, rawItems, cache);
+        Assert.Equal(1, cache.InvalidateCatalogCalls);
+
+        // Нічого не збережено (усі записи биті) — кеш лишається
+        await ProcessAsync(options, [new RawVacancy { Source = JobSource.Djinni, Id = "broken" }], cache);
+        Assert.Equal(1, cache.InvalidateCatalogCalls);
+    }
+
+    private static async Task<IngestionResult> ProcessAsync(
+        DbContextOptions<WaterfallDbContext> options,
+        List<RawVacancy> rawItems,
+        IVacancyCacheService? cache = null)
     {
         await using WaterfallDbContext db = new(options);
-        VacancyIngestionService service = new(new EfVacancyRepository(db), NullLogger<VacancyIngestionService>.Instance);
+        VacancyIngestionService service = new(new EfVacancyRepository(db), NullLogger<VacancyIngestionService>.Instance, cache);
         return await service.ProcessRawVacanciesAsync(rawItems);
+    }
+
+    private sealed class CountingCache : IVacancyCacheService
+    {
+        public int InvalidateCatalogCalls { get; private set; }
+        public DateTimeOffset? LastCatalogRefreshedAt => null;
+        public Task<PagedResult<VacancyDto>?> GetPagedVacanciesAsync(VacancyFilterParameters filter, CancellationToken ct = default) => Task.FromResult<PagedResult<VacancyDto>?>(null);
+        public Task SetPagedVacanciesAsync(VacancyFilterParameters filter, PagedResult<VacancyDto> result, TimeSpan? ttl = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<VacancyDto?> GetVacancyByIdAsync(Guid id, CancellationToken ct = default) => Task.FromResult<VacancyDto?>(null);
+        public Task SetVacancyByIdAsync(Guid id, VacancyDto vacancy, TimeSpan? ttl = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task InvalidateVacancyAsync(Guid id, CancellationToken ct = default) => Task.CompletedTask;
+        public PagedResult<VacancyDto>? GetStaleCatalog() => null;
+        public (long Hits, long Misses) GetMetrics() => (0, 0);
+
+        public Task InvalidateCatalogAsync(CancellationToken ct = default)
+        {
+            InvalidateCatalogCalls++;
+            return Task.CompletedTask;
+        }
     }
 
     private static List<VacancyDB> LoadVacancies(DbContextOptions<WaterfallDbContext> options)
