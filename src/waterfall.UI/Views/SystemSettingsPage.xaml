@@ -327,7 +327,7 @@
                             </Border>
                         </VerticalStackLayout>
 
-                        <Label Text="Підтримує OpenRouter, OpenAI, Groq та локальний Ollama. Ключ зберігається у захищеному сховищі пристрою."
+                        <Label Text="Підтримує OpenRouter, OpenAI, Groq та локальний Ollama (на Android — localhost/10.0.2.2 або HTTPS). Ключ зберігається у захищеному сховищі пристрою."
                                FontSize="11.5"
                                TextColor="{DynamicResource TextMuted}"
                                LineBreakMode="WordWrap" />

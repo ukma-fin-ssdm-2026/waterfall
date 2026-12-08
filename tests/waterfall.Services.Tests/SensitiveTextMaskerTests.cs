@@ -1,6 +1,6 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
-using Waterfall.Services.Common;
+using Waterfall.Repository.Helpers;
 
 namespace Waterfall.Services.Tests;
 

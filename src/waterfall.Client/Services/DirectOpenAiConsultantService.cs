@@ -118,10 +118,13 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         EnsureReady(apiKey);
         ResetProviderCapabilitiesIfConfigChanged();
 
+        // THR-06: маскуємо email та номери телефонів перед відправленням зовнішньому LLM.
+        string maskedText = SensitiveTextMasker.Mask(text);
+
         bool canUseTools = _toolsSupported && _localVacancies is not null;
         if (!canUseTools)
         {
-            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct).ConfigureAwait(false))
+            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(maskedText, apiKey, ct).ConfigureAwait(false))
             {
                 yield return fallbackEvent;
             }
@@ -129,7 +132,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             yield break;
         }
 
-        List<OpenAiChatMessage> pendingTurn = [new OpenAiChatMessage { Role = "user", Content = text }];
+        List<OpenAiChatMessage> pendingTurn = [new OpenAiChatMessage { Role = "user", Content = maskedText }];
         bool fellBackToPlainChat = false;
 
         for (int round = 0; round <= MaxToolRounds; round++)
@@ -218,7 +221,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
 
         if (fellBackToPlainChat)
         {
-            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(text, apiKey, ct).ConfigureAwait(false))
+            await foreach (AiStreamEvent fallbackEvent in SendWithoutToolsAsync(maskedText, apiKey, ct).ConfigureAwait(false))
             {
                 yield return fallbackEvent;
             }

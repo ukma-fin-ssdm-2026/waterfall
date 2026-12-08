@@ -102,10 +102,11 @@ dotnet run --project src/api -p:TargetFrameworks=net10.0 --framework net10.0
 
 Проєкти `waterfall.Services` і `waterfall.Repository` на Windows збираються ще й під Android, iOS і MAUI. Без встановлених навантажень MAUI звичайний `dotnet run --project src/api` завершується помилкою `NETSDK1147`, а параметри вище обмежують збірку платформою `net10.0`, як у CI на Linux. Під час першого запуску API створює файл SQLite `src/api/waterfall.db` і заповнює його демонстраційними даними.
 
-Ще дві умови запуску з'явилися після PR #67 з автентифікацією:
+Обов'язкові умови локального запуску API:
 
 - **Ключ JWT.** Без `Jwt:Key` довжиною щонайменше 32 символи застосунок не стартує. Задайте його змінною середовища `Jwt__Key` або через `dotnet user-secrets`, як описано в [README](../../README.md).
-- **Стара база.** Якщо `src/api/waterfall.db` створено до PR #67, видаліть її. Схема створюється через `EnsureCreated`, яка не додає нових таблиць у наявну базу, тож без таблиці `Users` застосунок падає під час запуску.
+- **Ключ шифрування ПД (SEC-001).** Без `Security:EncryptionKey` (рівно 32 байти у форматі base64) застосунок не стартує (`AesDataProtector`). Задайте через `Security__EncryptionKey` або `dotnet user-secrets` (див. [README](../../README.md)).
+- **Схема бази даних.** Міграції EF Core (`MigrateAsync`) застосовуються автоматично під час запуску API й оновлюють наявний `src/api/waterfall.db` без потреби видаляти базу вручну.
 
 Swagger UI: http://localhost:3000/api-docs. У кожній кінцевій точці натисніть **Try it out**, введіть дані з таблиці й порівняйте отриманий статус з очікуваним.
 

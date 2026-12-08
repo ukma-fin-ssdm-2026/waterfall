@@ -11,8 +11,8 @@ namespace Waterfall.Client.Services;
 public sealed class AuthHeaderHandler : DelegatingHandler
 {
     /// <summary>
-    /// Опція запиту, що вимикає додавання Bearer-токена (наприклад, для перевірки /health/live
-    /// на сторонній кандидатній адресі сервера, щоб не розкривати токен поточного сервера).
+    /// Опція запиту, що вимикає додавання Bearer-токена (наприклад, для перевірки доступності
+    /// GET api/v1/vacancies?page=1&amp;pageSize=1 на сторонній кандидатній адресі сервера, щоб не розкривати токен поточного сервера).
     /// </summary>
     public static readonly HttpRequestOptionsKey<bool> SkipAuthOptionKey = new("Waterfall.SkipAuth");
 

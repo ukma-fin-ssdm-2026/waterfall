@@ -14,6 +14,7 @@ using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
 using Waterfall.Client.ViewModels;
 using Waterfall.Repository.Entities;
+using Waterfall.Repository.Helpers;
 using Xunit;
 
 namespace Waterfall.Client.Tests;
@@ -1092,6 +1093,86 @@ public class OfflineModeAndByokAiTests
         Assert.Equal("system", roles[0]);
         Assert.Equal("user", roles[1]);
         Assert.True(roles.Count <= 26);
+    }
+
+    [Fact]
+    public async Task DirectOpenAiConsultantService_SendMessage_MasksEmailAndPhoneBeforeCallingExternalProvider()
+    {
+        RecordingHandler handler = new()
+        {
+            NextResponse = () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Готово.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                    "data: [DONE]\n\n",
+                    Encoding.UTF8,
+                    "text/event-stream")
+            }
+        };
+        InMemoryLocalAiConfigStore config = new();
+        await config.SaveAsync("https://openrouter.ai/api/v1", "openai/gpt-6-luna", "sk-live");
+        InMemoryLocalVacancies localVacancies = new([]);
+        using HttpClient http = new(handler);
+
+        const string promptWithPii = "Шукаю .NET 1000-2000 USD, пиши на olena.dev@example.com або +380 (67) 123-45-67";
+
+        // 1. Tool-enabled path.
+        DirectOpenAiConsultantService toolService = new(http, config, localVacancies);
+        await foreach (AiStreamEvent _ in toolService.SendMessageAsync(promptWithPii)) { }
+
+        // 2. Plain path (no local vacancy store -> SendWithoutToolsAsync).
+        DirectOpenAiConsultantService plainService = new(http, config);
+        await foreach (AiStreamEvent _ in plainService.SendMessageAsync(promptWithPii)) { }
+
+        Assert.Equal(2, handler.Requests.Count);
+        foreach (RecordingHandler.RecordedRequest req in handler.Requests)
+        {
+            Assert.NotNull(req.Body);
+            Assert.DoesNotContain("olena.dev@example.com", req.Body!);
+            Assert.DoesNotContain("123-45-67", req.Body!);
+
+            using JsonDocument doc = JsonDocument.Parse(req.Body!);
+            string userContent = doc.RootElement
+                .GetProperty("messages")
+                .EnumerateArray()
+                .Single(m => m.GetProperty("role").GetString() == "user")
+                .GetProperty("content")
+                .GetString()!;
+
+            Assert.DoesNotContain("olena.dev@example.com", userContent);
+            Assert.DoesNotContain("123-45-67", userContent);
+            Assert.Contains(SensitiveTextMasker.EmailPlaceholder, userContent);
+            Assert.Contains(SensitiveTextMasker.PhonePlaceholder, userContent);
+            Assert.Contains("1000-2000 USD", userContent);
+        }
+    }
+
+    [Fact]
+    public async Task VacancySyncService_WhenOfflineModeEnabled_SkipsGatewayCallAndReturnsOfflineResult()
+    {
+        RecordingHandler handler = new();
+        InMemoryApiEndpointStore store = new(new Uri("http://localhost:3000"));
+        store.SetOfflineMode(true);
+
+        ServiceCollection services = new();
+        services.AddWaterfallClient<InMemoryTokenStore>(store);
+        services.ConfigureAll<HttpClientFactoryOptions>(o =>
+            o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = handler));
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        IHttpGatewayService gateway = provider.GetRequiredService<IHttpGatewayService>();
+        InMemoryTokenStore tokenStore = new();
+        await tokenStore.SetTokenAsync("valid-jwt");
+        InMemoryLocalVacancies localStore = new([new VacancyDto { Id = Guid.NewGuid(), Title = "QA", Company = "Local" }]);
+
+        using VacancySyncService sync = new(gateway, localStore, tokenStore: tokenStore, endpoints: store);
+        VacancySyncResult result = await sync.SyncWithServerAsync(fullSync: true);
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.IsUnauthorized);
+        Assert.Equal(1, result.TotalLocalVacancies);
+        Assert.Contains("офлайн-режим", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(handler.Requests);
     }
 
     private sealed class ThrowingHandler(Func<Exception> exceptionFactory) : HttpMessageHandler
