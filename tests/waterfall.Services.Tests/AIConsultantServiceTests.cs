@@ -246,18 +246,34 @@ public sealed class AIConsultantServiceTests
     }
 
     [Fact]
-    public async Task PrepareAsync_UnparsableStructuredOutput_BecomesLlmUnavailable()
+    public async Task PrepareAsync_TextInsteadOfJson_KeepsTheDialogueFilter_InsteadOfLlmUnavailable()
     {
-        // Arrange
+        // Живий прогін 08.12.2026: на «ти дурак?» після «кухар у Львові» модель витягу відповіла текстом,
+        // і користувач отримав хибне «ШІ-консультант тимчасово недоступний» (503)
+        _catalog.Vacancies.Add(CreateVacancy("Python Developer"));
+        _llm.Extract.Respond("{\"search\":\"python\"}");
+        _llm.Extract.Respond("Ні, я не дурний. Давайте знайдемо вам роботу.");
+        AIConsultantService service = CreateService();
+
+        AIConsultantTurn first = await service.PrepareAsync(_userId, null, "шукаю python");
+        AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "ти дурак?");
+
+        Assert.Equal(first.SessionId, second.SessionId);
+        Assert.Equal("python", second.Filter.Search);
+        Assert.Single(second.Vacancies);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_TextInsteadOfJson_InANewDialogue_ShowsNoVacancies()
+    {
+        _catalog.Vacancies.Add(CreateVacancy("Python Developer"));
         _llm.Extract.Respond("це не JSON");
         AIConsultantService service = CreateService();
 
-        // Act
-        Task<AIConsultantTurn> action = service.PrepareAsync(_userId, null, "шукаю python");
+        AIConsultantTurn turn = await service.PrepareAsync(_userId, null, "ти дурак?");
 
-        // Assert
-        LlmUnavailableException exception = await Assert.ThrowsAsync<LlmUnavailableException>(() => action);
-        Assert.Equal(LlmFailureKind.ServerError, exception.Kind);
+        Assert.True(turn.Filter.IsEmpty);
+        Assert.Empty(turn.Vacancies);
     }
 
     [Fact]
@@ -477,6 +493,26 @@ public sealed class AIConsultantServiceTests
         Assert.True(turn.Exact);
         Assert.Empty(turn.Relaxed);
         Assert.Null(turn.Disclaimer);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_GreetingWithoutCriteria_ShowsNoVacancies_AndAsksWhatToSearch()
+    {
+        // Живий прогін 08.12.2026: на «Привіт, що ти вмієш?» консультант додавав п'ять найсвіжіших випадкових вакансій
+        _catalog.Vacancies.Add(CreateVacancy("Python Developer"));
+        _llm.Extract.Respond("{}");
+        _llm.Chat.Stream("Я допомагаю знайти роботу. Яку посаду шукаєте?");
+        AIConsultantService service = CreateService();
+
+        AIConsultantTurn turn = await service.PrepareAsync(_userId, null, "Привіт, що ти вмієш?");
+        await foreach (AIConsultantStreamItem _ in service.StreamAnswerAsync(turn))
+        {
+        }
+
+        Assert.Empty(turn.Vacancies);
+        Assert.True(turn.Exact);
+        Assert.Empty(_catalog.Queries);
+        Assert.Contains("користувач ще не сказав, яку роботу шукає", Texts(_llm.Chat.Calls[0].Messages), StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -233,8 +233,10 @@ public sealed class AIConsultantService : IAIConsultantService
             throw new ChatSessionNotFoundException(session.Id);
         }
 
-        // Кандидати з бази: фільтр діалогу й кожен пошуковий запит-здогадка (дешево, без LLM)
-        List<VacancyDto> candidates = await CollectCandidatesAsync(filter, ct);
+        // Кандидати з бази: фільтр діалогу й кожен пошуковий запит-здогадка (дешево, без LLM).
+        // Без жодного критерію («привіт», «що ти вмієш?») вакансій не показуємо: п'ять найсвіжіших
+        // випадкових вакансій на привітання лише збивали з пантелику — модель спитає, що людина шукає
+        List<VacancyDto> candidates = filter.IsEmpty ? [] : await CollectCandidatesAsync(filter, ct);
 
         // Чи йти на сайти, вирішує кількість саме доречних вакансій, а не знайдених за словами:
         // п'ять випадкових збігів на «водій у Львові» — не привід не шукати далі. Тож спершу відбір моделлю
@@ -421,13 +423,11 @@ public sealed class AIConsultantService : IAIConsultantService
         }
         catch (Exception exception)
         {
-            // Провайдер відповів, але структурований результат не розпізнано. Для користувача це та сама
-            // відмова ШІ (звичайний пошук лишається доступним), тож віддаємо 503, а не 500 (REL-003)
-            _logger.LogWarning(exception, "Витяг фільтра ШІ-консультанта завершився помилкою");
-            throw new LlmUnavailableException(
-                LlmFailureKind.ServerError,
-                "Не вдалося розпізнати структурований фільтр у відповіді LLM.",
-                exception);
+            // Провайдер відповів, але не JSON: на репліку не про роботу («ти дурак?» посеред діалогу) модель
+            // інколи просто відповідає текстом. ШІ працює, тож це не відмова (раніше — хибне «ШІ недоступний», 503):
+            // нових критеріїв немає, лишаємо фільтр діалогу, а відповідь напише модель ролі Chat
+            _logger.LogWarning(exception, "Витяг фільтра ШІ-консультанта не дав JSON; лишаємо попередній фільтр діалогу");
+            extraction = null;
         }
 
         if (extraction is null)
@@ -1312,6 +1312,14 @@ public sealed class AIConsultantService : IAIConsultantService
         }
 
         builder.AppendLine();
+
+        if (outcome.Vacancies.Count == 0 && filter.IsEmpty)
+        {
+            // Не «нічого не знайдено»: пошуку ще не було, бо користувач не сказав, що шукає
+            builder.AppendLine("Вакансії з каталогу: не шукали — користувач ще не сказав, яку роботу шукає. "
+                + "Відповідай на його репліку коротко й спитай про посаду чи сферу, місто або формат роботи, досвід і зарплату.");
+            return builder.ToString();
+        }
 
         if (outcome.Vacancies.Count == 0)
         {
