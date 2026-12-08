@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Collections;
+using Waterfall.Client.Entities;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.SavedVacancies;
 
@@ -21,6 +22,10 @@ public partial class FavoritesViewModel : ObservableObject
     private readonly IMessenger _messenger;
     private readonly IUrlLauncher? _urlLauncher;
     private readonly IDistanceCalculatorService? _distanceService;
+    private readonly ILocalSavedVacancyStore? _savedStore;
+    private readonly ISavedFavoritesSyncService? _favoritesSync;
+    private readonly ILocalVacancyStore? _localVacancyStore;
+    private bool _isGuestOwner;
     private CancellationTokenSource? _loadCts;
     private bool _isDirty = true;
 
@@ -28,12 +33,18 @@ public partial class FavoritesViewModel : ObservableObject
         IHttpGatewayService gateway,
         IMessenger messenger,
         IUrlLauncher? urlLauncher = null,
-        IDistanceCalculatorService? distanceService = null)
+        IDistanceCalculatorService? distanceService = null,
+        ILocalSavedVacancyStore? savedStore = null,
+        ISavedFavoritesSyncService? favoritesSync = null,
+        ILocalVacancyStore? localVacancyStore = null)
     {
         _gateway = gateway;
         _messenger = messenger;
         _urlLauncher = urlLauncher;
         _distanceService = distanceService;
+        _savedStore = savedStore;
+        _favoritesSync = favoritesSync;
+        _localVacancyStore = localVacancyStore;
 
         messenger.Register<FavoritesViewModel, VacancySaveChangedMessage>(this, static (vm, message) =>
         {
@@ -47,6 +58,7 @@ public partial class FavoritesViewModel : ObservableObject
                 }
 
                 vm._isDirty = true;
+                _ = vm.RefreshUnsyncedFlagAsync();
                 return; // Додані в каталозі чи оновлені нотатки з'являться при наступному відкритті вкладки.
             }
 
@@ -77,6 +89,15 @@ public partial class FavoritesViewModel : ObservableObject
             vm._isDirty = true;
         });
 
+        // Фонова синхронізація змінила локальний стан — список вкладки треба оновити при відкритті,
+        // а прапорець несинхронізованих — одразу.
+        messenger.Register<FavoritesViewModel, FavoritesSyncedMessage>(this, static (vm, message) =>
+        {
+            _ = message;
+            vm._isDirty = true;
+            _ = vm.RefreshUnsyncedFlagAsync();
+        });
+
         // Імпорт прогресу (FR-013) додає збережені на сервері — список вкладки треба оновити при відкритті.
         messenger.Register<FavoritesViewModel, UserProgressImportedMessage>(this, static (vm, message) =>
         {
@@ -102,6 +123,20 @@ public partial class FavoritesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(ShowTotal))]
     public partial string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// Є локальні зміни, ще не підтверджені сервером. Вкладка показує одну підказку
+    /// (гостю — увійти для синхронізації, авторизованому — дочекатися мережі).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SyncHintText))]
+    public partial bool HasUnsyncedItems { get; set; }
+
+    public string? SyncHintText => !HasUnsyncedItems
+        ? null
+        : _isGuestOwner
+            ? "Обране ще не синхронізовано із сервером. Увійдіть, щоб синхронізувати."
+            : "Є несинхронізовані зміни — вони надішлються автоматично, коли з'явиться мережа.";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -155,25 +190,23 @@ public partial class FavoritesViewModel : ObservableObject
         IsLoading = showSpinner;
         try
         {
-            IReadOnlyList<SavedVacancyDto> saved = await _gateway.GetSavedVacanciesAsync(ct);
-            List<VacancyItemViewModel> cards = saved
-                .Where(s => s.Vacancy is not null)
-                .OrderByDescending(s => s.SavedAt)
-                .Select(entry => new VacancyItemViewModel(
-                    entry.Vacancy! with { IsSaved = true }, _gateway, _messenger, message => ErrorMessage = message, _urlLauncher, _distanceService,
-                    notes: entry.Notes))
-                .ToList();
-            foreach (VacancyItemViewModel previous in _vacancies)
+            if (_savedStore is not null && _favoritesSync is not null)
             {
-                previous.Detach();
+                await LoadLocalAsync(ct);
             }
-
-            _vacancies.ReplaceAll(cards);
+            else
+            {
+                await LoadServerAsync(ct);
+            }
 
             HasLoaded = true;
             _isDirty = false;
         }
         catch (ApiException ex) when (!ct.IsCancellationRequested)
+        {
+            ErrorMessage = ex.Message;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             ErrorMessage = ex.Message;
         }
@@ -191,10 +224,94 @@ public partial class FavoritesViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Local-first завантаження: best-effort синхронізація (пропускається для гостя),
+    /// потім картки будуються з локальної SQLite — вкладка працює повністю офлайн.
+    /// </summary>
+    private async Task LoadLocalAsync(CancellationToken ct)
+    {
+        string ownerKey = await _favoritesSync!.ResolveOwnerKeyAsync(ct);
+        _isGuestOwner = string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal);
+        if (!_isGuestOwner)
+        {
+            try
+            {
+                await _favoritesSync.SyncAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Офлайн або частковий збій — показуємо локальний стан.
+            }
+        }
+
+        IReadOnlyList<LocalSavedVacancyEntry> entries = await _savedStore!.GetByOwnerAsync(ownerKey, ct);
+        HasUnsyncedItems = entries.Any(e => !e.Favorite.IsSynced);
+        List<VacancyItemViewModel> cards = entries
+            .Where(e => e.Vacancy is not null)
+            .OrderByDescending(e => e.Favorite.SavedAt)
+            .Select(entry => new VacancyItemViewModel(
+                entry.Vacancy! with { IsSaved = true }, _gateway, _messenger, message => ErrorMessage = message, _urlLauncher, _distanceService,
+                notes: entry.Favorite.Notes,
+                savedStore: _savedStore, favoritesSync: _favoritesSync, localVacancyStore: _localVacancyStore))
+            .ToList();
+        foreach (VacancyItemViewModel previous in _vacancies)
+        {
+            previous.Detach();
+        }
+
+        _vacancies.ReplaceAll(cards);
+    }
+
+    private async Task LoadServerAsync(CancellationToken ct)
+    {
+        IReadOnlyList<SavedVacancyDto> saved = await _gateway.GetSavedVacanciesAsync(ct);
+        List<VacancyItemViewModel> cards = saved
+            .Where(s => s.Vacancy is not null)
+            .OrderByDescending(s => s.SavedAt)
+            .Select(entry => new VacancyItemViewModel(
+                entry.Vacancy! with { IsSaved = true }, _gateway, _messenger, message => ErrorMessage = message, _urlLauncher, _distanceService,
+                notes: entry.Notes))
+            .ToList();
+        foreach (VacancyItemViewModel previous in _vacancies)
+        {
+            previous.Detach();
+        }
+
+        _vacancies.ReplaceAll(cards);
+    }
+
     private void OnCountChanged()
     {
         OnPropertyChanged(nameof(TotalText));
         OnPropertyChanged(nameof(ShowTotal));
         OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    /// <summary>
+    /// Перечитує прапорець несинхронізованих змін із локального сховища (після toggle на вкладці
+    /// або фонової синхронізації); повний список карток оновлюється при наступному відкритті.
+    /// </summary>
+    private async Task RefreshUnsyncedFlagAsync()
+    {
+        if (_savedStore is null || _favoritesSync is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string ownerKey = await _favoritesSync.ResolveOwnerKeyAsync(CancellationToken.None);
+            _isGuestOwner = string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal);
+            IReadOnlyList<LocalSavedVacancyEntry> entries = await _savedStore.GetByOwnerAsync(ownerKey, CancellationToken.None);
+            HasUnsyncedItems = entries.Any(e => !e.Favorite.IsSynced);
+        }
+        catch
+        {
+            // Прапорець — лише підказка; провал не має ламати вкладку.
+        }
     }
 }

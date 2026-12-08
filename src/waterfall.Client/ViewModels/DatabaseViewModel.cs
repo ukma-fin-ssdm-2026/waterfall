@@ -45,6 +45,8 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     private readonly List<VacancyDto> _allVacancies = [];
     private List<VacancyDto> _filteredDtos = [];
     private readonly HashSet<Guid> _viewedIds = [];
+    private readonly ILocalSavedVacancyStore? _savedStore;
+    private readonly ISavedFavoritesSyncService? _favoritesSync;
     private readonly ConcurrentDictionary<Guid, double?> _distanceCache = new();
     private CancellationTokenSource? _debounceCts;
     private CancellationTokenSource? _loadCts;
@@ -79,7 +81,9 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         IVacancySyncService? syncService = null,
         IFileDialogService? fileDialog = null,
         IAuthTokenStore? tokenStore = null,
-        IFilterStateStore? filterStateStore = null)
+        IFilterStateStore? filterStateStore = null,
+        ILocalSavedVacancyStore? savedStore = null,
+        ISavedFavoritesSyncService? favoritesSync = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -90,6 +94,8 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         _syncService = syncService;
         _fileDialog = fileDialog;
         _tokenStore = tokenStore;
+        _savedStore = savedStore;
+        _favoritesSync = favoritesSync;
         _filterStateStore = filterStateStore ?? NullFilterStateStore.Instance;
         CanTrackViews = tokenStore is null;
         Selection = new VacancySelectionCoordinator(messenger, () => CanTrackViews, () => _vacancies);
@@ -100,6 +106,15 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
         messenger.Register<DatabaseViewModel, VacancySaveChangedMessage>(this, static (vm, message) =>
         {
+            if (message.IsSaved)
+            {
+                vm.LocalSavedIds.Add(message.VacancyId);
+            }
+            else
+            {
+                vm.LocalSavedIds.Remove(message.VacancyId);
+            }
+
             vm.UpdateDtos(message.VacancyId, dto => dto with { IsSaved = message.IsSaved });
 
             foreach (VacancyItemViewModel item in vm.Vacancies.Where(v => v.Id == message.VacancyId))
@@ -195,6 +210,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
 
         messenger.Register<DatabaseViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
         {
+            vm.IsUserLoggedIn = message.IsLoggedIn;
             if (!message.IsLoggedIn)
             {
                 vm.ApplyCanTrackViews(false);
@@ -214,6 +230,12 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     [ObservableProperty]
     public partial bool CanTrackViews { get; set; } = true;
 
+    /// <summary>Гість (немає дійсної сесії) може зберігати в «Обране» локально; синхронізація — після входу.</summary>
+    [ObservableProperty]
+    public partial bool IsUserLoggedIn { get; set; }
+
+    public bool IsUserLoggedOut => !IsUserLoggedIn;
+
     public async Task RefreshAuthStatusAsync(CancellationToken ct = default)
     {
         if (_tokenStore is null)
@@ -229,12 +251,16 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
                 : Waterfall.Client.Models.Auth.AuthSession.FromToken(token);
             bool isJobSeeker = session is { Role: Waterfall.Client.Models.Auth.UserRole.JobSeeker }
                 && !session.IsExpired(_time.GetUtcNow());
+            IsUserLoggedIn = session is not null && !session.IsExpired(_time.GetUtcNow());
             ApplyCanTrackViews(isJobSeeker);
         }
         catch
         {
+            IsUserLoggedIn = false;
             ApplyCanTrackViews(false);
         }
+
+        await RefreshLocalSavedOverlayAsync(_savedStore, _favoritesSync, _vacancies, ct, _allVacancies, _filteredDtos);
     }
 
     private void ApplyCanTrackViews(bool canTrack)
@@ -280,7 +306,8 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
         foreach (VacancyItemViewModel item in Vacancies)
         {
             item.CanMarkViewed = canTrack;
-            item.CanSave = canTrack;
+            // Гість зберігає локально (local-first, issue #217); Analyst/Admin — заборона як раніше.
+            item.CanSave = CanSaveForCards(canTrack, IsUserLoggedIn);
             item.CanUseAi = canTrack;
             item.IsSelectionModeActive = Selection.IsSelectionMode;
             if (!canTrack)
@@ -1591,7 +1618,7 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
     {
         double? cachedKm = _distanceCache.TryGetValue(dto.Id, out double? km) ? km : null;
         VacancyItemViewModel item = new(
-            dto,
+            ApplyLocalSaved(dto),
             _gateway,
             _messenger,
             message => ErrorMessage = message,
@@ -1600,9 +1627,12 @@ public partial class DatabaseViewModel : PagedVacancyListViewModel, IDisposable
             onDistanceCalculated: (id, dist) => _distanceCache[id] = dist,
             initialDistanceKm: cachedKm,
             canMarkViewed: CanTrackViews,
-            canSave: CanTrackViews,
+            canSave: CanSaveForCards(CanTrackViews, IsUserLoggedIn),
             canUseAi: CanTrackViews,
-            selectionState: Selection.State);
+            selectionState: Selection.State,
+            savedStore: _savedStore,
+            favoritesSync: _favoritesSync,
+            localVacancyStore: _localStore);
         Selection.ApplyToCard(item);
         return item;
     }

@@ -2153,8 +2153,29 @@ components:
           description: 'Інтервал збору: від 10 хвилин до доби.'
           format: date-span
           example: '00:30:00'
+        djinniPages:
+          type: integer
+          description: 'Скільки сторінок Djinni читати за один збір: 0–10.'
+          format: int32
+        workUaPages:
+          type: integer
+          description: 'Скільки сторінок Work.ua читати за один збір: 0–10.'
+          format: int32
+        robotaUaPages:
+          type: integer
+          description: 'Скільки сторінок Robota.ua читати за один збір: 0–10.'
+          format: int32
+        douPages:
+          type: integer
+          description: 'Чи читати RSS-стрічку DOU: 1 — читати, 0 — ні.'
+          format: int32
+        requestDelay:
+          type: string
+          description: 'Пауза перед кожним запитом до сайту: не менше 0,5 с.'
+          format: date-span
+          example: '00:00:02'
       additionalProperties: false
-      description: 'Що адміністратор може змінити: увімкнення фонового збору та його інтервал (те, що редагується у вкладці «Системні налаштування»).'
+      description: "Що адміністратор може змінити: увімкнення фонового збору, його інтервал,\nкількість сторінок кожного сайту та паузу між запитами (те, що редагується у вкладці «Системні налаштування»)."
     UserAddressDto:
       type: object
       properties:

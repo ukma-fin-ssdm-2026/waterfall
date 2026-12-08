@@ -23,8 +23,8 @@ using Waterfall.Services.Configuration;
 using Waterfall.Services.Extensions;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-// Зміни адміністратора (вкладка «Системні налаштування») — окремий файл поверх appsettings.json; перечитується без перезапуску
-builder.Configuration.AddJsonFile(FileSystemSettingsStore.FileName, optional: true, reloadOnChange: true);
+// Порожня in-memory колекція додається останньою, щоб EfSystemSettingsStore міг оновлювати конфігурацію в пам'яті без перезапуску
+builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>());
 
 // 1. Реєстрація контролерів у DI-контейнері та налаштування стандартизованої обробки помилок валідації
 builder.Services.AddControllers(options =>
@@ -132,8 +132,10 @@ builder.Services.AddHostedService<VacancyExpirationService>();
 builder.Services.AddHostedService<PersonalDataEncryptionMigrationService>();
 // Пошук на сайтах на запит користувача: черга, прогрес і кеш живуть у пам'яті, тож сервіс один на застосунок
 builder.Services.AddSingleton<ISiteSearchService, SiteSearchService>();
-builder.Services.AddSingleton<ISystemSettingsStore>(sp => new FileSystemSettingsStore(
-    sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
+builder.Services.AddSingleton<ISystemSettingsStore>(sp => new EfSystemSettingsStore(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<IConfiguration>(),
+    sp.GetService<TimeProvider>()));
 // Реєструємо BrowserFetcher як Singleton
 builder.Services.AddSingleton<IBrowserFetcher, BrowserFetcher>();
 
@@ -224,6 +226,10 @@ using (IServiceScope scope = app.Services.CreateScope())
     WaterfallDbContext db = scope.ServiceProvider.GetRequiredService<WaterfallDbContext>();
     // Демо-вакансії й тестові акаунти з відомими паролями — лише в Development; структура бази — завжди
     await WaterfallDbSeeder.SeedAsync(db, includeDemoData: app.Environment.IsDevelopment());
+
+    ISystemSettingsStore settingsStore = app.Services.GetRequiredService<ISystemSettingsStore>();
+    string legacyAdminFile = Path.Combine(app.Environment.ContentRootPath, EfSystemSettingsStore.LegacyFileName);
+    await settingsStore.InitializeAsync(legacyAdminFile);
 }
 
 // 5. Middleware для підтримки кореляційного Request ID (Structured Logging & Error Contract)

@@ -193,6 +193,44 @@ namespace waterfall.Repository.Migrations
                     b.ToTable("SiteSearchCache");
                 });
 
+            modelBuilder.Entity("Waterfall.Repository.Entities.SystemSettingDB", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("BackgroundParsingEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("DjinniPages")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DouPages")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Interval")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<long>("RequestDelay")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RobotaUaPages")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WorkUaPages")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SystemSettings");
+                });
+
             modelBuilder.Entity("Waterfall.Repository.Entities.UserDB", b =>
                 {
                     b.Property<Guid>("Id")
