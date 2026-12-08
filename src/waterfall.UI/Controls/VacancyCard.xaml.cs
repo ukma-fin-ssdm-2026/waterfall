@@ -83,6 +83,14 @@ public partial class VacancyCard : ContentView
                 : Color.FromArgb(fallbackHex);
     }
 
+    /// <summary>
+    /// Empty static styles assigned to VacancyCard child controls so MAUI skips global
+    /// implicit Border/Label/BoxView styles (which attach ~40 DynamicResource subscriptions per card).
+    /// </summary>
+    public static readonly Style RawBorderStyle = new(typeof(Border));
+    public static readonly Style RawLabelStyle = new(typeof(Label));
+    public static readonly Style RawBoxViewStyle = new(typeof(BoxView));
+
     private const int LiveCardsPruneThreshold = 96;
     private const string ViewedTransitionAnimName = "ViewedTransition";
     private const string DismissCollapseAnimName = "DismissCollapse";
@@ -107,6 +115,19 @@ public partial class VacancyCard : ContentView
     private readonly TapGestureRecognizer _sourceTapRecognizer;
     private VacancyItemViewModel? _currentViewModel;
     private WebView? _mapWebView;
+    private bool _hasActiveAnimation;
+    private bool? _boundIsActive;
+    private bool? _boundHasSalary;
+    private bool? _boundCanSave;
+    private bool? _boundIsSaved;
+    private bool? _boundCanMarkViewed;
+    private bool? _boundIsViewed;
+    private bool? _boundSelectionMode;
+    private bool? _boundIsSelected;
+    private bool? _boundIsSelectionLocked;
+    private bool? _boundHasSourceUrl;
+    private bool? _boundIsDetailsExpanded;
+    private double _boundMaxChipWidth;
 
     public VacancyCard()
     {
@@ -181,8 +202,41 @@ public partial class VacancyCard : ContentView
         }
     }
 
+    private void InvalidateCachedVisualState()
+    {
+        _boundIsActive = null;
+        _boundHasSalary = null;
+        _boundCanSave = null;
+        _boundIsSaved = null;
+        _boundCanMarkViewed = null;
+        _boundIsViewed = null;
+        _boundSelectionMode = null;
+        _boundIsSelected = null;
+        _boundIsSelectionLocked = null;
+        _boundHasSourceUrl = null;
+        _boundIsDetailsExpanded = null;
+        _boundMaxChipWidth = 0;
+    }
+
+    private static void SetVisible(View view, bool visible)
+    {
+        if (view.IsVisible != visible)
+        {
+            view.IsVisible = visible;
+        }
+    }
+
+    private static void SetText(Label label, string text)
+    {
+        if (!string.Equals(label.Text, text, StringComparison.Ordinal))
+        {
+            label.Text = text;
+        }
+    }
+
     private void ApplyThemeColors()
     {
+        InvalidateCachedVisualState();
         CardPalette p = s_palette;
         CardBorder.BackgroundColor = p.BgSurface;
         CardBorder.Stroke = s_cardBorderBrush;
@@ -216,10 +270,10 @@ public partial class VacancyCard : ContentView
 
         if (_currentViewModel is not null)
         {
-            ApplySalaryState(_currentViewModel);
-            ApplySavedState(_currentViewModel);
+            ApplySavedState(_currentViewModel, updateNotes: false);
             ApplyViewedState(_currentViewModel);
             ApplySelectionState(_currentViewModel);
+            UpdateNotesLabel(_currentViewModel);
             UpdateMetaRow(_currentViewModel);
             UpdateDetailsToggle(_currentViewModel);
             if (_currentViewModel.IsMapExpanded)
@@ -282,52 +336,79 @@ public partial class VacancyCard : ContentView
 
     private void BindToViewModel(VacancyItemViewModel vm)
     {
-        this.AbortAnimation(ViewedTransitionAnimName);
-        this.AbortAnimation(DismissCollapseAnimName);
-        HeightRequest = -1;
-        CardBorder.CancelAnimations();
-        CardBorder.IsVisible = true;
-        CardBorder.TranslationX = 0;
-        CardBorder.Opacity = vm.IsActive ? 1.0 : 0.74;
+        if (_hasActiveAnimation)
+        {
+            this.AbortAnimation(ViewedTransitionAnimName);
+            this.AbortAnimation(DismissCollapseAnimName);
+            CardBorder.CancelAnimations();
+            _hasActiveAnimation = false;
+            _boundIsActive = null;
+            _boundIsViewed = null;
+        }
+
+        if (HeightRequest != -1)
+        {
+            HeightRequest = -1;
+        }
+
+        if (!CardBorder.IsVisible)
+        {
+            CardBorder.IsVisible = true;
+        }
+
+        if (CardBorder.TranslationX != 0)
+        {
+            CardBorder.TranslationX = 0;
+        }
+
         if (HeartPath.Scale != 1.0)
         {
             HeartPath.CancelAnimations();
             HeartPath.Scale = 1.0;
         }
 
-        TitleLabel.Text = vm.Title;
-        SalaryLabel.Text = vm.SalaryDisplay;
-        ApplySalaryState(vm);
-        ApplySavedState(vm);
+        SetText(TitleLabel, vm.Title);
+        SetText(SalaryLabel, vm.SalaryDisplay);
+        ApplySavedState(vm, updateNotes: false);
         ApplyViewedState(vm);
         ApplySelectionState(vm);
-        AiButtonBorder.IsVisible = vm.CanUseAi;
+        SetVisible(AiButtonBorder, vm.CanUseAi);
 
-        CompanyLabel.Text = vm.Company;
+        SetText(CompanyLabel, vm.Company);
         UpdateMetaRow(vm);
 
-        DatesLabel.IsVisible = vm.HasDatesDisplay;
-        DatesLabel.Text = vm.DatesDisplay;
-
-        ArchivedBadge.IsVisible = !vm.IsActive;
-        if (!vm.IsActive)
+        bool hasDates = vm.HasDatesDisplay;
+        SetVisible(DatesLabel, hasDates);
+        if (hasDates)
         {
-            ArchivedLabel.Text = vm.StatusText;
+            SetText(DatesLabel, vm.DatesDisplay);
         }
 
-        AddressRow.IsVisible = vm.HasAddress;
-        if (vm.HasAddress)
+        bool isArchived = !vm.IsActive;
+        SetVisible(ArchivedBadge, isArchived);
+        if (isArchived)
         {
-            AddressLabel.Text = vm.AddressDisplay;
-            MapToggleLabel.IsVisible = vm.CanShowOnMap;
-            MapToggleLabel.Text = vm.MapToggleText;
+            SetText(ArchivedLabel, vm.StatusText);
+        }
+
+        bool hasAddress = vm.HasAddress;
+        SetVisible(AddressRow, hasAddress);
+        if (hasAddress)
+        {
+            SetText(AddressLabel, vm.AddressDisplay);
+            bool canShowOnMap = vm.CanShowOnMap;
+            SetVisible(MapToggleLabel, canShowOnMap);
+            if (canShowOnMap)
+            {
+                SetText(MapToggleLabel, vm.MapToggleText);
+            }
         }
         else
         {
-            MapToggleLabel.IsVisible = false;
+            SetVisible(MapToggleLabel, false);
         }
 
-        DescriptionLabel.Text = vm.Description;
+        SetText(DescriptionLabel, vm.Description);
         UpdateNotesLabel(vm);
         UpdateSkillChips(vm);
         UpdateSourceRow(vm);
@@ -338,16 +419,31 @@ public partial class VacancyCard : ContentView
 
     private void ResetUnboundState()
     {
-        this.AbortAnimation(DismissCollapseAnimName);
-        HeightRequest = -1;
-        CardBorder.CancelAnimations();
+        InvalidateCachedVisualState();
+        if (_hasActiveAnimation)
+        {
+            this.AbortAnimation(DismissCollapseAnimName);
+            this.AbortAnimation(ViewedTransitionAnimName);
+            CardBorder.CancelAnimations();
+            _hasActiveAnimation = false;
+        }
+
+        if (HeightRequest != -1)
+        {
+            HeightRequest = -1;
+        }
+
         CardBorder.IsVisible = true;
         CardBorder.TranslationX = 0;
         CardBorder.Opacity = 1.0;
         TitleLabel.Text = string.Empty;
         SalaryLabel.Text = string.Empty;
         CompanyLabel.Text = string.Empty;
-        MetaLabel.FormattedText = null;
+        if (MetaLabel.FormattedText is not null)
+        {
+            MetaLabel.FormattedText = null;
+        }
+
         MetaLabel.Text = string.Empty;
         DatesLabel.IsVisible = false;
         DatesLabel.Text = string.Empty;
@@ -371,9 +467,12 @@ public partial class VacancyCard : ContentView
         SourceLabel.Text = string.Empty;
         SourceExternalIcon.IsVisible = false;
         SourceRow.GestureRecognizers.Remove(_sourceTapRecognizer);
-        this.AbortAnimation(ViewedTransitionAnimName);
-        HeartPath.CancelAnimations();
-        HeartPath.Scale = 1.0;
+        if (HeartPath.Scale != 1.0)
+        {
+            HeartPath.CancelAnimations();
+            HeartPath.Scale = 1.0;
+        }
+
         HeartPath.Fill = Brush.Transparent;
         HeartPath.Stroke = s_heartMutedBrush;
         ViewedBorder.BackgroundColor = Colors.Transparent;
@@ -385,52 +484,94 @@ public partial class VacancyCard : ContentView
         DetailsHost.IsVisible = false;
     }
 
-    private void ApplySalaryState(VacancyItemViewModel vm)
+    private void ApplySalaryTypographyAndColor(VacancyItemViewModel vm, bool isViewed)
     {
+        bool hasSalary = vm.HasSalary;
+        if (_boundHasSalary != hasSalary)
+        {
+            _boundHasSalary = hasSalary;
+            SalaryLabel.FontFamily = hasSalary ? "OpenSansSemibold" : "OpenSansRegular";
+            SalaryLabel.FontSize = hasSalary ? 14.5 : 12;
+        }
+
         CardPalette p = s_palette;
-        if (vm.HasSalary)
-        {
-            SalaryLabel.TextColor = p.TextPrimary;
-            SalaryLabel.FontFamily = "OpenSansSemibold";
-            SalaryLabel.FontSize = 14.5;
-        }
-        else
-        {
-            SalaryLabel.TextColor = p.TextMuted;
-            SalaryLabel.FontFamily = "OpenSansRegular";
-            SalaryLabel.FontSize = 12;
-        }
+        SalaryLabel.TextColor = isViewed
+            ? p.TextSecondary
+            : (hasSalary ? p.TextPrimary : p.TextMuted);
     }
 
     private void ApplySelectionState(VacancyItemViewModel vm)
     {
-        CardPalette p = s_palette;
+        bool isSelectionMode = vm.IsSelectionModeActive;
         bool selected = vm.IsSelected;
-        SelectBorder.IsVisible = vm.IsSelectionModeActive;
-        SelectBorder.Stroke = selected ? s_heartPrimaryBrush : s_heartMutedBrush;
-        SelectBorder.BackgroundColor = selected ? p.PrimarySurface : Colors.Transparent;
-        SelectBorder.Opacity = vm.IsSelectionLocked ? 0.4 : 1.0;
-        SelectIconLabel.IsVisible = selected;
-        AiTextLabel.Text = vm.SelectionBadgeText;
-        SemanticProperties.SetDescription(SelectBorder, vm.SelectionHintText);
+        bool locked = vm.IsSelectionLocked;
+
+        SetText(AiTextLabel, vm.SelectionBadgeText);
+
+        if (!isSelectionMode && _boundSelectionMode == false)
+        {
+            return;
+        }
+
+        if (_boundSelectionMode != isSelectionMode)
+        {
+            _boundSelectionMode = isSelectionMode;
+            SetVisible(SelectBorder, isSelectionMode);
+        }
+
+        if (!isSelectionMode)
+        {
+            return;
+        }
+
+        CardPalette p = s_palette;
+        if (_boundIsSelected != selected)
+        {
+            _boundIsSelected = selected;
+            SelectBorder.Stroke = selected ? s_heartPrimaryBrush : s_heartMutedBrush;
+            SelectBorder.BackgroundColor = selected ? p.PrimarySurface : Colors.Transparent;
+            SetVisible(SelectIconLabel, selected);
+            SemanticProperties.SetDescription(SelectBorder, vm.SelectionHintText);
+        }
+
+        if (_boundIsSelectionLocked != locked)
+        {
+            _boundIsSelectionLocked = locked;
+            SelectBorder.Opacity = locked ? 0.4 : 1.0;
+        }
     }
 
-    private void ApplySavedState(VacancyItemViewModel vm)
+    private void ApplySavedState(VacancyItemViewModel vm, bool updateNotes = true)
     {
-        HeartBorder.IsVisible = vm.CanSave;
-        if (vm.IsSaved)
+        bool canSave = vm.CanSave;
+        if (_boundCanSave != canSave)
         {
-            HeartPath.Fill = s_heartPrimaryBrush;
-            HeartPath.Stroke = s_heartPrimaryBrush;
-        }
-        else
-        {
-            HeartPath.Fill = Brush.Transparent;
-            HeartPath.Stroke = s_heartMutedBrush;
+            _boundCanSave = canSave;
+            SetVisible(HeartHitTarget, canSave);
         }
 
-        SemanticProperties.SetDescription(HeartBorder, vm.SaveButtonText);
-        UpdateNotesLabel(vm);
+        bool isSaved = vm.IsSaved;
+        if (_boundIsSaved != isSaved)
+        {
+            _boundIsSaved = isSaved;
+            if (isSaved)
+            {
+                HeartPath.Fill = s_heartPrimaryBrush;
+                HeartPath.Stroke = s_heartPrimaryBrush;
+            }
+            else
+            {
+                HeartPath.Fill = Brush.Transparent;
+                HeartPath.Stroke = s_heartMutedBrush;
+            }
+
+            SemanticProperties.SetDescription(HeartHitTarget, vm.SaveButtonText);
+        }
+
+        if (updateNotes)
+        {
+            UpdateNotesLabel(vm);
+        }
     }
 
     /// <summary>
@@ -439,20 +580,50 @@ public partial class VacancyCard : ContentView
     /// </summary>
     private void UpdateNotesLabel(VacancyItemViewModel vm)
     {
-        NotesLabel.Text = vm.NotesDisplay ?? "＋ Додати нотатку";
-        NotesLabel.IsVisible = vm.CanEditNotes;
+        bool canEdit = vm.CanEditNotes;
+        SetVisible(NotesLabel, canEdit);
+        if (!canEdit)
+        {
+            return;
+        }
+
+        SetText(NotesLabel, vm.NotesDisplay ?? "＋ Додати нотатку");
         SemanticProperties.SetDescription(NotesLabel,
             vm.HasNotes ? "Натисніть, щоб редагувати нотатку" : "Натисніть, щоб додати нотатку");
     }
 
     private void ApplyViewedState(VacancyItemViewModel vm, bool animate = false)
     {
-        this.AbortAnimation(ViewedTransitionAnimName);
-        CardPalette p = s_palette;
-        CardBorder.Opacity = vm.IsActive ? 1.0 : 0.74;
-        ViewedBorder.IsVisible = vm.CanMarkViewed;
+        if (_hasActiveAnimation)
+        {
+            this.AbortAnimation(ViewedTransitionAnimName);
+        }
 
-        bool isViewed = vm.CanMarkViewed && vm.IsViewed;
+        CardPalette p = s_palette;
+        bool isActive = vm.IsActive;
+        if (_boundIsActive != isActive)
+        {
+            _boundIsActive = isActive;
+            CardBorder.Opacity = isActive ? 1.0 : 0.74;
+        }
+
+        bool canMarkViewed = vm.CanMarkViewed;
+        if (_boundCanMarkViewed != canMarkViewed)
+        {
+            _boundCanMarkViewed = canMarkViewed;
+            SetVisible(ViewedBorder, canMarkViewed);
+        }
+
+        bool isViewed = canMarkViewed && vm.IsViewed;
+        bool viewedChanged = _boundIsViewed != isViewed;
+        bool salaryChanged = _boundHasSalary != vm.HasSalary;
+
+        if (!animate && !viewedChanged && !salaryChanged)
+        {
+            return;
+        }
+
+        _boundIsViewed = isViewed;
 
         Color targetBg = isViewed ? p.TonalSurface : p.BgSurface;
         Color targetTitle = isViewed ? p.TextSecondary : p.TextPrimary;
@@ -460,36 +631,38 @@ public partial class VacancyCard : ContentView
         Color targetCompany = isViewed ? p.TextMuted : p.TextSecondary;
         Color targetDesc = isViewed ? p.TextMuted : p.TextSecondary;
 
-        if (isViewed)
+        if (viewedChanged)
         {
-            ViewedBorder.BackgroundColor = p.BgSurface;
-            ViewedIconLabel.Text = Icons.EyeOff;
-            ViewedIconLabel.TextColor = p.TextSecondary;
-        }
-        else
-        {
-            ViewedBorder.BackgroundColor = Colors.Transparent;
-            ViewedIconLabel.Text = Icons.Eye;
-            ViewedIconLabel.TextColor = p.TextMuted;
-        }
-
-        SemanticProperties.SetDescription(ViewedBorder, vm.ViewedButtonText);
-
-        if (!animate)
-        {
-            CardBorder.BackgroundColor = targetBg;
-            TitleLabel.TextColor = targetTitle;
-            if (!isViewed)
+            if (isViewed)
             {
-                ApplySalaryState(vm);
+                ViewedBorder.BackgroundColor = p.BgSurface;
+                ViewedIconLabel.Text = Icons.EyeOff;
+                ViewedIconLabel.TextColor = p.TextSecondary;
             }
             else
             {
-                SalaryLabel.TextColor = targetSalary;
+                ViewedBorder.BackgroundColor = Colors.Transparent;
+                ViewedIconLabel.Text = Icons.Eye;
+                ViewedIconLabel.TextColor = p.TextMuted;
             }
 
-            CompanyLabel.TextColor = targetCompany;
-            DescriptionLabel.TextColor = targetDesc;
+            if (canMarkViewed)
+            {
+                SemanticProperties.SetDescription(ViewedBorder, vm.ViewedButtonText);
+            }
+        }
+
+        if (!animate)
+        {
+            if (viewedChanged)
+            {
+                CardBorder.BackgroundColor = targetBg;
+                TitleLabel.TextColor = targetTitle;
+                CompanyLabel.TextColor = targetCompany;
+                DescriptionLabel.TextColor = targetDesc;
+            }
+
+            ApplySalaryTypographyAndColor(vm, isViewed);
             return;
         }
 
@@ -499,11 +672,12 @@ public partial class VacancyCard : ContentView
         Color startCompany = CompanyLabel.TextColor ?? (isViewed ? p.TextSecondary : p.TextMuted);
         Color startDesc = DescriptionLabel.TextColor ?? (isViewed ? p.TextSecondary : p.TextMuted);
 
-        if (!isViewed)
+        if (!isViewed && salaryChanged)
         {
-            ApplySalaryState(vm);
+            ApplySalaryTypographyAndColor(vm, isViewed: false);
         }
 
+        _hasActiveAnimation = true;
         Animation transition = new(
             v =>
             {
@@ -545,9 +719,13 @@ public partial class VacancyCard : ContentView
         }
         else
         {
-            MetaLabel.FormattedText = null;
-            MetaLabel.TextColor = p.TextMuted;
-            MetaLabel.Text = vm.CategoryDisplay;
+            if (MetaLabel.FormattedText is not null)
+            {
+                MetaLabel.FormattedText = null;
+                MetaLabel.TextColor = p.TextMuted;
+            }
+
+            SetText(MetaLabel, vm.CategoryDisplay);
         }
     }
 
@@ -555,56 +733,72 @@ public partial class VacancyCard : ContentView
     {
         IReadOnlyList<string> skills = vm.VisibleSkills;
         bool hasMore = vm.HasMoreSkills;
-        SkillsRow.IsVisible = skills.Count > 0 || hasMore;
+        bool showRow = skills.Count > 0 || hasMore;
+        SetVisible(SkillsRow, showRow);
 
-        if (!SkillsRow.IsVisible)
+        if (!showRow)
         {
-            SkillChip0.IsVisible = false;
-            SkillChip1.IsVisible = false;
-            SkillChip2.IsVisible = false;
-            MoreSkillsChip.IsVisible = false;
+            SetVisible(SkillChip0, false);
+            SetVisible(SkillChip1, false);
+            SetVisible(SkillChip2, false);
+            SetVisible(MoreSkillsChip, false);
             return;
         }
 
         double maxChipWidth = skills.Count >= 3 ? 86 : 112;
-        SetSkillChip(SkillChip0, SkillLabel0, skills, 0, maxChipWidth);
-        SetSkillChip(SkillChip1, SkillLabel1, skills, 1, maxChipWidth);
-        SetSkillChip(SkillChip2, SkillLabel2, skills, 2, maxChipWidth);
+        bool widthChanged = maxChipWidth != _boundMaxChipWidth;
+        if (widthChanged)
+        {
+            _boundMaxChipWidth = maxChipWidth;
+        }
+
+        SetSkillChip(SkillChip0, SkillLabel0, skills, 0, maxChipWidth, widthChanged);
+        SetSkillChip(SkillChip1, SkillLabel1, skills, 1, maxChipWidth, widthChanged);
+        SetSkillChip(SkillChip2, SkillLabel2, skills, 2, maxChipWidth, widthChanged);
 
         if (hasMore && !string.IsNullOrEmpty(vm.MoreSkillsText))
         {
-            MoreSkillsLabel.Text = vm.MoreSkillsText;
-            MoreSkillsChip.IsVisible = true;
+            SetText(MoreSkillsLabel, vm.MoreSkillsText);
+            SetVisible(MoreSkillsChip, true);
         }
         else
         {
-            MoreSkillsChip.IsVisible = false;
-            MoreSkillsLabel.Text = string.Empty;
+            SetVisible(MoreSkillsChip, false);
         }
     }
 
-    private static void SetSkillChip(Border chip, Label label, IReadOnlyList<string> skills, int index, double maxWidth)
+    private static void SetSkillChip(Border chip, Label label, IReadOnlyList<string> skills, int index, double maxWidth, bool widthChanged)
     {
         if (index < skills.Count)
         {
-            label.MaximumWidthRequest = maxWidth;
-            label.Text = skills[index];
-            chip.IsVisible = true;
+            if (widthChanged || label.MaximumWidthRequest != maxWidth)
+            {
+                label.MaximumWidthRequest = maxWidth;
+            }
+
+            SetText(label, skills[index]);
+            SetVisible(chip, true);
         }
         else
         {
-            chip.IsVisible = false;
-            label.Text = string.Empty;
+            SetVisible(chip, false);
         }
     }
 
     private void UpdateSourceRow(VacancyItemViewModel vm)
     {
-        SourceLabel.Text = vm.SourceText ?? string.Empty;
-        if (vm.HasSourceUrl)
+        SetText(SourceLabel, vm.SourceText ?? string.Empty);
+        bool hasSourceUrl = vm.HasSourceUrl;
+        if (_boundHasSourceUrl == hasSourceUrl)
+        {
+            return;
+        }
+
+        _boundHasSourceUrl = hasSourceUrl;
+        if (hasSourceUrl)
         {
             SourceLabel.FontFamily = "OpenSansSemibold";
-            SourceExternalIcon.IsVisible = true;
+            SetVisible(SourceExternalIcon, true);
             if (!SourceRow.GestureRecognizers.Contains(_sourceTapRecognizer))
             {
                 SourceRow.GestureRecognizers.Add(_sourceTapRecognizer);
@@ -613,15 +807,22 @@ public partial class VacancyCard : ContentView
         else
         {
             SourceLabel.FontFamily = "OpenSansRegular";
-            SourceExternalIcon.IsVisible = false;
+            SetVisible(SourceExternalIcon, false);
             SourceRow.GestureRecognizers.Remove(_sourceTapRecognizer);
         }
     }
 
     private void UpdateDetailsToggle(VacancyItemViewModel vm)
     {
+        bool expanded = vm.IsDetailsExpanded;
+        if (_boundIsDetailsExpanded == expanded)
+        {
+            return;
+        }
+
+        _boundIsDetailsExpanded = expanded;
         CardPalette p = s_palette;
-        if (vm.IsDetailsExpanded)
+        if (expanded)
         {
             DetailsChevronLabel.Text = Icons.ChevronUp;
             DetailsChevronLabel.TextColor = p.Primary;
@@ -632,7 +833,7 @@ public partial class VacancyCard : ContentView
             DetailsChevronLabel.TextColor = p.TextMuted;
         }
 
-        SemanticProperties.SetDescription(DetailsToggleBorder, vm.DetailsToggleText);
+        SemanticProperties.SetDescription(DetailsChevronLabel, vm.DetailsToggleText);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -703,6 +904,8 @@ public partial class VacancyCard : ContentView
                     CardBorder.IsVisible = true;
                     CardBorder.TranslationX = 0;
                     CardBorder.Opacity = _currentViewModel.IsActive ? 1.0 : 0.74;
+                    _boundIsActive = _currentViewModel.IsActive;
+                    _hasActiveAnimation = false;
                 }
 
                 break;
@@ -1060,6 +1263,7 @@ public partial class VacancyCard : ContentView
 
     private async Task AnimateSlideDismissAsync()
     {
+        _hasActiveAnimation = true;
         this.AbortAnimation(ViewedTransitionAnimName);
         this.AbortAnimation(DismissCollapseAnimName);
         CardBorder.CancelAnimations();

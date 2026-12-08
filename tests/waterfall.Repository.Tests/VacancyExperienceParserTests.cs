@@ -1,5 +1,6 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
+using System.Text.RegularExpressions;
 using Waterfall.Repository.Normalization;
 
 namespace Waterfall.Repository.Tests;
@@ -27,6 +28,7 @@ public sealed class VacancyExperienceParserTests
     [InlineData("1 year", 12)]
     [InlineData("без досвіду", 0)]
     [InlineData("Без досвіду", 0)]
+    [InlineData("без жодного досвіду", 0)]
     [InlineData("no experience", 0)]
     [InlineData("0 років досвіду", 0)]
     public void FromText_ReadsMinimumExperience(string text, int expectedMonths)
@@ -69,6 +71,22 @@ public sealed class VacancyExperienceParserTests
     public void FromText_RangeWithUpperBound_TakesTheLowerOne(string text, int expectedMonths)
     {
         Assert.Equal(expectedMonths, VacancyExperienceParser.FromText(text));
+    }
+
+    [Fact]
+    public void FromText_HandlesLongRepetitiveDescriptionWithoutTimeout()
+    {
+        string longText = string.Concat(Enumerable.Repeat("Без обмежень, без зайвих дзвінків, 0 прихованих умов. ", 400))
+            + "Досвід роботи від 2 років.";
+        Assert.Equal(24, VacancyExperienceParser.FromText(longText));
+    }
+
+    [Fact]
+    public void FromText_WhenRegexTimesOut_ReturnsNull()
+    {
+        Regex backtrackingRegex = new(@"(a+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(1));
+        string adversarialInput = new string('a', 40) + "!";
+        Assert.Null(VacancyExperienceParser.FromText(adversarialInput, backtrackingRegex, backtrackingRegex));
     }
 
     // Описи з бази, з яких раніше виходив хибний досвід (вік, вік компанії, рік заснування)

@@ -2,10 +2,12 @@
 <!-- Картка вакансії: Warm Editorial, пласка ієрархія без DynamicResource і DataTrigger для швидкого скролу. -->
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:waterfall.UI.Controls"
              xmlns:res="clr-namespace:waterfall.UI.Resources"
              x:Class="waterfall.UI.Controls.VacancyCard">
 
     <Border x:Name="CardBorder"
+            Style="{x:Static controls:VacancyCard.RawBorderStyle}"
             StrokeShape="RoundRectangle 13"
             StrokeThickness="1"
             Stroke="#2D2A26"
@@ -23,6 +25,7 @@
 
             <!-- Рядок 0: Заголовок (зліва) + переглянуто/обране на 2 рядки справа -->
             <Label x:Name="TitleLabel"
+                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                    Grid.Row="0"
                    Grid.Column="0"
                    FontFamily="OpenSansSemibold"
@@ -38,6 +41,7 @@
                                    Spacing="2"
                                    VerticalOptions="Start">
                 <Border x:Name="SelectBorder"
+                        Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                         IsVisible="False"
                         WidthRequest="34"
                         HeightRequest="34"
@@ -51,6 +55,7 @@
                         <TapGestureRecognizer Tapped="OnToggleSelectionTapped" />
                     </Border.GestureRecognizers>
                     <Label x:Name="SelectIconLabel"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            Text="{x:Static res:Icons.Check}"
                            FontFamily="Lucide"
                            FontSize="15"
@@ -64,6 +69,7 @@
                 </Border>
 
                 <Border x:Name="ViewedBorder"
+                        Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                         WidthRequest="34"
                         HeightRequest="34"
                         StrokeShape="RoundRectangle 9"
@@ -76,6 +82,7 @@
                         <TapGestureRecognizer Tapped="OnToggleViewedTapped" />
                     </Border.GestureRecognizers>
                     <Label x:Name="ViewedIconLabel"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            Text="{x:Static res:Icons.Eye}"
                            FontFamily="Lucide"
                            FontSize="16"
@@ -87,18 +94,15 @@
                            TextColor="#767068" />
                 </Border>
 
-                <Border x:Name="HeartBorder"
-                        WidthRequest="34"
-                        HeightRequest="34"
-                        StrokeShape="RoundRectangle 9"
-                        StrokeThickness="0"
-                        Stroke="Transparent"
-                        BackgroundColor="Transparent"
-                        VerticalOptions="Center"
-                        SemanticProperties.Hint="Додати до обраного або прибрати з нього">
-                    <Border.GestureRecognizers>
+                <ContentView x:Name="HeartHitTarget"
+                             WidthRequest="34"
+                             HeightRequest="34"
+                             BackgroundColor="Transparent"
+                             VerticalOptions="Center"
+                             SemanticProperties.Hint="Додати до обраного або прибрати з нього">
+                    <ContentView.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnToggleSaveTapped" />
-                    </Border.GestureRecognizers>
+                    </ContentView.GestureRecognizers>
                     <Path x:Name="HeartPath"
                           Data="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
                           Aspect="Uniform"
@@ -111,11 +115,12 @@
                           StrokeLineCap="Round"
                           Fill="Transparent"
                           Stroke="#767068" />
-                </Border>
+                </ContentView>
             </HorizontalStackLayout>
 
             <!-- Рядок 1: Зарплата -->
             <Label x:Name="SalaryLabel"
+                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                    Grid.Row="1"
                    Grid.Column="0"
                    Margin="0,2,0,0"
@@ -126,6 +131,7 @@
 
             <!-- Рядок 2: Компанія -->
             <Label x:Name="CompanyLabel"
+                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                    Grid.Row="2"
                    Grid.ColumnSpan="2"
                    Margin="0,6,0,0"
@@ -144,6 +150,7 @@
                                    Spacing="6"
                                    VerticalOptions="Center">
                 <Label x:Name="MetaLabel"
+                       Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                        FontFamily="OpenSansRegular"
                        FontSize="11.5"
                        LineBreakMode="TailTruncation"
@@ -153,6 +160,7 @@
                        TextColor="#767068" />
 
                 <Border x:Name="ArchivedBadge"
+                        Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                         IsVisible="False"
                         StrokeShape="RoundRectangle 5"
                         StrokeThickness="0"
@@ -161,6 +169,7 @@
                         Padding="6,1"
                         VerticalOptions="Center">
                     <Label x:Name="ArchivedLabel"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            FontFamily="OpenSansSemibold"
                            FontSize="10"
                            BackgroundColor="Transparent"
@@ -170,6 +179,7 @@
 
             <!-- Рядок 4: Дати публікації та парсингу -->
             <Label x:Name="DatesLabel"
+                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                    Grid.Row="4"
                    Grid.ColumnSpan="2"
                    Margin="0,2,0,0"
@@ -190,6 +200,7 @@
                   ColumnSpacing="6"
                   VerticalOptions="Center">
                 <Label x:Name="AddressPinLabel"
+                       Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                        Grid.Column="0"
                        Text="{x:Static res:Icons.MapPin}"
                        FontFamily="Lucide"
@@ -198,6 +209,7 @@
                        BackgroundColor="Transparent"
                        TextColor="#767068" />
                 <Label x:Name="AddressLabel"
+                       Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                        Grid.Column="1"
                        FontFamily="OpenSansRegular"
                        FontSize="11.5"
@@ -207,6 +219,7 @@
                        BackgroundColor="Transparent"
                        TextColor="#ABA49A" />
                 <Label x:Name="MapToggleLabel"
+                       Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                        Grid.Column="2"
                        FontFamily="OpenSansSemibold"
                        FontSize="11.5"
@@ -230,6 +243,7 @@
 
             <!-- Рядок 7: Короткий опис -->
             <Label x:Name="DescriptionLabel"
+                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                    Grid.Row="7"
                    Grid.ColumnSpan="2"
                    Margin="0,6,0,0"
@@ -242,6 +256,7 @@
 
             <!-- Рядок 8: Нотатка користувача до збереженої вакансії (FR-005); тап редагує її в «Обраному» -->
             <Label x:Name="NotesLabel"
+                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                    Grid.Row="8"
                    Grid.ColumnSpan="2"
                    Margin="0,6,0,0"
@@ -267,6 +282,7 @@
                                    Spacing="5"
                                    VerticalOptions="Center">
                 <Border x:Name="SkillChip0"
+                        Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                         StrokeShape="RoundRectangle 6"
                         StrokeThickness="0"
                         Stroke="Transparent"
@@ -274,6 +290,7 @@
                         Padding="8,3"
                         IsVisible="False">
                     <Label x:Name="SkillLabel0"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            FontFamily="OpenSansRegular"
                            FontSize="11"
                            MaxLines="1"
@@ -282,6 +299,7 @@
                            TextColor="#ABA49A" />
                 </Border>
                 <Border x:Name="SkillChip1"
+                        Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                         StrokeShape="RoundRectangle 6"
                         StrokeThickness="0"
                         Stroke="Transparent"
@@ -289,6 +307,7 @@
                         Padding="8,3"
                         IsVisible="False">
                     <Label x:Name="SkillLabel1"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            FontFamily="OpenSansRegular"
                            FontSize="11"
                            MaxLines="1"
@@ -297,6 +316,7 @@
                            TextColor="#ABA49A" />
                 </Border>
                 <Border x:Name="SkillChip2"
+                        Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                         StrokeShape="RoundRectangle 6"
                         StrokeThickness="0"
                         Stroke="Transparent"
@@ -304,6 +324,7 @@
                         Padding="8,3"
                         IsVisible="False">
                     <Label x:Name="SkillLabel2"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            FontFamily="OpenSansRegular"
                            FontSize="11"
                            MaxLines="1"
@@ -312,6 +333,7 @@
                            TextColor="#ABA49A" />
                 </Border>
                 <Border x:Name="MoreSkillsChip"
+                        Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                         StrokeShape="RoundRectangle 6"
                         StrokeThickness="0"
                         Stroke="Transparent"
@@ -319,6 +341,7 @@
                         Padding="8,3"
                         IsVisible="False">
                     <Label x:Name="MoreSkillsLabel"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            FontFamily="OpenSansRegular"
                            FontSize="11"
                            MaxLines="1"
@@ -329,6 +352,7 @@
 
             <!-- Рядок 10: Розділювач -->
             <BoxView x:Name="DividerBox"
+                     Style="{x:Static controls:VacancyCard.RawBoxViewStyle}"
                      Grid.Row="10"
                      Grid.ColumnSpan="2"
                      Margin="0,7,0,6"
@@ -348,12 +372,14 @@
                                        Padding="2,4"
                                        VerticalOptions="Center">
                     <Label x:Name="SourceLabel"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            FontFamily="OpenSansSemibold"
                            FontSize="11.5"
                            VerticalOptions="Center"
                            BackgroundColor="Transparent"
                            TextColor="#767068" />
                     <Label x:Name="SourceExternalIcon"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                            Text="{x:Static res:Icons.ExternalLink}"
                            FontFamily="Lucide"
                            FontSize="11"
@@ -364,6 +390,7 @@
 
                 <HorizontalStackLayout Grid.Column="2" Spacing="6" VerticalOptions="Center">
                     <Border x:Name="AiButtonBorder"
+                            Style="{x:Static controls:VacancyCard.RawBorderStyle}"
                             StrokeShape="RoundRectangle 8"
                             StrokeThickness="0"
                             Stroke="Transparent"
@@ -375,6 +402,7 @@
                         </Border.GestureRecognizers>
                         <HorizontalStackLayout Spacing="5" VerticalOptions="Center">
                             <Label x:Name="AiSparklesLabel"
+                                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                                    Text="{x:Static res:Icons.Sparkles}"
                                    FontFamily="Lucide"
                                    FontSize="12"
@@ -382,6 +410,7 @@
                                    BackgroundColor="Transparent"
                                    TextColor="#D4745E" />
                             <Label x:Name="AiTextLabel"
+                                   Style="{x:Static controls:VacancyCard.RawLabelStyle}"
                                    Text="ШІ-аналіз"
                                    FontFamily="OpenSansSemibold"
                                    FontSize="11.5"
@@ -391,27 +420,23 @@
                         </HorizontalStackLayout>
                     </Border>
 
-                    <Border x:Name="DetailsToggleBorder"
-                            WidthRequest="28"
-                            HeightRequest="28"
-                            StrokeShape="RoundRectangle 8"
-                            StrokeThickness="0"
-                            Stroke="Transparent"
-                            BackgroundColor="Transparent">
-                        <Border.GestureRecognizers>
+                    <Label x:Name="DetailsChevronLabel"
+                           Style="{x:Static controls:VacancyCard.RawLabelStyle}"
+                           Text="{x:Static res:Icons.ChevronDown}"
+                           FontFamily="Lucide"
+                           FontSize="14"
+                           WidthRequest="28"
+                           HeightRequest="28"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center"
+                           BackgroundColor="Transparent"
+                           TextColor="#767068">
+                        <Label.GestureRecognizers>
                             <TapGestureRecognizer Tapped="OnToggleDetailsTapped" />
-                        </Border.GestureRecognizers>
-                        <Label x:Name="DetailsChevronLabel"
-                               Text="{x:Static res:Icons.ChevronDown}"
-                               FontFamily="Lucide"
-                               FontSize="14"
-                               HorizontalOptions="Center"
-                               VerticalOptions="Center"
-                               HorizontalTextAlignment="Center"
-                               VerticalTextAlignment="Center"
-                               BackgroundColor="Transparent"
-                               TextColor="#767068" />
-                    </Border>
+                        </Label.GestureRecognizers>
+                    </Label>
                 </HorizontalStackLayout>
             </Grid>
 

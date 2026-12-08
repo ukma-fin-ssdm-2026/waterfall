@@ -12,7 +12,7 @@ graph LR
   Services --> Repo["waterfall.Repository<br/>EF Core, SQLite / MSSQL"]
   Client --> Repo
   Mcp["src/mcp<br/>TypeScript MCP-сервер"] -- "HTTP" --> Api
-  Tests["tests/<br/>7 наборів xUnit, 1088 тестів"] --> Api
+  Tests["tests/<br/>7 наборів xUnit (див. testing-strategy.md)"] --> Api
   Tests --> Services
   Tests --> Repo
   Tests --> Client
@@ -25,16 +25,16 @@ graph LR
 | Repository | `src/waterfall.Repository` | EF Core-сутності (`VacancyDB`, `SavedVacancyDB`, `UserDB`, `UserPersonalDataDB`, `GeoLocationCacheDB`, `SiteSearchCacheDB`, `SearchQueryDB`, `VacancyViewDB`, `ChatSessionDB`, `ChatMessageDB`), репозиторії, `VacancyNormalizer`, `SqliteUnicodeLowerInterceptor`, сідування |
 | Client | `src/waterfall.Client` | клієнтська бібліотека (`net10.0`): `HttpGatewayService`, source-generated `ClientJsonContext`, локальна офлайн-БД SQLite (`ClientWaterfallDbContext`, `ClientVacancyDB`, `ClientSyncStateDB`, `EfLocalVacancyStore`, `VacancySyncService`, `OfflineSiteCollector`, `EfLocalGeoCacheService`), `GeoDistanceService`, viewmodels (CommunityToolkit.Mvvm) |
 | UI | `src/waterfall.UI` | MAUI-застосунок (8 вкладок): «Каталог», «База вакансій», «Обране», «Рекомендації», «Аналітика», «ШІ-консультант», «Системні налаштування», «Вхід / Профіль» |
-| Ingestion.Tests | `tests/waterfall.Ingestion.Tests` | 283 тести: нормалізація, `JobParserService`, `SiteSearchService` (1 та 1–4 сайти batch, незалежний кеш), парсери Djinni/DOU/Work.ua/Robota.ua, `robots.txt`, `SiteCrawler`, `VacancyExpirationService`, `BulkUpsertAsync` |
-| Client.Tests | `tests/waterfall.Client.Tests` | 296 тестів: gateway, viewmodels усіх вкладок (включно з `DatabaseViewModel`, мультисайтовим пошуком, AI-консультантом, аналітикою, рекомендаціями, налаштуваннями), реальна SQLite синхронізація (`VacancySyncTests`), `OfflineSiteCollector`, геокеш, FsCheck property-based |
-| Auth.Tests | `tests/waterfall.Auth.Tests` | 40 тестів: сервіс автентифікації, JWT, хешування паролів, контролер, валідація |
-| Repository.Tests | `tests/waterfall.Repository.Tests` | 145 тестів: SQLite in-memory, пошук (зокрема кирилиця), нормалізація, фільтрація, пагінація, `BulkUpsert`, `SyncMergeAsync`, ізоляція закладок, автоапгрейд legacy БД, NFR PERF-001 і SEC-001 |
-| Services.Tests | `tests/waterfall.Services.Tests` | 205 пройдених (+1 пропущений live LLM smoke = 206): Cache-Aside, Stale-Cache, sync, рекомендації, аналітика, статистика, ШІ-консультант і аналіз, LLM fallback chain, геокодування |
-| Api.Tests | `tests/waterfall.Api.Tests` | 82 тести: усі контролери (вакансії, sync, site-searches одиночний і batch, закладки, профіль, гео, аналітика, AI SSE), трасування, CWE-532 безпека логів |
-| Reliability.Tests | `tests/reliability` | 32 тести: граничні значення, ін'єкція збоїв, обробка помилок та Health Checks (`/health`, `/health/live`) |
-| MCP | `src/mcp` | MCP-сервер для ШІ-агента, згенерований зі специфікації OpenAPI |
+| Ingestion.Tests | `tests/waterfall.Ingestion.Tests` | нормалізація, `JobParserService`, `SiteSearchService` (1 та 1–4 сайти batch, незалежний кеш), парсери Djinni/DOU/Work.ua/Robota.ua, `robots.txt`, `SiteCrawler`, `VacancyExpirationService`, `BulkUpsertAsync` |
+| Client.Tests | `tests/waterfall.Client.Tests` | gateway, viewmodels усіх вкладок (включно з `DatabaseViewModel`, мультисайтовим пошуком, AI-консультантом, аналітикою, рекомендаціями, налаштуваннями), реальна SQLite синхронізація (`VacancySyncTests`), `OfflineSiteCollector`, геокеш, FsCheck property-based |
+| Auth.Tests | `tests/waterfall.Auth.Tests` | сервіс автентифікації, JWT, хешування паролів, контролер, валідація |
+| Repository.Tests | `tests/waterfall.Repository.Tests` | SQLite in-memory, пошук (зокрема кирилиця), нормалізація, фільтрація, пагінація, `BulkUpsert`, `SyncMergeAsync`, ізоляція закладок, автоапгрейд legacy БД, NFR PERF-001 і SEC-001 |
+| Services.Tests | `tests/waterfall.Services.Tests` | Cache-Aside, Stale-Cache, sync, рекомендації, аналітика, статистика, ШІ-консультант і аналіз, LLM fallback chain, геокодування (+1 опційний live LLM smoke) |
+| Api.Tests | `tests/waterfall.Api.Tests` | усі контролери (вакансії, sync, site-searches одиночний і batch, закладки, профіль, гео, аналітика, AI SSE), трасування, CWE-532 безпека логів |
+| Reliability.Tests | `tests/reliability` | граничні значення, ін'єкція збоїв (зокрема FIND-01 `robots.txt`), обробка помилок та Health Checks (`/health`, `/health/live`) |
+| MCP | `src/mcp` | MCP-сервер для ШІ-агента, згенерований зі знімка OpenAPI (Лаб 4) |
 
-Загалом **.NET-тестів: 1083 пройдених (+1 пропущений live LLM тест) = 1084 у 7 наборах** (0 падінь; зведене покриття **≥ 78,2 % рядків**). Клієнтська бібліотека `waterfall.Client` дозволяє тестувати всю клієнтську логіку, ViewModels і локальну SQLite синхронізацію без MAUI-воркладів.
+Актуальна кількість тестів по всіх 7 наборах і зведене покриття фіксуються в єдиному першоджерелі — [`docs/testing/testing-strategy.md §1`](../testing/testing-strategy.md#1-поточний-статус-єдине-першоджерело-метрик) та [`coverage-report/Summary.txt`](../../coverage-report/Summary.txt). Клієнтська бібліотека `waterfall.Client` дозволяє тестувати всю клієнтську логіку, ViewModels і локальну SQLite синхронізацію без MAUI-воркладів.
 
 ## 2. Стан коду
 
@@ -51,7 +51,7 @@ graph LR
 | «Аналітика» | готово: реальний бекенд `AnalyticsService` (`GET /api/v1/analytics`, доступ лише для ролі `Analyst` із `403` для інших) і `AnalyticsViewModel` із графіками зарплат, категорій і технологій |
 | «ШІ-консультант» | готово: реальний бекенд `AIConsultantService` + `VacancyAnalysisService` (`POST /messages`, `POST /analyze` SSE, `DELETE /sessions/{id}`), ланцюжок провайдерів `Microsoft.Extensions.AI` (`OpenRouter`/`OpenAI`/`Anthropic`), маскування ПД, `AIConsultantViewModel` |
 | «Системні налаштування» | готово: керування фоновим парсером (`Ingestion:Enabled` без перезапуску API, сторінки по 4 сайтах, інтервал) + панель статусу та ручної синхронізації локальної БД |
-| Тести | 1083 пройдених (+1 пропущений live LLM) у 7 наборах, 0 падінь; CI перевіряє всі 7 наборів і ворота покриття ≥ 75 % (факт: **78,2 %** рядків) |
+| Тести | 7 наборів xUnit, 0 падінь; CI перевіряє всі 7 наборів і ворота покриття ≥ 75 % — актуальні цифри див. у [`testing-strategy.md §1`](../testing/testing-strategy.md#1-поточний-статус-єдине-першоджерело-метрик) |
 | Збірка та форматування | `dotnet build waterfall.slnx` (усі 12 проєктів включно з Windows/Android/iOS/MacCatalyst MAUI) — 0 помилок |
 
 Відомі обмеження:
@@ -91,7 +91,7 @@ dotnet format waterfall.slnx --verify-no-changes
 | :--- | :--- |
 | `dotnet format waterfall.slnx --verify-no-changes` | без змін (exit 0) |
 | `dotnet build src/api` | 0 попереджень, 0 помилок |
-| `dotnet test -c Release` (усі 7 наборів) | 1087 пройдено, 1 пропущено (live LLM), 0 падінь; покриття **82,2 %** рядків |
+| `dotnet test -c Release` (усі 7 наборів) | 0 падінь; актуальні кількість і покриття — у [`testing-strategy.md §1`](../testing/testing-strategy.md#1-поточний-статус-єдине-першоджерело-метрик) |
 | `gitleaks` по історії гілки | витоків не знайдено |
 
 Перший прогін `dotnet format` після перенесення `.editorconfig` у корінь виправив сортування `using` у 4 файлах і прибрав BOM у 8 шаблонних файлах (окремий коміт `style: apply dotnet format`). Закінчення рядків зафіксовано як LF (`.editorconfig` + `.gitattributes`), тож перевірка дає однаковий результат на Windows і Linux.
