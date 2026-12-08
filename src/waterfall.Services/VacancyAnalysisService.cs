@@ -6,6 +6,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Waterfall.Repository.Entities;
 using Waterfall.Services.Analysis;
+using Waterfall.Services.Common;
 using Waterfall.Services.Exceptions;
 using Waterfall.Services.Interfaces;
 using Waterfall.Services.Llm;
@@ -29,11 +30,17 @@ public sealed class VacancyAnalysisService : IVacancyAnalysisService
     /// <summary>Скільки символів опису вакансії потрапляє в промпт.</summary>
     public const int PromptDescriptionLength = 400;
 
+    /// <summary>Скільки символів інших текстових полів вакансії (назва, компанія, категорія, навички) потрапляє в промпт.</summary>
+    private const int PromptFieldLength = 150;
+
+    /// <summary>Скільки символів узагальненого профілю потрапляє в промпт.</summary>
+    private const int PromptProfileLength = 1000;
+
     /// <summary>
     /// Системний промпт аналізу: розбір лише наведених вакансій, українською, з посиланням на score.
     /// </summary>
     private const string AnalysisSystemPrompt =
-        """
+        $$"""
         Ти — аналітик вакансій платформи пошуку роботи Waterfall. Відповідай українською мовою.
 
         Для КОЖНОЇ вакансії зі списку в запиті дай стислий розбір:
@@ -48,6 +55,7 @@ public sealed class VacancyAnalysisService : IVacancyAnalysisService
         4. Не виводь персональні дані (ім'я, email, телефон, ідентифікатори користувача) і не згадуй внутрішні ідентифікатори вакансій.
         5. Будь стислим: до 5 речень на вакансію, без вступів, повторів і загальних порад.
         6. Пиши звичайним текстом без Markdown (без **, #, таблиць): клієнт показує текст як є. Для структури використовуй нові рядки й тире.
+        7. {{UntrustedPromptText.SystemRule}}
         """;
 
     private readonly ISavedVacancyService _savedVacancyService;
@@ -150,16 +158,22 @@ public sealed class VacancyAnalysisService : IVacancyAnalysisService
         IReadOnlyList<VacancyDto> vacancies,
         IReadOnlyList<VacancyRelevance> relevance)
     {
-        StringBuilder builder = new();
-        builder.AppendLine("Узагальнений профіль кандидата (за збереженими вакансіями):");
-        builder.AppendLine(profile.ToPromptSummary());
-        builder.AppendLine();
-        builder.AppendLine($"Вакансії для аналізу ({vacancies.Count}):");
+        // Профіль складено з категорій і навичок збережених вакансій, тобто теж з текстів сторонніх сайтів,
+        // тому і він, і самі вакансії йдуть окремим блоком даних, а не частиною інструкцій
+        StringBuilder data = new();
+        data.AppendLine("Узагальнений профіль кандидата (за збереженими вакансіями):");
+        data.AppendLine(UntrustedPromptText.Field(profile.ToPromptSummary(), PromptProfileLength, "не визначено"));
+        data.AppendLine();
+        data.AppendLine($"Вакансії для аналізу ({vacancies.Count}):");
 
         for (int index = 0; index < vacancies.Count; index++)
         {
-            builder.AppendLine(DescribeVacancy(index + 1, vacancies[index], relevance[index]));
+            data.AppendLine(DescribeVacancy(index + 1, vacancies[index], relevance[index]));
         }
+
+        StringBuilder builder = new();
+        builder.AppendLine("Проаналізуй вакансії з блоку даних нижче.");
+        builder.AppendLine(UntrustedPromptText.Wrap(data.ToString()));
 
         return
         [
@@ -170,14 +184,17 @@ public sealed class VacancyAnalysisService : IVacancyAnalysisService
 
     private static string DescribeVacancy(int index, VacancyDto vacancy, VacancyRelevance relevance)
     {
-        string category = string.IsNullOrWhiteSpace(vacancy.CategoryGroup)
-            ? (string.IsNullOrWhiteSpace(vacancy.Category) ? "не вказано" : vacancy.Category)
+        string rawCategory = string.IsNullOrWhiteSpace(vacancy.CategoryGroup)
+            ? vacancy.Category
             : $"{vacancy.CategoryGroup} ({vacancy.Category})";
+        string category = UntrustedPromptText.Field(rawCategory, PromptFieldLength, "не вказано");
 
-        return $"{index}. Назва: {vacancy.Title}; компанія: {vacancy.Company}; категорія: {category}; "
+        return $"{index}. Назва: {UntrustedPromptText.Field(vacancy.Title, PromptFieldLength, "—")}; "
+            + $"компанія: {UntrustedPromptText.Field(vacancy.Company, PromptFieldLength, "—")}; категорія: {category}; "
             + $"формат: {DescribeWorkFormat(vacancy.WorkFormat)}; досвід: {DescribeExperience(vacancy)}; "
-            + $"зарплата: {DescribeSalary(vacancy)}; локація: {vacancy.Location}; "
-            + $"навички: {DescribeSkills(vacancy.Skills)}; опис: {Truncate(vacancy.Description, PromptDescriptionLength)}. "
+            + $"зарплата: {DescribeSalary(vacancy)}; локація: {UntrustedPromptText.Field(vacancy.Location, PromptFieldLength, "—")}; "
+            + $"навички: {DescribeSkills(vacancy.Skills)}; "
+            + $"опис: {UntrustedPromptText.Field(vacancy.Description, PromptDescriptionLength, "—")}. "
             + DescribeRelevance(relevance);
     }
 
@@ -204,12 +221,12 @@ public sealed class VacancyAnalysisService : IVacancyAnalysisService
             return $"{months} міс.";
         }
 
-        return string.IsNullOrWhiteSpace(vacancy.Experience) ? "не вказано" : vacancy.Experience;
+        return UntrustedPromptText.Field(vacancy.Experience, PromptFieldLength, "не вказано");
     }
 
     private static string DescribeSalary(VacancyDto vacancy)
     {
-        string currency = string.IsNullOrWhiteSpace(vacancy.Currency) ? "USD" : vacancy.Currency;
+        string currency = UntrustedPromptText.Field(vacancy.Currency, 10, "USD");
         string? min = vacancy.SalaryMin?.ToString("0.##", CultureInfo.InvariantCulture);
         string? max = vacancy.SalaryMax?.ToString("0.##", CultureInfo.InvariantCulture);
 
@@ -246,17 +263,7 @@ public sealed class VacancyAnalysisService : IVacancyAnalysisService
 
     private static string DescribeSkills(IReadOnlyList<string> skills)
     {
-        return skills.Count == 0 ? "не вказано" : string.Join(", ", skills);
+        return UntrustedPromptText.Field(string.Join(", ", skills), PromptFieldLength * 2, "не вказано");
     }
 
-    private static string Truncate(string? text, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return "—";
-        }
-
-        string normalized = text.Trim().ReplaceLineEndings(" ");
-        return normalized.Length <= maxLength ? normalized : normalized[..maxLength].TrimEnd() + "…";
-    }
 }
