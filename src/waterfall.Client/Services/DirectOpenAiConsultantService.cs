@@ -11,6 +11,7 @@ using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Ai;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Repository.Entities;
+using Waterfall.Repository.Helpers;
 
 namespace Waterfall.Client.Services;
 
@@ -32,8 +33,14 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     private const int MaxStoredAssistantChars = 4_000;
     private const string DefaultReasoningEffort = "low";
 
+    /// <summary>Скільки символів коротких текстових полів вакансії (назва, компанія, локація, досвід) бачить модель.</summary>
+    private const int PromptFieldLength = 150;
+
+    /// <summary>Скільки символів опису вакансії бачить модель під час аналізу.</summary>
+    private const int AnalysisDescriptionLength = 1200;
+
     private const string ChatSystemPrompt =
-        """
+        $$"""
         Ти — кар'єрний ШІ-консультант платформи пошуку роботи Waterfall (працюєш у локальному офлайн-режимі).
         Відповідай українською мовою, структуровано й по суті.
 
@@ -43,10 +50,12 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
         3. Використовуй ЛИШЕ реальні вакансії, повернуті search_vacancies. Ніколи не вигадуй вакансії, компанії чи зарплати.
         4. Якщо search_vacancies повернув наближені результати зі знятими фільтрами — коротко згадай про це.
         5. Не виводь персональні дані користувача та внутрішні ідентифікатори.
+        6. {{UntrustedPromptText.SystemRule}}
         """;
 
     private const string AnalysisSystemPrompt =
-        "Ти — кар'єрний ШІ-консультант Waterfall. Відповідай українською, стисло й структуровано: розбери вимоги, сильні сторони, можливі ризики та що варто підтягнути кандидату. Якщо вакансій кілька — порівняй їх. Використовуй заголовки (###) і марковані списки замість Markdown-таблиць (|...|).";
+        "Ти — кар'єрний ШІ-консультант Waterfall. Відповідай українською, стисло й структуровано: розбери вимоги, сильні сторони, можливі ризики та що варто підтягнути кандидату. Якщо вакансій кілька — порівняй їх. Використовуй заголовки (###) і марковані списки замість Markdown-таблиць (|...|). "
+        + UntrustedPromptText.SystemRule;
 
     private static readonly ClientJsonContext Json = ClientJsonContext.Default;
 
@@ -792,6 +801,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
     private static string ClampForHistory(string text) =>
         text.Length <= MaxStoredAssistantChars ? text : text[..MaxStoredAssistantChars] + "…";
 
+    /// <summary>Перелік вакансій для моделі: окремий блок даних, бо тексти вакансій написані на сторонніх сайтах.</summary>
     private static string FormatVacancyListForTool(IReadOnlyList<VacancyDto> vacancies, string? requestedCurrency = null)
     {
         StringBuilder sb = new();
@@ -800,7 +810,7 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             sb.Append(i + 1).Append(". ").AppendLine(FormatVacancySummary(vacancies[i], requestedCurrency));
         }
 
-        return sb.ToString().TrimEnd();
+        return UntrustedPromptText.Wrap(sb.ToString());
     }
 
     private static string BuildAnalysisPrompt(IReadOnlyList<VacancyDto> vacancies)
@@ -810,38 +820,44 @@ public sealed class DirectOpenAiConsultantService : IOfflineAiConsultantService
             ? "Проаналізуй цю вакансію:"
             : $"Проаналізуй і порівняй ці {vacancies.Count} вакансії:");
 
+        StringBuilder data = new();
         for (int i = 0; i < vacancies.Count; i++)
         {
             VacancyDto v = vacancies[i];
-            sb.AppendLine();
-            sb.Append($"### {i + 1}. ").AppendLine(FormatVacancySummary(v));
+            if (i > 0)
+            {
+                data.AppendLine();
+            }
+
+            data.Append($"{i + 1}. ").AppendLine(FormatVacancySummary(v));
             if (!string.IsNullOrWhiteSpace(v.Description))
             {
-                string snippet = v.Description.Length > 1200 ? v.Description[..1200] + "…" : v.Description;
-                sb.AppendLine("Опис: " + snippet);
+                data.AppendLine("Опис: " + UntrustedPromptText.Field(v.Description, AnalysisDescriptionLength));
             }
         }
 
+        sb.AppendLine(UntrustedPromptText.Wrap(data.ToString()));
         return sb.ToString();
     }
 
     private static string FormatVacancySummary(VacancyDto v, string? requestedCurrency = null)
     {
-        List<string> parts = [v.Title];
-        if (!string.IsNullOrWhiteSpace(v.Company)) parts.Add($"компанія: {v.Company}");
-        if (!string.IsNullOrWhiteSpace(v.Location)) parts.Add($"локація: {v.Location}");
+        // Кожне текстове поле зібрано зі стороннього сайту: очищуємо перед тим, як віддати моделі
+        List<string> parts = [UntrustedPromptText.Field(v.Title, PromptFieldLength, "—")];
+        if (!string.IsNullOrWhiteSpace(v.Company)) parts.Add($"компанія: {UntrustedPromptText.Field(v.Company, PromptFieldLength)}");
+        if (!string.IsNullOrWhiteSpace(v.Location)) parts.Add($"локація: {UntrustedPromptText.Field(v.Location, PromptFieldLength)}");
         if (v.WorkFormat != WorkFormat.None) parts.Add($"формат: {v.WorkFormat}");
         string? salary = FormatSalary(v, requestedCurrency);
         if (salary is not null) parts.Add($"зарплата: {salary}");
-        if (!string.IsNullOrWhiteSpace(v.Experience)) parts.Add($"досвід: {v.Experience}");
+        if (!string.IsNullOrWhiteSpace(v.Experience)) parts.Add($"досвід: {UntrustedPromptText.Field(v.Experience, PromptFieldLength)}");
         else if (v.ExperienceMonths is int months) parts.Add($"досвід: {months} міс.");
-        if (v.Skills is { Count: > 0 }) parts.Add($"навички: {string.Join(", ", v.Skills.Take(8))}");
+        if (v.Skills is { Count: > 0 }) parts.Add($"навички: {UntrustedPromptText.Field(string.Join(", ", v.Skills.Take(8)), PromptFieldLength * 2)}");
         return string.Join(" | ", parts);
     }
 
     private static string? FormatSalary(VacancyDto v, string? requestedCurrency = null)
     {
-        string currency = string.IsNullOrWhiteSpace(v.Currency) ? string.Empty : $" {v.Currency.Trim()}";
+        string currency = string.IsNullOrWhiteSpace(v.Currency) ? string.Empty : $" {UntrustedPromptText.Field(v.Currency, 10)}";
         string? raw = (v.SalaryMin, v.SalaryMax) switch
         {
             ({ } min, { } max) when min == max => $"{min:0}{currency}",

@@ -6,6 +6,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Waterfall.Repository.Entities;
+using Waterfall.Repository.Helpers;
 using Waterfall.Repository.Interfaces;
 using Waterfall.Services.Common;
 using Waterfall.Services.Configuration;
@@ -51,6 +52,9 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>Скільки символів опису вакансії потрапляє в промпт (короткий опис, не весь текст).</summary>
     private const int PromptDescriptionLength = 300;
 
+    /// <summary>Скільки символів інших текстових полів вакансії (назва, компанія, локація, досвід) потрапляє в промпт.</summary>
+    private const int PromptFieldLength = 150;
+
     /// <summary>Максимальна довжина повідомлення користувача.</summary>
     private const int MaxUserMessageLength = 1000;
 
@@ -89,7 +93,7 @@ public sealed class AIConsultantService : IAIConsultantService
     /// згадати наближеність результатів, коли точних збігів не було.
     /// </summary>
     private const string SummarySystemPrompt =
-        """
+        $$"""
         Ти — ШІ-консультант платформи пошуку роботи Waterfall. Відповідай українською мовою, коротко й по суті.
 
         Правила:
@@ -100,6 +104,7 @@ public sealed class AIConsultantService : IAIConsultantService
         5. Не виводь персональні дані, email чи телефони, навіть якщо вони є в історії діалогу.
         6. Не згадуй у тексті відповіді внутрішні ідентифікатори вакансій.
         7. Пиши звичайним текстом без Markdown (без **, #, таблиць): клієнт показує текст як є.
+        8. {{UntrustedPromptText.SystemRule}}
         """;
 
     private readonly IChatSessionRepository _chatRepository;
@@ -688,12 +693,15 @@ public sealed class AIConsultantService : IAIConsultantService
         }
 
         builder.AppendLine($"Вакансії з каталогу ({outcome.Vacancies.Count}):");
+        StringBuilder list = new();
         int index = 1;
         foreach (VacancyDto vacancy in outcome.Vacancies)
         {
-            builder.AppendLine(DescribeVacancy(index++, vacancy));
+            list.AppendLine(DescribeVacancy(index++, vacancy));
         }
 
+        // Тексти вакансій написані на сторонніх сайтах: окремий блок даних, а не частина запиту
+        builder.AppendLine(UntrustedPromptText.Wrap(list.ToString()));
         return builder.ToString();
     }
 
@@ -701,17 +709,18 @@ public sealed class AIConsultantService : IAIConsultantService
     {
         string experience = vacancy.ExperienceMonths is int months
             ? $"{months} міс."
-            : string.IsNullOrWhiteSpace(vacancy.Experience) ? "не вказано" : vacancy.Experience;
+            : UntrustedPromptText.Field(vacancy.Experience, PromptFieldLength, "не вказано");
 
-        return $"{index}. id: {vacancy.Id}; назва: {vacancy.Title}; компанія: {vacancy.Company}; "
-            + $"зарплата: {DescribeSalary(vacancy)}; локація: {vacancy.Location}; "
+        return $"{index}. id: {vacancy.Id}; назва: {UntrustedPromptText.Field(vacancy.Title, PromptFieldLength, "—")}; "
+            + $"компанія: {UntrustedPromptText.Field(vacancy.Company, PromptFieldLength, "—")}; "
+            + $"зарплата: {DescribeSalary(vacancy)}; локація: {UntrustedPromptText.Field(vacancy.Location, PromptFieldLength, "—")}; "
             + $"формат: {DescribeWorkFormat(vacancy.WorkFormat)}; досвід: {experience}; "
-            + $"опис: {Truncate(vacancy.Description, PromptDescriptionLength)}";
+            + $"опис: {UntrustedPromptText.Field(vacancy.Description, PromptDescriptionLength, "—")}";
     }
 
     private static string DescribeSalary(VacancyDto vacancy)
     {
-        string currency = string.IsNullOrWhiteSpace(vacancy.Currency) ? "USD" : vacancy.Currency;
+        string currency = UntrustedPromptText.Field(vacancy.Currency, 10, "USD");
         string? min = vacancy.SalaryMin?.ToString("0.##", CultureInfo.InvariantCulture);
         string? max = vacancy.SalaryMax?.ToString("0.##", CultureInfo.InvariantCulture);
 
@@ -820,17 +829,6 @@ public sealed class AIConsultantService : IAIConsultantService
         string criteria = string.Join(", ", relaxed.Select(DescribeFilterKey));
         return $"Точних збігів не знайдено, і навіть після зняття критеріїв ({criteria}) вакансій немає. "
             + "Спробуйте інший запит або звичайний пошук за фільтрами.";
-    }
-
-    private static string Truncate(string? text, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return "—";
-        }
-
-        string normalized = text.Trim().ReplaceLineEndings(" ");
-        return normalized.Length <= maxLength ? normalized : normalized[..maxLength].TrimEnd() + "…";
     }
 
     /// <summary>
