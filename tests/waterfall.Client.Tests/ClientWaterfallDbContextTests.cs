@@ -32,11 +32,12 @@ public sealed class ClientWaterfallDbContextTests
             .Select(entity => entity.GetTableName())
             .ToList();
 
-        Assert.DoesNotContain("SavedVacancies", tableNames);
+        Assert.Contains("SavedVacancies", tableNames);
         Assert.DoesNotContain("Users", tableNames);
         Assert.DoesNotContain("UserPersonalData", tableNames);
 
         Assert.NotNull(model.FindEntityType(typeof(ClientVacancyDB)));
+        Assert.NotNull(model.FindEntityType(typeof(ClientSavedVacancyDB)));
         Assert.NotNull(model.FindEntityType(typeof(ClientGeoLocationCacheDB)));
         Assert.NotNull(model.FindEntityType(typeof(ClientSyncStateDB)));
     }

@@ -34,7 +34,7 @@ public record RegisterRequest
 }
 
 /// <summary>
-/// Відповідь register / login: access-JWT та дані користувача.
+/// Відповідь register / login / refresh: access-JWT, refresh-токен та дані користувача.
 /// </summary>
 public record AuthResponse
 {
@@ -43,4 +43,14 @@ public record AuthResponse
     public Guid UserId { get; init; }
     public string Email { get; init; } = string.Empty;
     public UserRole Role { get; init; } = UserRole.JobSeeker;
+    public string RefreshToken { get; init; } = string.Empty;
+    public DateTimeOffset RefreshExpiresAt { get; init; }
+}
+
+/// <summary>
+/// Тіло POST /api/v1/auth/refresh та POST /api/v1/auth/logout (THR-02).
+/// </summary>
+public record RefreshRequest
+{
+    public string RefreshToken { get; init; } = string.Empty;
 }

@@ -9,7 +9,7 @@
              Title="Обране"
              BackgroundColor="{DynamicResource DarkBg2}">
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
 
         <!-- Phone Header -->
         <Grid Grid.Row="0"
@@ -37,8 +37,17 @@
             </Grid>
         </Border>
 
+        <!-- Підказка про несинхронізоване «Обране» (local-first, issue #217) -->
+        <Border Grid.Row="2"
+                IsVisible="{Binding HasUnsyncedItems}"
+                Style="{StaticResource WarningBanner}">
+            <Label Text="{Binding SyncHintText}"
+                   VerticalOptions="Center"
+                   Style="{StaticResource WarningLabel}" />
+        </Border>
+
         <!-- Підсумок збережених вакансій та спіннер -->
-        <Grid Grid.Row="2" Padding="14,6" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="3" Padding="14,6" ColumnDefinitions="*,Auto">
             <Label Text="{Binding TotalText}"
                    IsVisible="{Binding ShowTotal}"
                    Style="{StaticResource MutedLabel}"
@@ -51,7 +60,7 @@
         </Grid>
 
         <!-- Список збережених вакансій -->
-        <controls:VacancyListView Grid.Row="3"
+        <controls:VacancyListView Grid.Row="4"
                                   ItemsSource="{Binding Vacancies}"
                                   EnablePullToRefresh="True"
                                   IsRefreshing="{Binding IsRefreshing}"

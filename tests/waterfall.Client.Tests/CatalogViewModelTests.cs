@@ -4,9 +4,13 @@
 
 using System.Net;
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
+using Waterfall.Client.Entities;
+using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.SiteSearch;
 using Waterfall.Client.Models.Vacancies;
+using Waterfall.Client.Services;
 using Waterfall.Client.ViewModels;
 
 namespace Waterfall.Client.Tests;
@@ -747,7 +751,8 @@ public class CatalogViewModelTests
         Assert.Equal(0, vm.SelectedForAnalysisCount);
         Assert.All(vm.Vacancies, item =>
         {
-            Assert.False(item.CanSave);
+            // Гість після виходу може зберігати локально (local-first, issue #217), але не в ШІ-аналіз.
+            Assert.True(item.CanSave);
             Assert.False(item.CanUseAi);
             Assert.False(item.IsSaved);
             Assert.False(item.IsViewed);
@@ -756,7 +761,8 @@ public class CatalogViewModelTests
         vm.NextPageCommand.Execute(null);
         Assert.All(vm.Vacancies, item =>
         {
-            Assert.False(item.CanSave);
+            // Гість після виходу може зберігати локально (local-first, issue #217), але не в ШІ-аналіз.
+            Assert.True(item.CanSave);
             Assert.False(item.CanUseAi);
             Assert.False(item.IsSaved);
             Assert.False(item.IsViewed);
@@ -863,6 +869,53 @@ public class CatalogViewModelTests
                 return Task.FromResult(km);
             }
             return Task.FromResult<double?>(null);
+        }
+    }
+
+    private sealed class StubFavoritesSync(string ownerKey) : ISavedFavoritesSyncService
+    {
+        public bool IsSyncing => false;
+
+        public Task<string> ResolveOwnerKeyAsync(CancellationToken ct = default) => Task.FromResult(ownerKey);
+
+        public Task<SavedFavoritesSyncResult> SyncAsync(CancellationToken ct = default) =>
+            Task.FromResult(new SavedFavoritesSyncResult(true));
+
+        public Task<SavedFavoritesSyncResult> RekeyAndSyncGuestAsync(string userOwnerKey, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    private static string NewTempDbPath() => Path.Combine(Path.GetTempPath(), $"wf-catfav-{Guid.NewGuid():N}.db");
+
+    [Fact]
+    public async Task RefreshAuthStatus_OverlaysLocalSavedIds_OntoFoundCards()
+    {
+        string dbPath = NewTempDbPath();
+        try
+        {
+            EfLocalSavedVacancyStore savedStore = new(dbPath);
+            VacancyDto[] found = Vacancies("A", "B");
+            await savedStore.UpsertLocalSaveAsync(ClientSavedVacancyDB.GuestOwnerKey, found[0].Id);
+            StubFavoritesSync sync = new(ClientSavedVacancyDB.GuestOwnerKey);
+
+            CatalogViewModel vm = new(
+                _gateway, _messenger, _time,
+                tokenStore: new InMemoryTokenStore(),
+                savedStore: savedStore,
+                favoritesSync: sync);
+            await SearchSiteAsync(vm, found);
+            await vm.RefreshAuthStatusAsync();
+
+            Assert.True(Assert.Single(vm.Vacancies, v => v.Id == found[0].Id).IsSaved);
+            Assert.False(Assert.Single(vm.Vacancies, v => v.Id == found[1].Id).IsSaved);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(dbPath))
+            {
+                File.Delete(dbPath);
+            }
         }
     }
 }

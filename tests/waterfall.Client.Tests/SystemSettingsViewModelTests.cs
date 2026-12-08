@@ -227,4 +227,61 @@ public class SystemSettingsViewModelTests
         Assert.False(vm.HasStatusMessage);
         Assert.True(vm.IsBackgroundParsingEnabled);
     }
+
+    [Fact]
+    public async Task Admin_SavesPagesAndDelay_ToServer()
+    {
+        await _tokens.SetTokenAsync(Jwt(UserRole.Admin));
+        SystemSettingsViewModel vm = CreateVm();
+        await vm.LoadServerSettingsAsync();
+
+        vm.DouPages = 5;
+        vm.RobotaUaPages = 0;
+        vm.RequestDelaySecondsText = "1.5";
+        await vm.SaveSettingsCommand.ExecuteAsync(null);
+
+        UpdateSystemSettingsRequest sent = Assert.Single(_gateway.SystemSettingsUpdates);
+        Assert.Equal(5, sent.DouPages);
+        Assert.Equal(0, sent.RobotaUaPages);
+        Assert.Equal(TimeSpan.FromSeconds(1.5), sent.RequestDelay);
+        Assert.True(vm.IsSuccessStatus);
+    }
+
+    [Theory]
+    [InlineData("не число")]
+    [InlineData("0.4")]
+    [InlineData("-2")]
+    [InlineData("")]
+    public async Task Admin_InvalidDelay_ShowsError_DoesNotCallServer(string delayText)
+    {
+        await _tokens.SetTokenAsync(Jwt(UserRole.Admin));
+        SystemSettingsViewModel vm = CreateVm();
+        await vm.LoadServerSettingsAsync();
+
+        vm.RequestDelaySecondsText = delayText;
+        await vm.SaveSettingsCommand.ExecuteAsync(null);
+
+        Assert.Empty(_gateway.SystemSettingsUpdates);
+        Assert.False(vm.IsSuccessStatus);
+        Assert.Contains("0,5", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void ResetToDefaults_ResetsPagesAndDelay_OnScreen()
+    {
+        SystemSettingsViewModel vm = CreateVm();
+        vm.DouPages = 7;
+        vm.DjinniPages = 0;
+        vm.RequestDelaySecondsText = "9";
+
+        vm.ResetToDefaultsCommand.Execute(null);
+
+        Assert.Equal(1, vm.DouPages);
+        Assert.Equal(3, vm.DjinniPages);
+        Assert.Equal(3, vm.WorkUaPages);
+        Assert.Equal(1, vm.RobotaUaPages);
+        Assert.Equal("2", vm.RequestDelaySecondsText);
+        Assert.Equal("00:00:02", vm.RequestDelay);
+        Assert.Empty(_gateway.SystemSettingsUpdates);
+    }
 }

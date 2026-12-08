@@ -13,6 +13,7 @@ public partial class App : Application
     private readonly IAuthTokenStore? _tokenStore;
     private readonly IMessenger? _appMessenger;
     private readonly IVacancySyncService? _vacancySyncService;
+    private readonly ISavedFavoritesSyncService? _favoritesSyncService;
     private readonly IDistanceCalculatorService? _distanceService;
 
     public App(
@@ -21,6 +22,7 @@ public partial class App : Application
         IAuthTokenStore? tokenStore = null,
         IMessenger? messenger = null,
         IVacancySyncService? vacancySyncService = null,
+        ISavedFavoritesSyncService? favoritesSyncService = null,
         IDistanceCalculatorService? distanceService = null)
     {
         _services = services;
@@ -28,6 +30,7 @@ public partial class App : Application
         _tokenStore = tokenStore;
         _appMessenger = messenger;
         _vacancySyncService = vacancySyncService;
+        _favoritesSyncService = favoritesSyncService;
         _distanceService = distanceService;
         if (messenger is not null)
         {
@@ -99,6 +102,11 @@ public partial class App : Application
             if (_vacancySyncService is not null)
             {
                 await _vacancySyncService.SyncWithServerAsync(fullSync: false, CancellationToken.None);
+            }
+
+            if (_favoritesSyncService is not null)
+            {
+                await _favoritesSyncService.SyncAsync(CancellationToken.None);
             }
 
             if (_distanceService is GeoDistanceService geoService)

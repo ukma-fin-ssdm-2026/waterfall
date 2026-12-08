@@ -88,7 +88,12 @@ public interface IHttpGatewayService
     Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
 
     /// <summary>
-    /// Вихід: видаляє збережений токен (access-JWT без серверного відкликання).
+    /// Оновлення access-JWT за refresh-токеном (THR-02); у разі успіху обидва токени зберігаються.
+    /// </summary>
+    Task<AuthResponse> RefreshTokenAsync(string refreshToken, CancellationToken ct = default);
+
+    /// <summary>
+    /// Вихід: відкликає серверну сесію (best-effort) і видаляє збережені токени.
     /// </summary>
     Task LogoutAsync(CancellationToken ct = default);
 

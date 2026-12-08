@@ -11,10 +11,13 @@ namespace waterfall.UI.Services;
 public sealed class SecureStorageTokenStore : IAuthTokenStore
 {
     private const string Key = "waterfall_access_token";
+    private const string RefreshKey = "waterfall_refresh_token";
 
     private readonly ISecureStorage _storage;
     private string? _token;
+    private string? _refreshToken;
     private bool _loaded;
+    private bool _refreshLoaded;
 
     public SecureStorageTokenStore(ISecureStorage storage)
     {
@@ -39,11 +42,32 @@ public sealed class SecureStorageTokenStore : IAuthTokenStore
         _loaded = true;
     }
 
+    public async Task<string?> GetRefreshTokenAsync(CancellationToken ct = default)
+    {
+        if (!_refreshLoaded)
+        {
+            _refreshToken = await _storage.GetAsync(RefreshKey);
+            _refreshLoaded = true;
+        }
+
+        return _refreshToken;
+    }
+
+    public async Task SetRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+    {
+        await _storage.SetAsync(RefreshKey, refreshToken);
+        _refreshToken = refreshToken;
+        _refreshLoaded = true;
+    }
+
     public Task ClearAsync(CancellationToken ct = default)
     {
         _storage.Remove(Key);
+        _storage.Remove(RefreshKey);
         _token = null;
+        _refreshToken = null;
         _loaded = true;
+        _refreshLoaded = true;
         return Task.CompletedTask;
     }
 }

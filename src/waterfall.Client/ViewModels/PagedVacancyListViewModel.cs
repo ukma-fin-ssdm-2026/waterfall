@@ -158,4 +158,62 @@ public abstract class PagedVacancyListViewModel : ObservableObject
             OnPropertyChanged(e.PropertyName);
         }
     }
+
+    /// <summary>Чи дозволено картці зберігання: JobSeeker або гість (локально); Analyst/Admin — ні.</summary>
+    protected static bool CanSaveForCards(bool canTrackViews, bool isUserLoggedIn) => canTrackViews || !isUserLoggedIn;
+
+    /// <summary>Локально збережені id (включно з несинхронізованими) для об'єднання з серверним прапорцем.</summary>
+    protected HashSet<Guid> LocalSavedIds { get; private set; } = [];
+
+    /// <summary>Накладає локальний набір збережених на DTO (union: серверне «збережено» ніколи не знімається).</summary>
+    protected VacancyDto ApplyLocalSaved(VacancyDto dto) =>
+        dto.IsSaved || LocalSavedIds.Contains(dto.Id) ? dto with { IsSaved = true } : dto;
+
+    /// <summary>
+    /// Підтягує локально збережені id (включно з несинхронізованими) й позначає збереженими
+    /// картки та DTO-списки. Тільки об'єднання (union): серверне «збережено» ніколи не знімається.
+    /// </summary>
+    protected async Task RefreshLocalSavedOverlayAsync(
+        ILocalSavedVacancyStore? savedStore,
+        ISavedFavoritesSyncService? favoritesSync,
+        BulkObservableCollection<VacancyItemViewModel> vacancies,
+        CancellationToken ct,
+        params List<VacancyDto>[] dtoLists)
+    {
+        if (savedStore is null || favoritesSync is null)
+        {
+            return;
+        }
+
+        IReadOnlySet<Guid> ids;
+        try
+        {
+            string ownerKey = await favoritesSync.ResolveOwnerKeyAsync(ct);
+            ids = await savedStore.GetSavedVacancyIdsAsync(ownerKey, ct);
+        }
+        catch
+        {
+            return;
+        }
+
+        LocalSavedIds = [.. ids];
+        foreach (VacancyItemViewModel item in vacancies)
+        {
+            if (LocalSavedIds.Contains(item.Id))
+            {
+                item.IsSaved = true;
+            }
+        }
+
+        foreach (List<VacancyDto> list in dtoLists)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!list[i].IsSaved && LocalSavedIds.Contains(list[i].Id))
+                {
+                    list[i] = list[i] with { IsSaved = true };
+                }
+            }
+        }
+    }
 }

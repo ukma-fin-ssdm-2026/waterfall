@@ -1,33 +1,45 @@
-// Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
-// AI: тести ролі Admin і системних налаштувань сервера; перевірено: запуск dotnet test, самоперевірка автора (§8)
-
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Waterfall.Api.Controllers;
 using Waterfall.Api.Models.Admin;
 using Waterfall.Api.Services;
+using Waterfall.Repository.Data;
+using Waterfall.Repository.Entities;
 using Waterfall.Services.Models.Auth;
 
 namespace Waterfall.Api.Tests;
 
 /// <summary>
 /// Роль Admin: бачить і змінює лише системні налаштування сервера (фоновий збір та інтервал).
-/// Сховище перевіряється на справжньому файлі й справжній конфігурації з перечитуванням.
+/// Сховище перевіряється на SQLite у пам'яті й справжній конфігурації з перечитуванням.
 /// </summary>
 public sealed class AdminSettingsControllerTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "waterfall-admin-" + Guid.NewGuid().ToString("N"));
-    private readonly string _adminFile;
+    private readonly SqliteConnection _connection;
+    private readonly ServiceProvider _services;
     private readonly IConfigurationRoot _configuration;
-    private readonly FileSystemSettingsStore _store;
+    private readonly EfSystemSettingsStore _store;
 
     public AdminSettingsControllerTests()
     {
-        Directory.CreateDirectory(_directory);
-        _adminFile = Path.Combine(_directory, FileSystemSettingsStore.FileName);
-        // Як у Program.cs: базові значення, а файл адміністратора — останнім, щоб переважав
+        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection.Open();
+
+        ServiceCollection services = new();
+        services.AddDbContext<WaterfallDbContext>(o => o.UseSqlite(_connection));
+        _services = services.BuildServiceProvider();
+
+        using (IServiceScope scope = _services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<WaterfallDbContext>().Database.EnsureCreated();
+        }
+
+        // Як у Program.cs: базові значення, а in-memory колекція — остання, щоб EfSystemSettingsStore переважав
         _configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -36,14 +48,18 @@ public sealed class AdminSettingsControllerTests : IDisposable
                 ["Ingestion:DjinniPages"] = "1",
                 ["Ingestion:RequestDelay"] = "00:00:02"
             })
-            .AddJsonFile(_adminFile, optional: true, reloadOnChange: false)
+            .AddInMemoryCollection(new Dictionary<string, string?>())
             .Build();
-        _store = new FileSystemSettingsStore(_configuration, _adminFile);
+
+        _store = new EfSystemSettingsStore(
+            _services.GetRequiredService<IServiceScopeFactory>(),
+            _configuration);
     }
 
     [Fact]
-    public void Get_Admin_ReturnsCurrentServerSettings()
+    public async Task Get_Admin_ReturnsCurrentServerSettings()
     {
+        await _store.InitializeAsync();
         AdminSettingsController controller = Controller(UserRole.Admin);
 
         ActionResult<SystemSettingsDto> result = controller.Get();
@@ -71,42 +87,88 @@ public sealed class AdminSettingsControllerTests : IDisposable
 
         Assert.Equal(StatusCodes.Status403Forbidden, get.StatusCode);
         Assert.Equal(StatusCodes.Status403Forbidden, put.StatusCode);
-        Assert.False(File.Exists(_adminFile));
+
+        using IServiceScope scope = _services.CreateScope();
+        WaterfallDbContext db = scope.ServiceProvider.GetRequiredService<WaterfallDbContext>();
+        Assert.Empty(db.SystemSettings);
     }
 
     [Fact]
-    public async Task Update_Admin_WritesAdminFile_AndServerSeesNewValuesAtOnce()
+    public async Task Update_Admin_PersistsToDatabase_AndServerSeesNewValuesAtOnce()
     {
-        AdminSettingsController controller = Controller(UserRole.Admin);
+        await _store.InitializeAsync();
+        Guid adminId = Guid.NewGuid();
+        AdminSettingsController controller = Controller(UserRole.Admin, adminId);
 
         ActionResult<SystemSettingsDto> result = await controller.Update(new UpdateSystemSettingsRequest
         {
             BackgroundParsingEnabled = true,
-            Interval = TimeSpan.FromDays(1)
+            Interval = TimeSpan.FromDays(1),
+            DjinniPages = 4,
+            WorkUaPages = 5,
+            RobotaUaPages = 2,
+            DouPages = 3,
+            RequestDelay = TimeSpan.FromSeconds(3)
         });
 
         SystemSettingsDto updated = Assert.IsType<SystemSettingsDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.True(updated.BackgroundParsingEnabled);
         Assert.Equal(TimeSpan.FromDays(1), updated.Interval);
+        Assert.Equal(4, updated.DjinniPages);
+        Assert.Equal(5, updated.WorkUaPages);
+        Assert.Equal(2, updated.RobotaUaPages);
+        Assert.Equal(3, updated.DouPages);
+        Assert.Equal(TimeSpan.FromSeconds(3), updated.RequestDelay);
         // Фоновий збір читає саме цей ключ конфігурації
         Assert.True(_configuration.GetValue<bool>("Ingestion:Enabled"));
-        string json = await File.ReadAllTextAsync(_adminFile);
-        // Доба записується як 1.00:00:00: «24:00:00» .NET прочитав би як 24 дні
-        Assert.Contains("\"1.00:00:00\"", json);
-        Assert.False(File.Exists(_adminFile + ".tmp"));
+        Assert.Equal(TimeSpan.FromDays(1), _configuration.GetValue<TimeSpan>("Ingestion:Interval"));
+        Assert.Equal(4, _configuration.GetValue<int>("Ingestion:DjinniPages"));
+        Assert.Equal(TimeSpan.FromSeconds(3), _configuration.GetValue<TimeSpan>("Ingestion:RequestDelay"));
+
+        using IServiceScope scope = _services.CreateScope();
+        WaterfallDbContext db = scope.ServiceProvider.GetRequiredService<WaterfallDbContext>();
+        SystemSettingDB row = Assert.Single(db.SystemSettings);
+        Assert.True(row.BackgroundParsingEnabled);
+        Assert.Equal(TimeSpan.FromDays(1), row.Interval);
+        Assert.Equal(4, row.DjinniPages);
+        Assert.Equal(TimeSpan.FromSeconds(3), row.RequestDelay);
+        Assert.Equal(adminId.ToString(), row.ModifiedBy);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(11)]
+    public async Task Update_PagesOutOfRange_Returns400(int pages)
+    {
+        ActionResult<SystemSettingsDto> result = await Controller(UserRole.Admin).Update(new UpdateSystemSettingsRequest
+        {
+            BackgroundParsingEnabled = false,
+            Interval = TimeSpan.FromHours(1),
+            DjinniPages = pages,
+            WorkUaPages = 1,
+            RobotaUaPages = 1,
+            DouPages = 1,
+            RequestDelay = TimeSpan.FromSeconds(2)
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 
     [Fact]
-    public async Task Update_KeepsOtherSettingsInAdminFile()
+    public async Task Update_RequestDelayTooShort_Returns400()
     {
-        await File.WriteAllTextAsync(_adminFile, "{ \"VacancySync\": { \"AcceptClientVacancies\": false }, \"Ingestion\": { \"DjinniPages\": 2 } }");
-        _configuration.Reload();
+        ActionResult<SystemSettingsDto> result = await Controller(UserRole.Admin).Update(new UpdateSystemSettingsRequest
+        {
+            BackgroundParsingEnabled = false,
+            Interval = TimeSpan.FromHours(1),
+            DjinniPages = 1,
+            WorkUaPages = 1,
+            RobotaUaPages = 1,
+            DouPages = 1,
+            RequestDelay = TimeSpan.FromMilliseconds(400)
+        });
 
-        await Controller(UserRole.Admin).Update(new UpdateSystemSettingsRequest { BackgroundParsingEnabled = false, Interval = TimeSpan.FromHours(2) });
-
-        Assert.Equal(2, _configuration.GetValue<int>("Ingestion:DjinniPages"));
-        Assert.False(_configuration.GetValue<bool>("VacancySync:AcceptClientVacancies", defaultValue: true));
-        Assert.Equal(TimeSpan.FromHours(2), _store.Get().Interval);
+        Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 
     [Theory]
@@ -121,29 +183,26 @@ public sealed class AdminSettingsControllerTests : IDisposable
         });
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.False(File.Exists(_adminFile));
+
+        using IServiceScope scope = _services.CreateScope();
+        WaterfallDbContext db = scope.ServiceProvider.GetRequiredService<WaterfallDbContext>();
+        Assert.Empty(db.SystemSettings);
     }
 
-    private AdminSettingsController Controller(UserRole role)
+    private AdminSettingsController Controller(UserRole role, Guid? userId = null)
     {
         AdminSettingsController controller = new(_store, new FakeLogger<AdminSettingsController>());
-        Guid userId = Guid.NewGuid();
-        ControllerTestContext.Setup(controller, currentUserId: userId);
+        Guid id = userId ?? Guid.NewGuid();
+        ControllerTestContext.Setup(controller, currentUserId: id);
         controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim("sub", userId.ToString()), new Claim(ClaimTypes.Role, role.ToString())],
+            [new Claim("sub", id.ToString()), new Claim(ClaimTypes.Role, role.ToString())],
             "TestAuth"));
         return controller;
     }
 
     public void Dispose()
     {
-        try
-        {
-            Directory.Delete(_directory, recursive: true);
-        }
-        catch (IOException)
-        {
-            // Тимчасова тека: якщо файл ще зайнятий, її прибере система
-        }
+        _services.Dispose();
+        _connection.Dispose();
     }
 }
