@@ -50,6 +50,7 @@ namespace Waterfall.Client.Services;
 [JsonSerializable(typeof(SaveVacancyRequest))]
 [JsonSerializable(typeof(CatalogFilterState))]
 [JsonSerializable(typeof(DatabaseFilterState))]
+[JsonSerializable(typeof(SiteSearchFilterState))]
 [JsonSerializable(typeof(UpdateSavedNotesRequest))]
 [JsonSerializable(typeof(LoginRequest))]
 [JsonSerializable(typeof(RegisterRequest))]
