@@ -21,10 +21,20 @@ public sealed record SystemSettingsDto
     public TimeSpan RequestDelay { get; init; }
 }
 
-/// <summary>Що адміністратор змінює: увімкнення фонового збору та інтервал.</summary>
+/// <summary>Що адміністратор змінює: увімкнення фонового збору, інтервал, сторінки сайтів і паузу між запитами.</summary>
 public sealed record UpdateSystemSettingsRequest
 {
     public bool BackgroundParsingEnabled { get; init; }
 
     public TimeSpan Interval { get; init; }
+
+    public int DjinniPages { get; init; }
+
+    public int WorkUaPages { get; init; }
+
+    public int RobotaUaPages { get; init; }
+
+    public int DouPages { get; init; }
+
+    public TimeSpan RequestDelay { get; init; }
 }

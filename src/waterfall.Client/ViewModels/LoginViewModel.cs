@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Helpers;
+using Waterfall.Client.Entities;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Auth;
 using Waterfall.Client.Models.Profile;
@@ -38,6 +39,8 @@ public partial class LoginViewModel : ObservableObject
     private readonly IFileDialogService? _fileDialog;
     private readonly IApiEndpointStore? _apiEndpointStore;
     private readonly INavigationService? _navigation;
+    private readonly ILocalSavedVacancyStore? _savedStore;
+    private readonly ISavedFavoritesSyncService? _favoritesSync;
     private CancellationTokenSource? _autocompleteCts;
     private bool _isSelectingSuggestion;
     private bool _restoreStarted;
@@ -51,7 +54,9 @@ public partial class LoginViewModel : ObservableObject
         IAddressAutocompleteService? autocompleteService = null,
         IFileDialogService? fileDialog = null,
         IApiEndpointStore? apiEndpointStore = null,
-        INavigationService? navigation = null)
+        INavigationService? navigation = null,
+        ILocalSavedVacancyStore? savedStore = null,
+        ISavedFavoritesSyncService? favoritesSync = null)
     {
         _gateway = gateway;
         _tokens = tokens;
@@ -62,6 +67,8 @@ public partial class LoginViewModel : ObservableObject
         _fileDialog = fileDialog;
         _apiEndpointStore = apiEndpointStore;
         _navigation = navigation;
+        _savedStore = savedStore;
+        _favoritesSync = favoritesSync;
         CurrentServerUrl = _apiEndpointStore?.DisplayBaseAddress ?? string.Empty;
         IsOfflineMode = _apiEndpointStore?.IsOfflineMode == true;
         SelectedRole = Roles[0];
@@ -520,6 +527,7 @@ public partial class LoginViewModel : ObservableObject
         try
         {
             UserProgressBackupDto backup = await _gateway.ExportProgressAsync(CancellationToken.None);
+            backup = await MergeLocalPendingFavoritesAsync(backup);
             string? directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
             {
@@ -540,9 +548,59 @@ public partial class LoginViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task ImportProgressAsync()
+    /// <summary>
+    /// Домішує локальні збереження (включно з несинхронізованими) у серверний знімок експорту:
+    /// локальний намір новіший за останній pull, тому перемагає при збігу <c>VacancyId</c>.
+    /// Best-effort: провал повертає знімок без змін.
+    /// </summary>
+    private async Task<UserProgressBackupDto> MergeLocalPendingFavoritesAsync(UserProgressBackupDto backup)
     {
+        if (_savedStore is null || _favoritesSync is null)
+        {
+            return backup;
+        }
+
+        try
+        {
+            string ownerKey = await _favoritesSync.ResolveOwnerKeyAsync(CancellationToken.None);
+            if (string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal))
+            {
+                return backup;
+            }
+
+            IReadOnlyList<LocalSavedVacancyEntry> local = await _savedStore.GetByOwnerAsync(ownerKey, CancellationToken.None);
+            if (local.Count == 0)
+            {
+                return backup;
+            }
+
+            Dictionary<Guid, SavedVacancyBackupDto> merged = backup.SavedVacancies.ToDictionary(s => s.VacancyId);
+            foreach (LocalSavedVacancyEntry entry in local)
+            {
+                if (merged.ContainsKey(entry.Favorite.VacancyId) && entry.Favorite.IsSynced)
+                {
+                    continue;
+                }
+
+                merged[entry.Favorite.VacancyId] = new SavedVacancyBackupDto
+                {
+                    VacancyId = entry.Favorite.VacancyId,
+                    Notes = entry.Favorite.Notes,
+                    SavedAt = entry.Favorite.SavedAt
+                };
+            }
+
+            backup.SavedVacancies = [.. merged.Values.OrderByDescending(s => s.SavedAt)];
+            return backup;
+        }
+        catch
+        {
+            return backup;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportProgressAsync()    {
         if (_fileDialog is null)
         {
             return;
@@ -627,10 +685,17 @@ public partial class LoginViewModel : ObservableObject
         }
 
         AuthSession? session = token is null ? null : AuthSession.FromToken(token);
+        bool hadStoredToken = token is not null;
+
+        if (session is not null && session.IsExpired(_time.GetUtcNow()))
+        {
+            // Access-JWT сплив: пробуємо оновити за refresh-токеном (THR-02) перед виходом.
+            session = await TryRefreshSessionAsync();
+        }
 
         if (session is null || session.IsExpired(_time.GetUtcNow()))
         {
-            if (token is not null)
+            if (hadStoredToken)
             {
                 await _tokens.ClearAsync();
             }
@@ -658,6 +723,25 @@ public partial class LoginViewModel : ObservableObject
         _messenger?.Send(new UserAuthStateChangedMessage(true, session.Email));
         await LoadProfileAddressAsync();
         await LoadPersonalStatsAsync();
+    }
+
+    private async Task<AuthSession?> TryRefreshSessionAsync()
+    {
+        try
+        {
+            string? refreshToken = await _tokens.GetRefreshTokenAsync(CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(refreshToken))
+            {
+                return null;
+            }
+
+            AuthResponse response = await _gateway.RefreshTokenAsync(refreshToken, CancellationToken.None);
+            return AuthSession.FromResponse(response);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
     }
 
     [RelayCommand]
@@ -722,6 +806,7 @@ public partial class LoginViewModel : ObservableObject
 
             Session = AuthSession.FromResponse(response);
             Password = string.Empty;
+            await RekeyGuestFavoritesAsync();
             _messenger?.Send(new UserAuthStateChangedMessage(true, response.Email));
             await LoadProfileAddressAsync();
             await LoadPersonalStatsAsync();
@@ -740,6 +825,31 @@ public partial class LoginViewModel : ObservableObject
     }
 
     private bool CanSubmit() => !IsBusy;
+
+    /// <summary>
+    /// Переносить гостьові збереження на авторизованого користувача і штовхає їх на сервер.
+    /// Best-effort: провал не блокує вхід (повтор станеться фоновою синхронізацією).
+    /// </summary>
+    private async Task RekeyGuestFavoritesAsync()
+    {
+        if (_favoritesSync is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string ownerKey = await _favoritesSync.ResolveOwnerKeyAsync(CancellationToken.None);
+            if (!string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal))
+            {
+                await _favoritesSync.RekeyAndSyncGuestAsync(ownerKey, CancellationToken.None);
+            }
+        }
+        catch
+        {
+            // Офлайн або інший збій — повтор при наступній синхронізації.
+        }
+    }
 
     [RelayCommand]
     private async Task LogoutAsync()

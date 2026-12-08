@@ -24,6 +24,7 @@ public class ClientWaterfallDbContext : DbContext
     }
 
     public DbSet<ClientVacancyDB> Vacancies => Set<ClientVacancyDB>();
+    public DbSet<ClientSavedVacancyDB> SavedVacancies => Set<ClientSavedVacancyDB>();
     public DbSet<ClientGeoLocationCacheDB> GeoLocationCache => Set<ClientGeoLocationCacheDB>();
     public DbSet<ClientSyncStateDB> SyncStates => Set<ClientSyncStateDB>();
 
@@ -79,6 +80,13 @@ public class ClientWaterfallDbContext : DbContext
 
         modelBuilder.Entity<ClientVacancyDB>()
             .HasIndex(v => v.SourceUrl);
+
+        modelBuilder.Entity<ClientSavedVacancyDB>(entity =>
+        {
+            entity.HasKey(e => new { e.OwnerKey, e.VacancyId });
+            entity.Property(e => e.OwnerKey).HasMaxLength(128);
+            entity.Property(e => e.Notes).HasMaxLength(1000);
+        });
 
         // SQLite не має нативного типу DateTimeOffset, тому зберігаємо бінарно (як у серверному WaterfallDbContext)
         foreach (IMutableEntityType entityType in modelBuilder.Model.GetEntityTypes())

@@ -8,8 +8,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Helpers;
-using Waterfall.Client.Interfaces;
-using Waterfall.Client.Models.SavedVacancies;
+using Waterfall.Client.Entities;
+using Waterfall.Client.Interfaces;using Waterfall.Client.Models.SavedVacancies;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
 using Waterfall.Repository.Normalization;
@@ -33,6 +33,9 @@ public partial class VacancyItemViewModel : ObservableObject
     private readonly IDistanceCalculatorService? _distanceService;
     private readonly Action<Guid, double?>? _onDistanceCalculated;
     private readonly VacancySelectionState? _selectionState;
+    private readonly ILocalSavedVacancyStore? _savedStore;
+    private readonly ISavedFavoritesSyncService? _favoritesSync;
+    private readonly ILocalVacancyStore? _localVacancyStore;
 
     private bool _distanceLoadAttempted;
     private string? _distanceLoadedForAddress;
@@ -50,9 +53,12 @@ public partial class VacancyItemViewModel : ObservableObject
     /// <param name="initialDistanceKm">Попередньо розрахована відстань у км (якщо доступна з кешу).</param>
     /// <param name="canMarkViewed">Чи дозволено відстежувати перегляд вакансії (лише роль JobSeeker за data-model.md §6).</param>
     /// <param name="notes">Нотатка користувача до збереженої вакансії (FR-005, редагується з «Обраного»).</param>
-    /// <param name="canSave">Чи дозволено зберігати вакансію в «Обране» (лише авторизований JobSeeker за FR-005/FR-008).</param>
+    /// <param name="canSave">Чи дозволено зберігати вакансію в «Обране» (JobSeeker або гість — локально; роль Analyst/Admin зберігає заборону).</param>
     /// <param name="canUseAi">Чи дозволено надсилати вакансію ШІ-консультанту (лише JobSeeker).</param>
     /// <param name="selectionState">Стан групового вибору для ШІ-аналізу в межах списку.</param>
+    /// <param name="savedStore">Локальне сховище «Обраного» (local-first); null — застарілий прямий шлях через сервер.</param>
+    /// <param name="favoritesSync">Синхронізація «Обраного» (визначає власника, штовхає зміни); null — без фонової синхронізації.</param>
+    /// <param name="localVacancyStore">Локальне сховище вакансій для знімка DTO при офлайн-збереженні; null — без знімка.</param>
     public VacancyItemViewModel(
         VacancyDto vacancy,
         IHttpGatewayService gateway,
@@ -66,7 +72,10 @@ public partial class VacancyItemViewModel : ObservableObject
         string? notes = null,
         bool canSave = true,
         bool canUseAi = true,
-        VacancySelectionState? selectionState = null)
+        VacancySelectionState? selectionState = null,
+        ILocalSavedVacancyStore? savedStore = null,
+        ISavedFavoritesSyncService? favoritesSync = null,
+        ILocalVacancyStore? localVacancyStore = null)
     {
         Vacancy = vacancy;
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
@@ -77,6 +86,9 @@ public partial class VacancyItemViewModel : ObservableObject
         _distanceService = distanceService;
         _onDistanceCalculated = onDistanceCalculated;
         _selectionState = selectionState;
+        _savedStore = savedStore;
+        _favoritesSync = favoritesSync;
+        _localVacancyStore = localVacancyStore;
         IsSaved = canSave && vacancy.IsSaved;
         CanMarkViewed = canMarkViewed;
         CanSave = canSave;
@@ -837,9 +849,9 @@ public partial class VacancyItemViewModel : ObservableObject
     public string SaveButtonText => IsSaved ? "★ Збережено" : "☆ Зберегти";
 
     /// <summary>
-    /// Додає / прибирає вакансію з «Обраного». Поки запит триває, команда недоступна (кнопка вимкнена).
-    /// Розбіжність стану з сервером (409 при збереженні, 404 при видаленні) означає,
-    /// що бажаний стан уже досягнуто — просто синхронізуємо картку.
+    /// Додає / прибирає вакансію з «Обраного». Local-first: зміна одразу пишеться в локальну SQLite
+    /// (гості — під ключем гостя) і фоново синхронізується; офлайн — звичайний шлях, а не помилка.
+    /// Без локального сховища — застарілий прямий шлях через сервер (409/404 = бажаний стан досягнуто).
     /// Після зміни стану інші вкладки отримують <see cref="VacancySaveChangedMessage"/>.
     /// </summary>
     [RelayCommand]
@@ -851,6 +863,12 @@ public partial class VacancyItemViewModel : ObservableObject
         }
 
         bool target = !IsSaved;
+        if (_savedStore is not null)
+        {
+            await ToggleSaveLocalAsync(target);
+            return;
+        }
+
         try
         {
             if (target)
@@ -874,6 +892,70 @@ public partial class VacancyItemViewModel : ObservableObject
 
         IsSaved = target;
         _messenger.Send(new VacancySaveChangedMessage(Id, target));
+    }
+
+    private async Task ToggleSaveLocalAsync(bool target)
+    {
+        string ownerKey;
+        try
+        {
+            ownerKey = _favoritesSync is not null
+                ? await _favoritesSync.ResolveOwnerKeyAsync()
+                : ClientSavedVacancyDB.GuestOwnerKey;
+        }
+        catch
+        {
+            ownerKey = ClientSavedVacancyDB.GuestOwnerKey;
+        }
+
+        try
+        {
+            if (target)
+            {
+                if (_localVacancyStore is not null)
+                {
+                    await _localVacancyStore.SaveVacanciesAsync([Vacancy], isSynced: false);
+                }
+
+                LocalSaveResult saveResult = await _savedStore!.UpsertLocalSaveAsync(ownerKey, Id);
+                if (saveResult.Status == LocalSaveStatus.CapReached)
+                {
+                    _reportError($"Досягнуто ліміту збережень ({ILocalSavedVacancyStore.MaxFavoritesCount}). Приберіть зайві з «Обраного».");
+                    return;
+                }
+            }
+            else
+            {
+                await _savedStore!.MarkDeletedAsync(ownerKey, Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            _reportError(ex.Message);
+            return;
+        }
+
+        IsSaved = target;
+        _messenger.Send(new VacancySaveChangedMessage(Id, target));
+        _ = PushFavoritesAsync(ownerKey);
+    }
+
+    private async Task PushFavoritesAsync(string ownerKey)
+    {
+        if (_favoritesSync is null
+            || string.Equals(ownerKey, ClientSavedVacancyDB.GuestOwnerKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            await _favoritesSync.SyncAsync();
+        }
+        catch
+        {
+            // Best-effort: повтор станеться при старті, реконекті чи відкритті вкладки.
+        }
     }
 
     /// <summary>
@@ -900,6 +982,12 @@ public partial class VacancyItemViewModel : ObservableObject
             return;
         }
 
+        if (_savedStore is not null)
+        {
+            await EditNotesLocalAsync(normalized);
+            return;
+        }
+
         try
         {
             SavedVacancyDto saved = await _gateway.UpdateSavedNotesAsync(Id, normalized);
@@ -910,6 +998,50 @@ public partial class VacancyItemViewModel : ObservableObject
         {
             _reportError(ex.Message);
         }
+    }
+
+    private async Task EditNotesLocalAsync(string? normalized)
+    {
+        string ownerKey;
+        try
+        {
+            ownerKey = _favoritesSync is not null
+                ? await _favoritesSync.ResolveOwnerKeyAsync()
+                : ClientSavedVacancyDB.GuestOwnerKey;
+        }
+        catch
+        {
+            ownerKey = ClientSavedVacancyDB.GuestOwnerKey;
+        }
+
+        try
+        {
+            ClientSavedVacancyDB? updated = await _savedStore!.UpdateNotesAsync(ownerKey, Id, normalized);
+            if (updated is null)
+            {
+                // Локального рядка немає (збережено з іншого пристрою, знімок ще не стягнуто) — прямий PUT.
+                // Успішний PUT одразу на сервері: нічого очікуваного немає, прапорець не ставимо.
+                SavedVacancyDto saved = await _gateway.UpdateSavedNotesAsync(Id, normalized);
+                Notes = string.IsNullOrWhiteSpace(saved.Notes) ? null : saved.Notes.Trim();
+                _messenger.Send(new VacancySaveChangedMessage(Id, true));
+                return;
+            }
+
+            Notes = updated.Notes;
+        }
+        catch (ApiException ex)
+        {
+            _reportError(ex.Message);
+            return;
+        }
+        catch (Exception ex)
+        {
+            _reportError(ex.Message);
+            return;
+        }
+
+        _messenger.Send(new VacancySaveChangedMessage(Id, true));
+        _ = PushFavoritesAsync(ownerKey);
     }
 
     private static string Money(decimal value) => value.ToString("#,0", MoneyFormat);

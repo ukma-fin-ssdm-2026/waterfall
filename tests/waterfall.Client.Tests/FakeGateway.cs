@@ -416,27 +416,73 @@ internal sealed class FakeGateway : IHttpGatewayService
         return Task.FromResult(new ServerHealthCheckResult(true, "Сервер доступний."));
     }
 
+    public int RefreshCalls { get; private set; }
+
+    public Func<string, AuthResponse>? RefreshFunc { get; set; }
+
+    /// <summary>
+    /// Сховище, у яке фейк зберігає токени після успішної автентифікації (як справжній шлюз).
+    /// За замовчуванням null — тоді токени не зберігаються.
+    /// </summary>
+    public IAuthTokenStore? TokenStore { get; set; }
+
+    public async Task<AuthResponse> RefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+    {
+        RefreshCalls++;
+        AuthResponse response;
+        if (RefreshFunc is not null)
+        {
+            response = RefreshFunc(refreshToken);
+        }
+        else
+        {
+            response = await Authenticate(refreshToken);
+            return response;
+        }
+
+        await PersistTokensAsync(response);
+        return response;
+    }
+
     public Task LogoutAsync(CancellationToken ct = default)
     {
         LogoutCalls++;
         return Task.CompletedTask;
     }
 
-    private Task<AuthResponse> Authenticate(object request)
+    private async Task<AuthResponse> Authenticate(object request)
     {
         AuthRequests.Add(request);
         if (DeferredAuth is not null)
         {
-            return DeferredAuth.Task;
+            AuthResponse deferred = await DeferredAuth.Task;
+            await PersistTokensAsync(deferred);
+            return deferred;
         }
 
         try
         {
-            return Task.FromResult(Auth());
+            AuthResponse response = Auth();
+            await PersistTokensAsync(response);
+            return response;
         }
         catch (Exception ex)
         {
-            return Task.FromException<AuthResponse>(ex);
+            return await Task.FromException<AuthResponse>(ex);
+        }
+    }
+
+    private async Task PersistTokensAsync(AuthResponse response)
+    {
+        if (TokenStore is null)
+        {
+            return;
+        }
+
+        await TokenStore.SetTokenAsync(response.Token);
+        if (!string.IsNullOrWhiteSpace(response.RefreshToken))
+        {
+            await TokenStore.SetRefreshTokenAsync(response.RefreshToken);
         }
     }
 

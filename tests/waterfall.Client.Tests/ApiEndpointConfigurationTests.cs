@@ -149,6 +149,75 @@ public class ApiEndpointConfigurationTests
     }
 
     [Fact]
+    public async Task HttpGateway_SwitchingEndpointLive_RoutesLogoutToActiveServerAndClearsTokens()
+    {
+        RecordingHandler handler = new();
+        InMemoryApiEndpointStore store = new(new Uri("http://localhost:3000"));
+        ServiceCollection services = new();
+        services.AddWaterfallClient<InMemoryTokenStore>(store);
+        services.ConfigureAll<HttpClientFactoryOptions>(o =>
+            o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = handler));
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        IAuthTokenStore tokens = provider.GetRequiredService<IAuthTokenStore>();
+        await tokens.SetTokenAsync("access-1");
+        await tokens.SetRefreshTokenAsync("refresh-1");
+        IHttpGatewayService gateway = provider.GetRequiredService<IHttpGatewayService>();
+
+        Assert.True(store.TrySetBaseAddress("https://live-demo.trycloudflare.com", out _, out _));
+        handler.NextResponse = () => new HttpResponseMessage(HttpStatusCode.NoContent);
+
+        await gateway.LogoutAsync();
+
+        RecordingHandler.RecordedRequest request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("https://live-demo.trycloudflare.com/api/v1/auth/logout", request.Uri);
+        Assert.Null(await tokens.GetTokenAsync());
+        Assert.Null(await tokens.GetRefreshTokenAsync());
+    }
+
+    [Fact]
+    public async Task HttpGateway_SwitchingEndpointLive_Routes401RefreshAndRetryToActiveServer()
+    {
+        Queue<HttpResponseMessage> responses = new(
+        [
+            new HttpResponseMessage(HttpStatusCode.Unauthorized),
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"token":"jwt-new","refreshToken":"rt-new"}""", Encoding.UTF8, "application/json")
+            },
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"items":[]}""", Encoding.UTF8, "application/json")
+            }
+        ]);
+        RecordingHandler handler = new() { NextResponse = () => responses.Dequeue() };
+        InMemoryApiEndpointStore store = new(new Uri("http://localhost:3000"));
+        ServiceCollection services = new();
+        services.AddWaterfallClient<InMemoryTokenStore>(store);
+        services.ConfigureAll<HttpClientFactoryOptions>(o =>
+            o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = handler));
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        IAuthTokenStore tokens = provider.GetRequiredService<IAuthTokenStore>();
+        await tokens.SetTokenAsync("jwt-expired");
+        await tokens.SetRefreshTokenAsync("rt-old");
+        IHttpGatewayService gateway = provider.GetRequiredService<IHttpGatewayService>();
+
+        Assert.True(store.TrySetBaseAddress("https://live-demo.trycloudflare.com", out _, out _));
+
+        await gateway.GetVacanciesAsync(null, page: 1, pageSize: 10);
+
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal("https://live-demo.trycloudflare.com/api/v1/vacancies?page=1&pageSize=10", handler.Requests[0].Uri);
+        Assert.Equal("https://live-demo.trycloudflare.com/api/v1/auth/refresh", handler.Requests[1].Uri);
+        Assert.Equal("https://live-demo.trycloudflare.com/api/v1/vacancies?page=1&pageSize=10", handler.Requests[2].Uri);
+        Assert.Equal("Bearer jwt-new", handler.Requests[2].Authorization);
+        Assert.Equal("jwt-new", await tokens.GetTokenAsync());
+        Assert.Equal("rt-new", await tokens.GetRefreshTokenAsync());
+    }
+
+    [Fact]
     public async Task CheckServerHealthAsync_ProbesWaterfallVacanciesEndpointWithoutSendingBearerToken()
     {
         RecordingHandler handler = new();
@@ -262,6 +331,27 @@ public class ApiEndpointConfigurationTests
         Assert.False(loginVm.IsLoggedIn);
         Assert.Equal(string.Empty, loginVm.Email);
         Assert.Equal("https://defense-demo.trycloudflare.com", loginVm.CurrentServerUrl);
+    }
+
+    [Fact]
+    public async Task SaveServerUrl_WhenOnlyRefreshTokenStored_ClearsRefreshTokenAndReportsSessionReset()
+    {
+        FakeGateway gateway = new();
+        InMemoryTokenStore tokens = new();
+        await tokens.SetRefreshTokenAsync("stale-refresh-token");
+        WeakReferenceMessenger messenger = new();
+        InMemoryApiEndpointStore store = new(new Uri("http://localhost:3000"));
+
+        SystemSettingsViewModel settingsVm = new(gateway, tokens, null, null, messenger: messenger, apiEndpointStore: store);
+        settingsVm.ServerUrlInput = "https://defense-demo.trycloudflare.com";
+
+        await settingsVm.SaveServerUrlCommand.ExecuteAsync(null);
+
+        Assert.Equal("https://defense-demo.trycloudflare.com/", store.BaseAddress.AbsoluteUri);
+        Assert.Null(await tokens.GetTokenAsync());
+        Assert.Null(await tokens.GetRefreshTokenAsync());
+        Assert.True(settingsVm.ShowServerSuccessBanner);
+        Assert.Contains("Сесію попереднього сервера скинуто", settingsVm.ServerStatusMessage);
     }
 
     [Fact]

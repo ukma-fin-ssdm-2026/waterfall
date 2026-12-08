@@ -170,6 +170,46 @@ public partial class SystemSettingsPage : ContentPage, IHostedPage
         Dispatcher.Dispatch(() => _viewModel.SaveSettingsCommand.Execute(null));
     }
 
+    private void OnPagesStepperValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (!_isAutoSaveArmed || !_viewModel.IsAdmin || sender is not Stepper stepper)
+        {
+            return;
+        }
+
+        int pages = Math.Clamp((int)Math.Round(e.NewValue), 0, 10);
+        switch (stepper.StyleId)
+        {
+            case "DouPages":
+                _viewModel.DouPages = pages;
+                break;
+            case "WorkUaPages":
+                _viewModel.WorkUaPages = pages;
+                break;
+            case "RobotaUaPages":
+                _viewModel.RobotaUaPages = pages;
+                break;
+            case "DjinniPages":
+                _viewModel.DjinniPages = pages;
+                break;
+            default:
+                return;
+        }
+
+        _viewModel.SaveSettingsCommand.Execute(null);
+    }
+
+    private void OnDelayEntryCompleted(object? sender, EventArgs e)
+    {
+        if (!_isAutoSaveArmed || !_viewModel.IsAdmin || sender is not Entry entry)
+        {
+            return;
+        }
+
+        _viewModel.RequestDelaySecondsText = entry.Text ?? string.Empty;
+        _viewModel.SaveSettingsCommand.Execute(null);
+    }
+
     private void OnResetClicked(object? sender, EventArgs e)
     {
         if (!_viewModel.IsAdmin)

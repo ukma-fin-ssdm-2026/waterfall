@@ -35,4 +35,14 @@ public record AuthResponse
     /// </summary>
     /// <example>JobSeeker</example>
     public UserRole Role { get; init; } = UserRole.JobSeeker;
+
+    /// <summary>
+    /// Непрозорий refresh-токен (THR-02): видається один раз, у БД зберігається лише його хеш.
+    /// </summary>
+    public string RefreshToken { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Момент спливу refresh-токена (UTC, 14 днів).
+    /// </summary>
+    public DateTimeOffset RefreshExpiresAt { get; init; }
 }

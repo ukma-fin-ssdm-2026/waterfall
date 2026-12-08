@@ -33,7 +33,8 @@ public sealed record SystemSettingsDto
 }
 
 /// <summary>
-/// Що адміністратор може змінити: увімкнення фонового збору та його інтервал (те, що редагується у вкладці «Системні налаштування»).
+/// Що адміністратор може змінити: увімкнення фонового збору, його інтервал,
+/// кількість сторінок кожного сайту та паузу між запитами (те, що редагується у вкладці «Системні налаштування»).
 /// </summary>
 public sealed record UpdateSystemSettingsRequest
 {
@@ -43,4 +44,20 @@ public sealed record UpdateSystemSettingsRequest
     /// <summary>Інтервал збору: від 10 хвилин до доби.</summary>
     /// <example>00:30:00</example>
     public TimeSpan Interval { get; init; }
+
+    /// <summary>Скільки сторінок Djinni читати за один збір: 0–10.</summary>
+    public int DjinniPages { get; init; }
+
+    /// <summary>Скільки сторінок Work.ua читати за один збір: 0–10.</summary>
+    public int WorkUaPages { get; init; }
+
+    /// <summary>Скільки сторінок Robota.ua читати за один збір: 0–10.</summary>
+    public int RobotaUaPages { get; init; }
+
+    /// <summary>Чи читати RSS-стрічку DOU: 1 — читати, 0 — ні.</summary>
+    public int DouPages { get; init; }
+
+    /// <summary>Пауза перед кожним запитом до сайту: не менше 0,5 с.</summary>
+    /// <example>00:00:02</example>
+    public TimeSpan RequestDelay { get; init; }
 }

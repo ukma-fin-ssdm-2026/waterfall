@@ -78,6 +78,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     private readonly IFileDialogService? _fileDialog;
     private readonly IFilterStateStore _filterStateStore;
     private readonly IApiEndpointStore? _apiEndpointStore;
+    private readonly ILocalSavedVacancyStore? _savedStore;
+    private readonly ISavedFavoritesSyncService? _favoritesSync;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, double?> _distanceCache = new();
 
     private const string FilterStateKey = "waterfall.filters.catalog";
@@ -104,6 +106,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         IOfflineSiteCollector? offlineCollector = null,
         IFileDialogService? fileDialog = null,
         IFilterStateStore? filterStateStore = null,
+        ILocalSavedVacancyStore? savedStore = null,
+        ISavedFavoritesSyncService? favoritesSync = null,
         IApiEndpointStore? apiEndpointStore = null)
     {
         _gateway = gateway;
@@ -116,6 +120,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         _offlineCollector = offlineCollector;
         _fileDialog = fileDialog;
         _filterStateStore = filterStateStore ?? NullFilterStateStore.Instance;
+        _savedStore = savedStore;
+        _favoritesSync = favoritesSync;
         _apiEndpointStore = apiEndpointStore;
         IsOfflineMode = apiEndpointStore?.IsOfflineMode == true;
         if (apiEndpointStore is not null)
@@ -129,6 +135,15 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         // Зміна «Обраного» з іншої вкладки: оновлюємо DTO та видиму картку, без перезавантаження списку.
         messenger.Register<CatalogViewModel, VacancySaveChangedMessage>(this, static (vm, message) =>
         {
+            if (message.IsSaved)
+            {
+                vm.LocalSavedIds.Add(message.VacancyId);
+            }
+            else
+            {
+                vm.LocalSavedIds.Remove(message.VacancyId);
+            }
+
             vm.UpdateDtos(message.VacancyId, dto => dto with { IsSaved = message.IsSaved });
             foreach (VacancyItemViewModel item in vm._vacancies.Where(v => v.Id == message.VacancyId))
             {
@@ -311,6 +326,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
                 IsUserLoggedIn = false;
                 ApplyCanTrackViews(false);
             }
+
+            await RefreshLocalSavedOverlayAsync(_savedStore, _favoritesSync, _vacancies, ct, _loadedDtos, _filteredDtos);
         }
     }
 
@@ -341,7 +358,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         foreach (VacancyItemViewModel item in _vacancies)
         {
             item.CanMarkViewed = canTrack;
-            item.CanSave = canTrack;
+            // Гість зберігає локально (local-first, issue #217); Analyst/Admin — заборона як раніше.
+            item.CanSave = CanSaveForCards(canTrack, IsUserLoggedIn);
             item.CanUseAi = canTrack;
             item.IsSelectionModeActive = Selection.IsSelectionMode;
             if (!canTrack)
@@ -2949,7 +2967,7 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     {
         double? cachedKm = _distanceCache.TryGetValue(dto.Id, out double? km) ? km : null;
         VacancyItemViewModel item = new(
-            dto,
+            ApplyLocalSaved(dto),
             _gateway,
             _messenger,
             message => ErrorMessage = message,
@@ -2958,9 +2976,12 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
             onDistanceCalculated: (id, dist) => _distanceCache[id] = dist,
             initialDistanceKm: cachedKm,
             canMarkViewed: CanTrackViews,
-            canSave: CanTrackViews,
+            canSave: CanSaveForCards(CanTrackViews, IsUserLoggedIn),
             canUseAi: CanTrackViews,
-            selectionState: Selection.State);
+            selectionState: Selection.State,
+            savedStore: _savedStore,
+            favoritesSync: _favoritesSync,
+            localVacancyStore: _localVacancyStore);
         Selection.ApplyToCard(item);
         return item;
     }

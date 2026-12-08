@@ -438,42 +438,50 @@
                             <Label Text="Параметри парсингу" Style="{StaticResource SettingsSectionTitle}" VerticalOptions="Center" />
                         </HorizontalStackLayout>
 
-                        <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Stretch">
-                            <Border Style="{StaticResource InfoPill}" MinimumWidthRequest="125" Margin="0,0,8,8">
-                                <VerticalStackLayout Spacing="2">
-                                    <Label Text="DOU сторінок" FontSize="11" TextColor="{DynamicResource TextSecondary}" />
-                                    <Label Text="{Binding DouPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" />
-                                </VerticalStackLayout>
-                            </Border>
-
-                            <Border Style="{StaticResource InfoPill}" MinimumWidthRequest="125" Margin="0,0,8,8">
-                                <VerticalStackLayout Spacing="2">
-                                    <Label Text="Work.ua сторінок" FontSize="11" TextColor="{DynamicResource TextSecondary}" />
-                                    <Label Text="{Binding WorkUaPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" />
-                                </VerticalStackLayout>
-                            </Border>
-
-                            <Border Style="{StaticResource InfoPill}" MinimumWidthRequest="125" Margin="0,0,8,8">
-                                <VerticalStackLayout Spacing="2">
-                                    <Label Text="Robota.ua сторінок" FontSize="11" TextColor="{DynamicResource TextSecondary}" />
-                                    <Label Text="{Binding RobotaUaPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" />
-                                </VerticalStackLayout>
-                            </Border>
-
-                            <Border Style="{StaticResource InfoPill}" MinimumWidthRequest="125" Margin="0,0,8,8">
-                                <VerticalStackLayout Spacing="2">
-                                    <Label Text="Djinni сторінок" FontSize="11" TextColor="{DynamicResource TextSecondary}" />
-                                    <Label Text="{Binding DjinniPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" />
-                                </VerticalStackLayout>
-                            </Border>
-
-                            <Border Style="{StaticResource InfoPill}" MinimumWidthRequest="125" Margin="0,0,8,8">
-                                <VerticalStackLayout Spacing="2">
-                                    <Label Text="Затримка запитів" FontSize="11" TextColor="{DynamicResource TextSecondary}" />
-                                    <Label Text="{Binding RequestDelay}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource Primary}" />
-                                </VerticalStackLayout>
-                            </Border>
-                        </FlexLayout>
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="Сторінок за один збір (0 — не звертатися до сайту, до 10)"
+                                   FontSize="11"
+                                   TextColor="{DynamicResource TextSecondary}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                <Label Grid.Column="0" Text="DOU" FontSize="12" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
+                                    <Label Text="{Binding DouPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                    <Stepper Minimum="0" Maximum="10" Increment="1" Value="{Binding DouPages, Mode=OneWay}" ValueChanged="OnPagesStepperValueChanged" StyleId="DouPages" />
+                                </HorizontalStackLayout>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                <Label Grid.Column="0" Text="Work.ua" FontSize="12" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
+                                    <Label Text="{Binding WorkUaPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                    <Stepper Minimum="0" Maximum="10" Increment="1" Value="{Binding WorkUaPages, Mode=OneWay}" ValueChanged="OnPagesStepperValueChanged" StyleId="WorkUaPages" />
+                                </HorizontalStackLayout>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                <Label Grid.Column="0" Text="Robota.ua" FontSize="12" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
+                                    <Label Text="{Binding RobotaUaPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                    <Stepper Minimum="0" Maximum="10" Increment="1" Value="{Binding RobotaUaPages, Mode=OneWay}" ValueChanged="OnPagesStepperValueChanged" StyleId="RobotaUaPages" />
+                                </HorizontalStackLayout>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                <Label Grid.Column="0" Text="Djinni" FontSize="12" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
+                                    <Label Text="{Binding DjinniPages}" FontSize="14" FontFamily="OpenSansSemibold" TextColor="{DynamicResource White}" VerticalOptions="Center" />
+                                    <Stepper Minimum="0" Maximum="10" Increment="1" Value="{Binding DjinniPages, Mode=OneWay}" ValueChanged="OnPagesStepperValueChanged" StyleId="DjinniPages" />
+                                </HorizontalStackLayout>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                <Label Grid.Column="0" Text="Затримка запитів, с (мін. 0,5)" FontSize="12" TextColor="{DynamicResource White}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                <Border Grid.Column="1" Style="{StaticResource CompactFieldBorder}" WidthRequest="90" HorizontalOptions="End">
+                                    <Entry Text="{Binding RequestDelaySecondsText, Mode=OneWay}"
+                                           Keyboard="Numeric"
+                                           FontSize="13"
+                                           HorizontalTextAlignment="End"
+                                           Completed="OnDelayEntryCompleted"
+                                           Unfocused="OnDelayEntryCompleted" />
+                                </Border>
+                            </Grid>
+                        </VerticalStackLayout>
 
                         <Label Text="{Binding ConfigFilePath, StringFormat='Зберігається: {0}'}"
                                FontSize="11"

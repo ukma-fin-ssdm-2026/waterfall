@@ -12,7 +12,7 @@
 
 ## Тести
 
-387 тестових випадків у 21 класі (актуалізовано 25.11.2026):
+501 тестовий випадок у 27 класах (загальна кількість актуалізована 08.12.2026):
 
 | Клас | Випадків | Що перевіряє |
 | :--- | :---: | :--- |
@@ -32,6 +32,7 @@
 | [`AnalyticsViewModelTests`](AnalyticsViewModelTests.cs) | 8 | рольовий доступ (`Analyst`), графіки зарплат/категорій/технологій, стан недостатності даних |
 | [`AuthSessionTests`](AuthSessionTests.cs) | 6 | регресійний тест розбору JWT і property-based тест (FsCheck) |
 | [`PhotonAddressAutocompleteServiceTests`](PhotonAddressAutocompleteServiceTests.cs) | 6 | автодоповнення адрес (Photon API + Wikipedia fallback) |
+| [`SiteSearchFilterPersistenceTests`](SiteSearchFilterPersistenceTests.cs) | 18 | REL-002 для панелі пошуку на сайтах: форми DOU/Work.ua/Djinni/Robota.ua і галочки сфер записуються в момент зміни й відновлюються після перезапуску, кожне поле таблиці проходить повне коло, неприпустимі значення (невідомий варіант, сторінки поза 1–999, зіпсований запис, довгий текст) лишають стандартні, ключ окремий від фільтрів каталогу, недоступне сховище не ламає каталог |
 | [`CatalogMultiSiteSearchTests`](CatalogMultiSiteSearchTests.cs) | 5 | прапорці вмикання/вимикання 4 сайтів («Усі 4»/«Жодного»), маршрутизація 1 сайту vs 2–4 сайти (`/batch`), незалежні `fromPage`/фільтри, живий прогрес, офлайн-фолбек `OfflineSiteCollector` |
 | [`VacancyPrefetchDistancesTests`](VacancyPrefetchDistancesTests.cs) | 6 | фоновий префетч відстаней: без точної адреси або з іншого міста — нуль звернень до сервісу; точна адреса у місті користувача — один запит і заповнений `DistanceText`; порожня адреса, скасований токен, порожній список |
 | [`VacancyItemSkillsTests`](VacancyItemSkillsTests.cs) | 5 | показ щонайбільше 3 навичок, чип `+N`, фільтрація порожніх і дублів |
