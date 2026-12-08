@@ -1,7 +1,8 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 // AI: тести очищення текстів вакансій перед промптом LLM (prompt injection, issue #62); перевірено: dotnet test, самоперевірка автора (§8)
+// AI: невидимі символи в тестах записано як \u-послідовності (S6389 у SonarCloud, PR #262); перевірено: dotnet test, самоперевірка автора (§8)
 
-using Waterfall.Services.Common;
+using Waterfall.Repository.Helpers;
 
 namespace Waterfall.Services.Tests;
 
@@ -33,9 +34,9 @@ public sealed class UntrustedPromptTextTests
     }
 
     [Theory]
-    [InlineData("Py​thon")] // нульової ширини
-    [InlineData("Py‮thon")] // зміна напрямку тексту
-    [InlineData("Py﻿thon")] // BOM посеред тексту
+    [InlineData("Py\u200Bthon")] // нульової ширини
+    [InlineData("Py\u202Ethon")] // зміна напрямку тексту
+    [InlineData("Py\uFEFFthon")] // BOM посеред тексту
     [InlineData("Py\u0000thon")] // керувальний символ
     public void Field_DropsInvisibleAndControlCharacters(string value)
     {
@@ -58,7 +59,7 @@ public sealed class UntrustedPromptTextTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   \n\t ")]
-    [InlineData("​​")]
+    [InlineData("\u200B\u200B")]
     public void Field_EmptyOrInvisibleValue_GivesFallback(string? value)
     {
         Assert.Equal("—", UntrustedPromptText.Field(value, 50, "—"));

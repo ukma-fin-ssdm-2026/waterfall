@@ -11,6 +11,7 @@ using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Ai;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Repository.Entities;
+using Waterfall.Repository.Helpers;
 
 namespace Waterfall.Client.Services;
 

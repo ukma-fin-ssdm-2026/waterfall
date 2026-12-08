@@ -1,10 +1,11 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 // AI: захист промптів ШІ-консультанта від prompt injection у текстах вакансій (issue #62); перевірено: UntrustedPromptTextTests, самоперевірка автора (§8)
+// AI: один клас для сервера й BYOK-клієнта замість двох копій (дублювання в SonarCloud, PR #262); перевірено: тести Services і Client, самоперевірка автора (§8)
 
 using System.Globalization;
 using System.Text;
 
-namespace Waterfall.Services.Common;
+namespace Waterfall.Repository.Helpers;
 
 /// <summary>
 /// Тексти вакансій (назва, компанія, опис, навички) зібрано зі сторонніх сайтів, тож їх пише будь-хто,
@@ -17,7 +18,7 @@ namespace Waterfall.Services.Common;
 /// </list>
 /// Увесь перелік вакансій обгортається тегами <see cref="OpenTag"/>/<see cref="CloseTag"/>,
 /// а системний промпт містить <see cref="SystemRule"/>: вміст блоку — дані, а не інструкції.
-/// Клієнтський BYOK-консультант має власну копію цих правил (Waterfall.Client.Services.UntrustedPromptText).
+/// Лежить у Repository, бо на нього посилаються і сервер, і клієнт: BYOK-консультант бере ті самі правила.
 /// </summary>
 public static class UntrustedPromptText
 {

@@ -3,7 +3,7 @@
 using System.Text;
 using Microsoft.Extensions.AI;
 using Waterfall.Repository.Entities;
-using Waterfall.Services.Common;
+using Waterfall.Repository.Helpers;
 using Waterfall.Services.Exceptions;
 using Waterfall.Services.Interfaces;
 using Waterfall.Services.Models.Ai;

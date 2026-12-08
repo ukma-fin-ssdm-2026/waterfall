@@ -6,6 +6,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Waterfall.Repository.Entities;
+using Waterfall.Repository.Helpers;
 using Waterfall.Repository.Interfaces;
 using Waterfall.Services.Common;
 using Waterfall.Services.Configuration;
