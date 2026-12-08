@@ -36,6 +36,8 @@ All notable changes to this project will be documented in this file.
 - **Уніфікована геометрія полів вводу**: висота 44 і горизонтальні відступи 12 на всіх сторінках; на Android прибрано обнулення нативного padding.
 
 ### Fixed
+- **Work.ua Cloudflare check mistaken for an empty result (issue #62)**: the Work.ua check page has no `<title>` and its only `challenge-*` element sits inside `<noscript>`, which a browser with JavaScript keeps as text, so `BotCheckPage.PassedScript` reported the check as passed at once and the parser got the check page; the site search then logged "work.ua changed its markup". The script now also looks for the marker in the page markup, and `BrowserFetcher` re-checks the returned HTML, so a check that does not clear is reported as a Cloudflare timeout.
+- **One shared Chrome for Robota.ua and Work.ua (issue #62)**: `BrowserFetcher` downloaded its own Chrome (~440 MB) into every build or test output folder; it now uses one copy in `%LOCALAPPDATA%\waterfall\chrome` (`WATERFALL_BROWSER_DIR` overrides the folder).
 - Пошук каталогу знаходить кирилицю незалежно від регістру («бухгалтер» → «Бухгалтер») на SQLite і MSSQL завдяки `SearchText`.
 - Ключ кешу каталогу враховує всі фільтри, `sortBy` і `sortOrder`; фільтр локації більше не підміняється `null`, а Stale-Cache зберігає лише «чисту» першу сторінку без фільтрів.
 - Інвалідація каталогу очищує знімок Stale-Cache і мітку часу: після неї старі дані більше не видаються як свіжі (REL-001).

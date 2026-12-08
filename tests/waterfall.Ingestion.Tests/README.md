@@ -17,7 +17,7 @@
 
 ## Тести
 
-283 тестові випадки в 11 класах (актуалізовано 20.11.2026):
+291 тестовий випадок в 11 класах (актуалізовано 08.12.2026):
 
 | Клас | Випадків | Що перевіряє |
 | :--- | :---: | :--- |
@@ -28,7 +28,7 @@
 | [`RobotsTxtTests`](RobotsTxtTests.cs) | 32 | RFC 9309 на справжніх `robots.txt` djinni.co, work.ua і jobs.dou.ua: `*` і `$` у правилах, найдовше правило, `Allow` за рівної довжини, групи `User-agent`, коментарі |
 | [`RobotaUaPageTests`](RobotaUaPageTests.cs) | 16 | schema.org JobPosting, поля вакансії й нормалізація, посилання зі списку та дедуплікація, справжня сторінка списку без JS, сторінкова навігація |
 | [`WorkUaPageTests`](WorkUaPageTests.cs) | 15 | розбір work.ua: картки, сторінка вакансії (навички, графік, досвід, категорія, повний опис), проходження через нормалізацію |
-| [`RobotaUaParserTests`](RobotaUaParserTests.cs) | 15 | robota.ua: сторінка вакансії (`#description-wrap`, `data-id`), розпізнавання Cloudflare (`BotCheckPage`), адреси сторінок пошуку, картки списку й JSON-LD |
+| [`RobotaUaParserTests`](RobotaUaParserTests.cs) | 16 | robota.ua: сторінка вакансії (`#description-wrap`, `data-id`), розпізнавання Cloudflare (`BotCheckPage`, зокрема перевірка Work.ua без заголовка з міткою в `<noscript>`), адреси сторінок пошуку, картки списку й JSON-LD |
 | [`DouPageTests`](DouPageTests.cs) | 15 | розбір jobs.dou.ua: RSS-стрічка, захист від XXE, поділ заголовка, сторінка вакансії, нормалізація |
 | [`BulkUpsertTests`](BulkUpsertTests.cs) | 4 | ключ оновлення: той самий id з іншого сайту, дубль в одному пакеті, порожній пакет, незмінність `Id` і дат першої появи |
 | [`VacancyExpirationServiceTests`](VacancyExpirationServiceTests.cs) | 3 | автоматичне переведення застарілих вакансій в архів (`IsActive = false`) |
