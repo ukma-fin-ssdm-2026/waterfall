@@ -31,6 +31,7 @@ public static class ServiceCollectionExtensions
         bool validateConfiguration = true)
     {
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
+        services.Configure<SecurityOptions>(configuration.GetSection(SecurityOptions.SectionName));
         JwtOptions jwtOptions = configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
         if (validateConfiguration)
         {
@@ -45,6 +46,23 @@ public static class ServiceCollectionExtensions
             if (jwtOptions.ExpiresMinutes <= 0)
             {
                 throw new InvalidOperationException("Недійсне Jwt:ExpiresMinutes: має бути додатнім числом.");
+            }
+
+            byte[] encryptionKey;
+            try
+            {
+                encryptionKey = Convert.FromBase64String(
+                    configuration.GetSection(SecurityOptions.SectionName).Get<SecurityOptions>()?.EncryptionKey ?? string.Empty);
+            }
+            catch (FormatException)
+            {
+                throw new InvalidOperationException("Недійсний Security:EncryptionKey: очікується base64-ключ на 32 байти (SEC-001).");
+            }
+
+            if (encryptionKey.Length != SecurityOptions.KeySizeBytes)
+            {
+                throw new InvalidOperationException(
+                    "Недійсний Security:EncryptionKey: потрібно рівно 32 байти (AES-256). Передайте через Security__EncryptionKey або User Secrets.");
             }
         }
 
@@ -68,6 +86,7 @@ public static class ServiceCollectionExtensions
         // AuthenticationService залежить від scoped IUserRepository — Scoped.
         services.AddSingleton<ISecurityService, SecurityService>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IDataProtector, AesDataProtector>();
         services.AddScoped<IAuthenticationService, AuthenticationService>();
 
         return services;

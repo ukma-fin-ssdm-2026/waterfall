@@ -57,19 +57,22 @@
 
 ### 2.3. Ресурс Auth (Автентифікація)
 - **Кінцева точка (URI):** `/api/v1/auth`
-- **Опис:** Реєстрація нового користувача та вхід із видачею access-JWT. Обидва ендпоінти відкриті (`AllowAnonymous`).
-- **Атрибути запиту (`RegisterRequest` / `LoginRequest`):**
+- **Опис:** Реєстрація, вхід, оновлення токенів і вихід. Register/login відкриті (`AllowAnonymous`); refresh відкритий, але під тим самим IP-лімітом, що й login; logout потребує JWT.
+- **Атрибути запиту (`RegisterRequest` / `LoginRequest` / `RefreshRequest`):**
   - `email` (string, 3–80 символів): Унікальна електронна пошта, використовується як логін.
   - `password` (string, 12–32 символи, мінімум одна цифра): Пароль; зберігається лише як хеш (SEC-001).
   - `role` (enum: `JobSeeker`, `Analyst`): Роль користувача (лише під час реєстрації).
-- **Відповідь (`AuthResponse`):** `token` (access-JWT, HS256, 15 хв), `expires_at`, `user_id`, `email`, `role`.
+  - `refresh_token` (string): Непрозорий токен для `/auth/refresh` і `/auth/logout`.
+- **Відповідь (`AuthResponse`):** `token` (access-JWT, HS256, 15 хв), `expires_at`, `user_id`, `email`, `role`, `refresh_token` (14 днів), `refresh_expires_at`.
+- **Сесії (THR-02):** `POST /auth/refresh` обертає refresh-токен (старий відкликається, видається новий); повторне використання обернутого токена відкликає всі сесії користувача (`401`); `POST /auth/logout` відкликає поточну сесію (`204`). У БД (`UserSessions`) — лише SHA-256 хеш токена.
+- **Блокування (THR-01):** не більше 5 спроб входу за хвилину з однієї IP (`429` + `Retry-After`); 5/10/15 послідовних невдалих спроб на акаунт блокують його на 1/5/15 хвилин (`429`, код `ACCOUNT_LOCKED` + `Retry-After`).
 - **Зв'язки:** JWT використовується як `Authorization: Bearer` для `/saved-vacancies` і `/profile`; `user_id` береться лише з перевіреного токена (THR-12).
 
 ### 2.4. Ресурс Profile (Профіль користувача)
 - **Кінцева точка (URI):** `/api/v1/profile`
 - **Опис:** Персональні дані користувача — домашня/поточна адреса, яка використовується для розрахунку відстані до вакансій, історія переглядів та пошукових запитів, а також експорт/імпорт особистого прогресу (FR-013). Доступ лише з JWT (`user_id` береться виключно з токена).
 - **Атрибути (`UserAddressDto`):**
-  - `address` (string/null, до 300 символів): Адреса користувача; під час збереження обрізаються зайві пробіли, порожня адреса відхиляється `400`.
+  - `address` (string/null, до 300 символів): Адреса користувача; під час збереження обрізаються зайві пробіли, порожня адреса відхиляється `400`. У БД адреса зберігається лише як шифротекст AES-256-GCM (SEC-001); API повертає відкритий текст власнику.
 - **Експорт/імпорт прогресу (`UserProgressBackupDto` / `ImportProgressResultDto`):** версіонований JSON-знімок (`version = 1`, `exportedAt`) збережених вакансій (до 500), історії пошуків (до 500), переглядів (до 1000) та інформаційного знімка статистики (`stats`, перераховується після імпорту). Домашня адреса (`UserPersonalData`) до файлу не включається (PII, FR-015/SEC-001). Імпорт виконується як ідемпотентне злиття (merge) з пропуском дублікатів і неіснуючих вакансій; перевищення лімітів або невідома версія відхиляються `400`.
 - **Зв'язки:** Запис у `UserPersonalData` (1:1 з користувачем); адреса передається клієнтському `GeoDistanceService`.
 
@@ -110,14 +113,16 @@
 | **GET** | `/api/v1/vacancies/{id}` | Деталі вакансії за ID | — | `200 OK` (`VacancyDto`) | `404 Not Found` |
 | **POST** | `/api/v1/vacancies/sync` | Двостороння синхронізація бази вакансій (клієнт ↔ сервер) | `VacancySyncRequestDto` | `200 OK` (`VacancySyncResponseDto`) | `400 Bad Request`, `401 Unauthorized` |
 | **GET** | `/api/v1/admin/settings` | Системні налаштування сервера (фоновий збір) — лише роль `Admin` | — | `200 OK` (`SystemSettingsDto`) | `401 Unauthorized`, `403 Forbidden` |
-| **PUT** | `/api/v1/admin/settings` | Увімкнути/вимкнути фоновий збір і задати інтервал (10 хв – 1 доба); зберігається в `appsettings.Admin.json` сервера — лише роль `Admin` | `UpdateSystemSettingsRequest` | `200 OK` (`SystemSettingsDto`) | `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
+| **PUT** | `/api/v1/admin/settings` | Увімкнути/вимкнути фоновий збір, задати інтервал (10 хв – 1 доба), сторінки сайтів (0–10) і паузу між запитами (≥0,5 с); зберігається в таблиці `SystemSettings` сервера (раніше `appsettings.Admin.json`, імпортується автоматично) — лише роль `Admin` | `UpdateSystemSettingsRequest` | `200 OK` (`SystemSettingsDto`) | `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
 | **GET** | `/api/v1/saved-vacancies` | Перелік збережених вакансій | — (JWT) | `200 OK` (`List<SavedVacancyDto>`) | `401 Unauthorized` |
 | **GET** | `/api/v1/saved-vacancies/{id}` | Отримання збереженої вакансії | — (JWT) | `200 OK` (`SavedVacancyDto`) | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/saved-vacancies` | Додавання вакансії до збережених | `SaveVacancyRequest` | `201 Created` (+ `Location`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found`, `409 Conflict` |
 | **PUT** | `/api/v1/saved-vacancies/{vacancyId}` | Редагування нотатки до збереженої вакансії | `UpdateSavedNotesRequest` | `200 OK` (`SavedVacancyDto`) | `400 Bad Request`, `401 Unauthorized`, `404 Not Found` |
 | **DELETE** | `/api/v1/saved-vacancies/{id}` | Видалення зі збережених | — (JWT) | `204 No Content` | `401 Unauthorized`, `404 Not Found` |
 | **POST** | `/api/v1/auth/register` | Реєстрація користувача | `RegisterRequest` | `201 Created` (`AuthResponse`) | `400 Bad Request`, `409 Conflict` |
-| **POST** | `/api/v1/auth/login` | Вхід і видача access-JWT | `LoginRequest` | `200 OK` (`AuthResponse`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` (понад 5 спроб за хвилину з IP) |
+| **POST** | `/api/v1/auth/login` | Вхід і видача access-JWT | `LoginRequest` | `200 OK` (`AuthResponse`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` (IP-ліміт або блокування акаунта, код `ACCOUNT_LOCKED`) |
+| **POST** | `/api/v1/auth/refresh` | Оновлення пари токенів (ротація) | `RefreshRequest` | `200 OK` (`AuthResponse`) | `400 Bad Request`, `401 Unauthorized`, `429 Too Many Requests` |
+| **POST** | `/api/v1/auth/logout` | Відкликання поточної сесії (JWT) | `RefreshRequest` | `204 No Content` | `400 Bad Request`, `401 Unauthorized` |
 | **GET** | `/api/v1/profile/address` | Отримання адреси профілю | — (JWT) | `200 OK` (`UserAddressDto`) | `401 Unauthorized` |
 | **PUT** | `/api/v1/profile/address` | Збереження/оновлення адреси | `UserAddressDto` | `200 OK` (`UserAddressDto`) | `400 Bad Request`, `401 Unauthorized` |
 | **GET** | `/api/v1/profile/stats` | Отримання персональної статистики | — (JWT) | `200 OK` (`UserStatsDto`) | `401 Unauthorized` |

@@ -47,8 +47,9 @@ public partial class SystemSettingsViewModel : ObservableObject
     private readonly IMessenger? _messenger;
     private readonly IApiEndpointStore? _apiEndpointStore;
 
-    // Що зараз на сервері: автозбереження сторінки не надсилає ті самі значення вдруге
-    private (bool Enabled, TimeSpan Interval)? _serverState;
+    // Що зараз на сервері: автозбереження сторінки не надсилає ті самі значення вдруге.
+    // Повний запит (усі поля), бо PUT — повна заміна ресурсу.
+    private UpdateSystemSettingsRequest? _serverState;
 
     public SystemSettingsViewModel()
         : this(null, null, null, null)
@@ -126,9 +127,13 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _requestDelay = "00:00:02";
 
+    /// <summary>Пауза між запитами в секундах (редаговане поле; мінімум 0,5).</summary>
+    [ObservableProperty]
+    private string _requestDelaySecondsText = "2";
+
     /// <summary>Де зберігаються налаштування: на сервері, у файлі поверх appsettings.json.</summary>
     [ObservableProperty]
-    private string _configFilePath = "сервер, src/api/appsettings.Admin.json";
+    private string _configFilePath = "сервер, таблиця SystemSettings";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
@@ -240,7 +245,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Зберігає увімкнення фонового збору та інтервал на сервері.</summary>
+    /// <summary>Зберігає всі налаштування фонового збору на сервері.</summary>
     [RelayCommand(CanExecute = nameof(CanSaveSettings))]
     public async Task SaveSettingsAsync()
     {
@@ -264,7 +269,26 @@ public partial class SystemSettingsViewModel : ObservableObject
             return;
         }
 
-        if (_serverState == (IsBackgroundParsingEnabled, interval))
+        if (!double.TryParse(RequestDelaySecondsText, NumberStyles.Float, CultureInfo.InvariantCulture, out double delaySeconds)
+            || delaySeconds < 0.5)
+        {
+            StatusMessage = "Затримка — число секунд, не менше 0,5.";
+            IsSuccessStatus = false;
+            return;
+        }
+
+        UpdateSystemSettingsRequest request = new()
+        {
+            BackgroundParsingEnabled = IsBackgroundParsingEnabled,
+            Interval = interval,
+            DjinniPages = DjinniPages,
+            WorkUaPages = WorkUaPages,
+            RobotaUaPages = RobotaUaPages,
+            DouPages = DouPages,
+            RequestDelay = TimeSpan.FromSeconds(delaySeconds)
+        };
+
+        if (request == _serverState)
         {
             return;
         }
@@ -272,11 +296,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         IsSaving = true;
         try
         {
-            SystemSettingsDto saved = await _gateway.UpdateSystemSettingsAsync(new UpdateSystemSettingsRequest
-            {
-                BackgroundParsingEnabled = IsBackgroundParsingEnabled,
-                Interval = interval
-            });
+            SystemSettingsDto saved = await _gateway.UpdateSystemSettingsAsync(request);
             Apply(saved);
             // Сервер перечитує Enabled одразу, а інтервал бере лише при старті фонового збору
             StatusMessage = "Налаштування збережено на сервері (новий інтервал — після перезапуску сервера)";
@@ -305,12 +325,19 @@ public partial class SystemSettingsViewModel : ObservableObject
     [RelayCommand]
     public void ToggleBackgroundParsing() => IsBackgroundParsingEnabled = !IsBackgroundParsingEnabled;
 
-    /// <summary>Повертає на екрані значення за замовчуванням (фоновий збір вимкнено, 30 хвилин); на сервер — після «Зберегти».</summary>
+    /// <summary>Повертає на екрані значення за замовчуванням; на сервер — після «Зберегти».</summary>
     [RelayCommand]
     public void ResetToDefaults()
     {
         IsBackgroundParsingEnabled = false;
         SetInterval(DefaultInterval);
+        DouPages = 1;
+        WorkUaPages = 3;
+        RobotaUaPages = 1;
+        DjinniPages = 3;
+        RequestDelay = "00:00:02";
+        RequestDelaySecondsText = "2";
+        _serverState = null;
         StatusMessage = "Значення за замовчуванням: фоновий збір вимкнено, 30 хв";
         IsSuccessStatus = true;
     }
@@ -365,6 +392,7 @@ public partial class SystemSettingsViewModel : ObservableObject
             }
         }
 
+        bool hadToken = await ClearSessionAfterServerSwitchAsync();
         if (!_apiEndpointStore.TrySetBaseAddress(candidate!.AbsoluteUri, out _, out string? error))
         {
             ServerStatusMessage = error;
@@ -373,7 +401,6 @@ public partial class SystemSettingsViewModel : ObservableObject
         }
 
         SyncServerUrlFromStore();
-        bool hadToken = await ClearSessionAfterServerSwitchAsync();
         ServerStatusMessage = hadToken
             ? "Адресу сервера збережено. Сесію попереднього сервера скинуто — увійдіть повторно."
             : "Адресу сервера збережено. Нові запити надсилаються на цей сервер.";
@@ -390,12 +417,13 @@ public partial class SystemSettingsViewModel : ObservableObject
         }
 
         Uri previous = _apiEndpointStore.BaseAddress;
+        bool originWillChange = !ApiEndpointUrl.AreEquivalent(previous, _apiEndpointStore.DefaultBaseAddress);
+        bool hadToken = originWillChange && await ClearSessionAfterServerSwitchAsync();
         _apiEndpointStore.ResetToDefault();
         SyncServerUrlFromStore();
 
-        if (!ApiEndpointUrl.AreEquivalent(previous, _apiEndpointStore.BaseAddress))
+        if (originWillChange)
         {
-            bool hadToken = await ClearSessionAfterServerSwitchAsync();
             ServerStatusMessage = hadToken
                 ? "Повернуто адресу за замовчуванням. Сесію попереднього сервера скинуто."
                 : "Повернуто адресу сервера за замовчуванням.";
@@ -413,7 +441,8 @@ public partial class SystemSettingsViewModel : ObservableObject
         bool hadToken = false;
         if (_tokens is not null)
         {
-            hadToken = !string.IsNullOrWhiteSpace(await _tokens.GetTokenAsync());
+            hadToken = !string.IsNullOrWhiteSpace(await _tokens.GetTokenAsync())
+                || !string.IsNullOrWhiteSpace(await _tokens.GetRefreshTokenAsync());
             await _tokens.ClearAsync();
         }
 
@@ -527,7 +556,6 @@ public partial class SystemSettingsViewModel : ObservableObject
 
     private void Apply(SystemSettingsDto settings)
     {
-        _serverState = (settings.BackgroundParsingEnabled, settings.Interval);
         IsBackgroundParsingEnabled = settings.BackgroundParsingEnabled;
         SetInterval(settings.Interval.ToString("c", CultureInfo.InvariantCulture));
         DjinniPages = settings.DjinniPages;
@@ -535,6 +563,17 @@ public partial class SystemSettingsViewModel : ObservableObject
         RobotaUaPages = settings.RobotaUaPages;
         DouPages = settings.DouPages;
         RequestDelay = settings.RequestDelay.ToString("c", CultureInfo.InvariantCulture);
+        RequestDelaySecondsText = settings.RequestDelay.TotalSeconds.ToString(CultureInfo.InvariantCulture);
+        _serverState = new UpdateSystemSettingsRequest
+        {
+            BackgroundParsingEnabled = settings.BackgroundParsingEnabled,
+            Interval = settings.Interval,
+            DjinniPages = settings.DjinniPages,
+            WorkUaPages = settings.WorkUaPages,
+            RobotaUaPages = settings.RobotaUaPages,
+            DouPages = settings.DouPages,
+            RequestDelay = settings.RequestDelay
+        };
     }
 
     private void SetInterval(string interval)

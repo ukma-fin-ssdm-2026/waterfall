@@ -279,6 +279,73 @@ public class HttpGatewayServiceTests
     }
 
     [Fact]
+    public async Task Login_StoresRefreshToken()
+    {
+        _server.Respond(HttpStatusCode.OK, """
+            { "token": "jwt-1", "refreshToken": "rt-1",
+              "userId": "22222222-2222-2222-2222-222222222222", "email": "kosta@ukma.edu.ua", "role": 1 }
+            """);
+
+        AuthResponse auth = await _gateway.LoginAsync(new LoginRequest { Email = "kosta@ukma.edu.ua", Password = "pw" });
+
+        Assert.Equal("rt-1", auth.RefreshToken);
+        Assert.Equal("rt-1", await _tokens.GetRefreshTokenAsync());
+    }
+
+    [Fact]
+    public async Task Unauthorized_TriggersRefreshAndRetriesRequest()
+    {
+        _tokens.Token = "expired-jwt";
+        _tokens.RefreshToken = "rt-1";
+        _server.RespondSequence(
+            StubHandler.Json(HttpStatusCode.Unauthorized, """{ "error": { "code": "UNAUTHORIZED", "message": "x" } }"""),
+            StubHandler.Json(HttpStatusCode.OK, """{ "token": "jwt-2", "refreshToken": "rt-2" }"""),
+            StubHandler.Json(HttpStatusCode.OK, """{ "items": [] }"""));
+
+        var page = await _gateway.GetVacanciesAsync(null, 1, 10);
+
+        Assert.Empty(page.Items);
+        Assert.Equal(3, _server.Requests.Count);
+        Assert.Equal("http://api.test:3000/api/v1/auth/refresh", _server.Requests[1].Uri);
+        Assert.Contains("rt-1", _server.Requests[1].Body);
+        Assert.Equal("Bearer jwt-2", _server.Requests[2].Authorization);
+        Assert.Equal("jwt-2", _tokens.Token);
+        Assert.Equal("rt-2", _tokens.RefreshToken);
+    }
+
+    [Fact]
+    public async Task Unauthorized_WhenRefreshFails_ClearsTokensAndThrows()
+    {
+        _tokens.Token = "expired-jwt";
+        _tokens.RefreshToken = "bad-rt";
+        _server.RespondSequence(
+            StubHandler.Json(HttpStatusCode.Unauthorized, """{ "error": { "code": "UNAUTHORIZED", "message": "x" } }"""),
+            StubHandler.Json(HttpStatusCode.Unauthorized, """{ "error": { "code": "UNAUTHORIZED", "message": "bad" } }"""));
+
+        ApiException ex = await Assert.ThrowsAsync<ApiException>(() => _gateway.GetVacanciesAsync(null, 1, 10));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
+        Assert.Null(_tokens.Token);
+        Assert.Null(_tokens.RefreshToken);
+    }
+
+    [Fact]
+    public async Task Logout_SendsRefreshTokenAndClearsTokens()
+    {
+        _tokens.Token = "jwt-1";
+        _tokens.RefreshToken = "rt-1";
+        _server.Respond(HttpStatusCode.NoContent, string.Empty);
+
+        await _gateway.LogoutAsync();
+
+        StubHandler.Recorded request = Assert.Single(_server.Requests);
+        Assert.Equal("http://api.test:3000/api/v1/auth/logout", request.Uri);
+        Assert.Contains("rt-1", request.Body);
+        Assert.Null(_tokens.Token);
+        Assert.Null(_tokens.RefreshToken);
+    }
+
+    [Fact]
     public async Task Register_SendsRoleAsName()
     {
         // Сервер (JsonStringEnumConverter) приймає й віддає перелічення назвою: "Analyst", "Djinni".
@@ -669,6 +736,7 @@ public class HttpGatewayServiceTests
     private sealed class StubHandler : HttpMessageHandler
     {
         private Func<HttpResponseMessage> _next = () => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        private readonly Queue<Func<HttpResponseMessage>> _sequence = new();
 
         public record Recorded(HttpMethod Method, string Uri, string? Authorization, string? Body);
 
@@ -688,11 +756,28 @@ public class HttpGatewayServiceTests
 
         public void Throw(Exception ex) => _next = () => throw ex;
 
+        public void RespondSequence(params Func<HttpResponseMessage>[] responses)
+        {
+            _sequence.Clear();
+            foreach (var response in responses)
+            {
+                _sequence.Enqueue(response);
+            }
+        }
+
+        public static Func<HttpResponseMessage> Json(HttpStatusCode status, string body) =>
+            () => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string? body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             Requests.Add(new Recorded(request.Method, request.RequestUri!.AbsoluteUri, request.Headers.Authorization?.ToString(), body));
+            if (_sequence.Count > 0)
+            {
+                return _sequence.Dequeue()();
+            }
+
             return _next();
         }
     }

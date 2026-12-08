@@ -76,7 +76,7 @@ public class AdminSettingsController : ApiControllerBase
     [HttpPut]
     [SwaggerOperation(
         Summary = "Змінити системні налаштування",
-        Description = "Вмикає чи вимикає фоновий збір вакансій і задає його інтервал. Зміни зберігаються в appsettings.Admin.json сервера.",
+        Description = "Вмикає чи вимикає фоновий збір вакансій і задає його інтервал. Зміни зберігаються в базі даних сервера.",
         OperationId = "UpdateSystemSettings",
         Tags = ["AdminSettings"])]
     [ProducesResponseType(typeof(SystemSettingsDto), StatusCodes.Status200OK)]
@@ -101,7 +101,29 @@ public class AdminSettingsController : ApiControllerBase
             return ErrorBadRequest($"Інтервал фонового збору має бути від {IngestionOptionsValidator.MinInterval.TotalMinutes:0} хвилин до доби.");
         }
 
-        SystemSettingsDto updated = await _store.UpdateAsync(request, ct);
+        foreach ((string Setting, int Pages) in new[]
+                 {
+                     ("DjinniPages", request.DjinniPages),
+                     ("WorkUaPages", request.WorkUaPages),
+                     ("RobotaUaPages", request.RobotaUaPages),
+                     ("DouPages", request.DouPages)
+                 })
+        {
+            if (Pages is < 0 or > IngestionOptionsValidator.MaxPages)
+            {
+                return ErrorBadRequest($"{Setting} має бути від 0 до {IngestionOptionsValidator.MaxPages}.");
+            }
+        }
+
+        if (request.RequestDelay < IngestionOptionsValidator.MinRequestDelay)
+        {
+            return ErrorBadRequest($"Пауза між запитами має бути не менше {IngestionOptionsValidator.MinRequestDelay.TotalSeconds} с.");
+        }
+
+        string? modifiedBy = User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue("email")
+            ?? User.FindFirstValue("sub");
+        SystemSettingsDto updated = await _store.UpdateAsync(request, modifiedBy, ct);
         _logger.LogInformation(
             "Адміністратор змінив системні налаштування: фоновий збір {Enabled}, інтервал {Interval}.",
             updated.BackgroundParsingEnabled ? "увімкнено" : "вимкнено", updated.Interval);

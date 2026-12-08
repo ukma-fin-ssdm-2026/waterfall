@@ -12,7 +12,7 @@ namespace Waterfall.Client.Data;
 /// </summary>
 public static class ClientDatabaseBootstrapper
 {
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 6;
 
     private static readonly ConcurrentDictionary<string, byte> s_initializedDatabases =
         new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -177,6 +177,9 @@ public static class ClientDatabaseBootstrapper
             case 5:
                 await context.Database.ExecuteSqlRawAsync("PRAGMA user_version = 5;", ct).ConfigureAwait(false);
                 break;
+            case 6:
+                await context.Database.ExecuteSqlRawAsync("PRAGMA user_version = 6;", ct).ConfigureAwait(false);
+                break;
             default:
                 throw new NotSupportedException($"Непідтримувана версія схеми клієнта: {version}.");
         }
@@ -240,6 +243,32 @@ public static class ClientDatabaseBootstrapper
                 }
 
                 return 5;
+            case 5:
+                HashSet<string> savedColumns = await GetTableColumnsAsync(connection, "PRAGMA table_info('SavedVacancies');", ct).ConfigureAwait(false);
+                if (savedColumns.Count == 0 || !savedColumns.Contains("OwnerKey"))
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        """
+                        DROP TABLE IF EXISTS "SavedVacancies";
+                        CREATE TABLE "SavedVacancies" (
+                            "OwnerKey" TEXT NOT NULL,
+                            "VacancyId" TEXT NOT NULL,
+                            "Notes" TEXT NULL,
+                            "SavedAt" INTEGER NOT NULL,
+                            "LocalUpdatedAt" INTEGER NOT NULL,
+                            "IsSynced" INTEGER NOT NULL DEFAULT 0,
+                            "IsDeleted" INTEGER NOT NULL DEFAULT 0,
+                            CONSTRAINT "PK_SavedVacancies" PRIMARY KEY ("OwnerKey", "VacancyId")
+                        );
+                        """, ct).ConfigureAwait(false);
+                }
+
+                await context.Database.ExecuteSqlRawAsync(
+                    """
+                    CREATE INDEX IF NOT EXISTS "IX_SavedVacancies_OwnerKey_IsSynced"
+                        ON "SavedVacancies" ("OwnerKey", "IsSynced");
+                    """, ct).ConfigureAwait(false);
+                return 6;
             default:
                 throw new NotSupportedException($"Непідтримуваний перехід схеми клієнта з версії {currentVersion}.");
         }

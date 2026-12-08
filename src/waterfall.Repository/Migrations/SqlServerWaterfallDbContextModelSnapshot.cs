@@ -193,6 +193,44 @@ namespace waterfall.Repository.Migrations
                     b.ToTable("SiteSearchCache");
                 });
 
+            modelBuilder.Entity("Waterfall.Repository.Entities.SystemSettingDB", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("BackgroundParsingEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("DjinniPages")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DouPages")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Interval")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<long>("RequestDelay")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RobotaUaPages")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WorkUaPages")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SystemSettings");
+                });
+
             modelBuilder.Entity("Waterfall.Repository.Entities.UserDB", b =>
                 {
                     b.Property<Guid>("Id")
@@ -206,6 +244,12 @@ namespace waterfall.Repository.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("FailedLoginAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -232,8 +276,8 @@ namespace waterfall.Repository.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Address")
-                        .HasMaxLength(300)
-                        .HasColumnType("nvarchar(300)");
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
@@ -247,6 +291,42 @@ namespace waterfall.Repository.Migrations
                         .IsUnique();
 
                     b.ToTable("UserPersonalData");
+                });
+
+            modelBuilder.Entity("Waterfall.Repository.Entities.UserSessionDB", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RefreshTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("ReplacedBySessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RefreshTokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserSessions");
                 });
 
             modelBuilder.Entity("Waterfall.Repository.Entities.VacancyDB", b =>
@@ -461,6 +541,17 @@ namespace waterfall.Repository.Migrations
                 });
 
             modelBuilder.Entity("Waterfall.Repository.Entities.UserPersonalDataDB", b =>
+                {
+                    b.HasOne("Waterfall.Repository.Entities.UserDB", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Waterfall.Repository.Entities.UserSessionDB", b =>
                 {
                     b.HasOne("Waterfall.Repository.Entities.UserDB", "User")
                         .WithMany()

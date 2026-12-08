@@ -1,5 +1,6 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -76,7 +77,7 @@ public class AuthController : ApiControllerBase
     /// <response code="200">Вхід успішний, токен видано.</response>
     /// <response code="400">Помилка валідації вхідного запиту.</response>
     /// <response code="401">Невірні облікові дані (однакове повідомлення для обох причин, THR-01).</response>
-    /// <response code="429">Забагато спроб входу з цієї адреси (не більше 5 за хвилину, THR-01); заголовок Retry-After каже, скільки чекати.</response>
+    /// <response code="429">Забагато спроб входу з цієї адреси (5 за хвилину) або обліковий запис тимчасово заблоковано (THR-01); заголовок Retry-After каже, скільки чекати.</response>
     [HttpPost("login")]
     [EnableRateLimiting(AuthRateLimitingExtensions.PolicyName)]
     [SwaggerOperation(
@@ -106,5 +107,74 @@ public class AuthController : ApiControllerBase
         {
             return ErrorUnauthorized("Невірний email або пароль.");
         }
+        catch (AccountLockedException ex)
+        {
+            Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(ex.RetryAfter.TotalSeconds))
+                .ToString(CultureInfo.InvariantCulture);
+            ApiErrorResponse error = ApiErrorResponse.Create(
+                code: "ACCOUNT_LOCKED",
+                message: "Забагато невдалих спроб входу. Спробуйте пізніше.",
+                requestId: RequestId);
+            return StatusCode(StatusCodes.Status429TooManyRequests, error);
+        }
+    }
+
+    /// <summary>
+    /// Оновити access-JWT за refresh-токеном (THR-02).
+    /// </summary>
+    [HttpPost("refresh")]
+    [EnableRateLimiting(AuthRateLimitingExtensions.PolicyName)]
+    [SwaggerOperation(
+        Summary = "Оновити токен",
+        Description = "Обертає refresh-токен і видає новий access-JWT на 15 хвилин. Повторне використання старого токена відкликає всі сесії користувача.",
+        OperationId = "RefreshToken",
+        Tags = ["Auth"])]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthResponse>> Refresh([FromBody] RefreshRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+        {
+            return ErrorBadRequest("Невалідні дані запиту оновлення токена.");
+        }
+
+        try
+        {
+            return Ok(await _authService.RefreshAsync(request, ct));
+        }
+        catch (InvalidCredentialsException)
+        {
+            return ErrorUnauthorized("Недійсний refresh-токен.");
+        }
+    }
+
+    /// <summary>
+    /// Вийти: відкликати серверну сесію refresh-токена (THR-02).
+    /// </summary>
+    [HttpPost("logout")]
+    [Authorize]
+    [SwaggerOperation(
+        Summary = "Вийти",
+        Description = "Відкликає поточну сесію; подальше оновлення токена з цим refresh-токеном неможливе.",
+        OperationId = "Logout",
+        Tags = ["Auth"])]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Logout([FromBody] RefreshRequest request, CancellationToken ct)
+    {
+        if (CurrentUserId is not Guid userId)
+        {
+            return ErrorUnauthorized("Потрібно увійти в обліковий запис.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return ErrorBadRequest("Невалідні дані запиту виходу.");
+        }
+
+        await _authService.RevokeAsync(userId, request.RefreshToken, ct);
+        return NoContent();
     }
 }

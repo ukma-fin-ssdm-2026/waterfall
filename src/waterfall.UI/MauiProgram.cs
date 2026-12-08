@@ -52,6 +52,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.ILocalGeoCacheService, Waterfall.Client.Services.EfLocalGeoCacheService>();
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.ILocalVacancyStore>(_ =>
             new Waterfall.Client.Services.EfLocalVacancyStore());
+        builder.Services.AddSingleton<Waterfall.Client.Interfaces.ILocalSavedVacancyStore>(_ =>
+            new Waterfall.Client.Services.EfLocalSavedVacancyStore());
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IOfflineSiteCollector>(sp =>
             new Waterfall.Client.Services.OfflineSiteCollector(sp.GetRequiredService<IHttpClientFactory>().CreateClient()));
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IDistanceCalculatorService>(sp =>
@@ -64,6 +66,7 @@ public static class MauiProgram
         PreferencesApiEndpointStore apiEndpointStore = new(new Uri(DefaultApiBaseUrl), RestrictRemoteCleartextHttp);
         builder.Services.AddWaterfallClient<SecureStorageTokenStore>(apiEndpointStore);
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IVacancySyncService, Waterfall.Client.Services.VacancySyncService>();
+        builder.Services.AddSingleton<Waterfall.Client.Interfaces.ISavedFavoritesSyncService, Waterfall.Client.Services.SavedFavoritesSyncService>();
 
         // ViewModels лишаються Singleton на всіх платформах (перемикання вкладок зберігає дані та фільтри).
         builder.Services.AddSingleton<CatalogViewModel>();
