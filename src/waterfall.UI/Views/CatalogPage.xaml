@@ -398,9 +398,9 @@
                 </HorizontalStackLayout>
             </ScrollView>
 
-            <!-- Рядок 2: Гостьовий банер -->
+            <!-- Рядок 2: Компактний гостьовий банер (коли вже є результати, щоб не дублювати стартовий блок входу) -->
             <Border Grid.Row="2"
-                    IsVisible="{Binding IsGuestBannerVisible}"
+                    IsVisible="{Binding ShowCompactGuestBanner}"
                     StrokeShape="RoundRectangle 10"
                     StrokeThickness="1"
                     Stroke="{DynamicResource CardBorder}"
@@ -452,7 +452,21 @@
                                       ItemsSource="{Binding Vacancies}"
                                       EnablePullToRefresh="False">
                 <Grid>
-                    <VerticalStackLayout Padding="28,36" Spacing="12" VerticalOptions="Center" IsVisible="{Binding IsBeforeFirstSearch}">
+                    <!-- Стартовий стан для гостя: чесний заклик увійти або переглянути Базу вакансій -->
+                    <VerticalStackLayout Padding="28,36" Spacing="12" VerticalOptions="Center" IsVisible="{Binding ShowGuestBeforeFirstSearch}">
+                        <Border WidthRequest="54" HeightRequest="54" StrokeShape="RoundRectangle 15" StrokeThickness="0" BackgroundColor="{DynamicResource PrimarySurface}" HorizontalOptions="Center">
+                            <Label Text="{x:Static res:Icons.Lock}" FontFamily="Lucide" FontSize="24" TextColor="{DynamicResource Primary}" HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <Label Text="Увійдіть, щоб запускати парсинг" HorizontalOptions="Center" HorizontalTextAlignment="Center" Style="{StaticResource CardTitle}" FontSize="16" />
+                        <Label Text="Живий збір вакансій із DOU, Work.ua, Djinni та Robota.ua доступний після входу. Уже зібрані вакансії відкриті без входу у «Базі вакансій»." HorizontalOptions="Center" HorizontalTextAlignment="Center" Style="{StaticResource MutedLabel}" MaximumWidthRequest="340" />
+                        <VerticalStackLayout Spacing="8" MaximumWidthRequest="260" HorizontalOptions="Center" Margin="0,6,0,0">
+                            <Button Text="Увійти або зареєструватися" Command="{Binding NavigateToLoginCommand}" Style="{StaticResource CardActionPrimary}" HeightRequest="42" FontSize="13" />
+                            <Button Text="Відкрити Базу вакансій" Clicked="OnGoToDatabaseClicked" Style="{StaticResource CardAction}" HeightRequest="40" FontSize="12.5" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+
+                    <!-- Стартовий стан для авторизованого користувача -->
+                    <VerticalStackLayout Padding="28,36" Spacing="12" VerticalOptions="Center" IsVisible="{Binding ShowAuthenticatedBeforeFirstSearch}">
                         <Border WidthRequest="54" HeightRequest="54" StrokeShape="RoundRectangle 15" StrokeThickness="0" BackgroundColor="{DynamicResource PrimarySurface}" HorizontalOptions="Center">
                             <Label Text="{x:Static res:Icons.Globe}" FontFamily="Lucide" FontSize="24" TextColor="{DynamicResource Primary}" HorizontalOptions="Center" VerticalOptions="Center" />
                         </Border>

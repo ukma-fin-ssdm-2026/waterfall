@@ -401,6 +401,21 @@ internal sealed class FakeGateway : IHttpGatewayService
 
     public Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default) => Authenticate(request);
 
+    public Func<Uri, CancellationToken, Task<ServerHealthCheckResult>>? HealthCheckHandler { get; set; }
+
+    public List<Uri> HealthCheckCalls { get; } = [];
+
+    public Task<ServerHealthCheckResult> CheckServerHealthAsync(Uri baseAddress, CancellationToken ct = default)
+    {
+        HealthCheckCalls.Add(baseAddress);
+        if (HealthCheckHandler is not null)
+        {
+            return HealthCheckHandler(baseAddress, ct);
+        }
+
+        return Task.FromResult(new ServerHealthCheckResult(true, "Сервер доступний."));
+    }
+
     public int RefreshCalls { get; private set; }
 
     public Func<string, AuthResponse>? RefreshFunc { get; set; }

@@ -3,6 +3,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Net;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -18,6 +19,9 @@ namespace Waterfall.Client.ViewModels;
 /// </summary>
 public partial class AIChatMessageViewModel : ObservableObject
 {
+    private readonly StringBuilder _pendingDeltas = new();
+    private long _lastFlushTimestamp;
+
     public AIChatMessageViewModel()
     {
         // Картки додаються по одній після події vacancies, тож «є вакансії» треба перерахувати.
@@ -25,10 +29,42 @@ public partial class AIChatMessageViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Текст повідомлення; відповідь ШІ дописується фрагментами SSE-потоку (delta) у реальному часі.
+    /// Текст повідомлення; під час SSE-потоку оновлюється батчами, щоб не блокувати UI-потік.
     /// </summary>
     [ObservableProperty]
     public partial string Text { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Ознака активного SSE-стрімінгу: поки true, UI показує простий текст без O(n²) перебудови
+    /// <c>FormattedString</c>/COM-обгорток на WinUI; після завершення Markdown рендериться одноразово.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotStreaming))]
+    public partial bool IsStreaming { get; set; }
+
+    public bool IsNotStreaming => !IsStreaming;
+
+    /// <summary>
+    /// Джерело тексту для Markdown-конвертера; під час стрімінгу лишається порожнім і не викликає
+    /// повторного парсингу на кожному токені.
+    /// </summary>
+    public string MarkdownText => IsStreaming ? string.Empty : Text;
+
+    partial void OnTextChanged(string value)
+    {
+        if (!IsStreaming)
+        {
+            OnPropertyChanged(nameof(MarkdownText));
+        }
+    }
+
+    partial void OnIsStreamingChanged(bool value)
+    {
+        if (!value)
+        {
+            OnPropertyChanged(nameof(MarkdownText));
+        }
+    }
 
     public bool IsUser { get; init; }
     public bool IsBot => !IsUser;
@@ -77,14 +113,90 @@ public partial class AIChatMessageViewModel : ObservableObject
     public partial bool ShowCatalogAction { get; set; }
 
     /// <summary>
+    /// Показати перехід у Налаштування (наприклад, щоб задати власний API-ключ для офлайн-ШІ).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowSettingsAction { get; set; }
+
+    /// <summary>
+    /// Позначає повідомлення як активний стрім (перемикає UI на легкий plain-text Label).
+    /// </summary>
+    public void BeginStreaming()
+    {
+        _lastFlushTimestamp = 0;
+        IsStreaming = true;
+    }
+
+    /// <summary>
+    /// Буферизує фрагмент SSE-потоку і скидає його в <see cref="Text"/> не частіше ніж раз на
+    /// <paramref name="flushInterval"/> (перший токен показується одразу).
+    /// </summary>
+    public void AppendStreamDelta(string chunk, TimeSpan flushInterval, TimeProvider time)
+    {
+        if (string.IsNullOrEmpty(chunk))
+        {
+            return;
+        }
+
+        _pendingDeltas.Append(chunk);
+        long now = time.GetTimestamp();
+        if (_lastFlushTimestamp == 0 || time.GetElapsedTime(_lastFlushTimestamp, now) >= flushInterval)
+        {
+            FlushPendingDeltas(now);
+        }
+    }
+
+    /// <summary>
+    /// Негайно переносить накопичені фрагменти потоку в <see cref="Text"/>.
+    /// </summary>
+    public void FlushPendingDeltas() => FlushPendingDeltas(0);
+
+    /// <summary>
+    /// Завершує стрімінг: дописує залишок буфера й одноразово вмикає Markdown-рендеринг.
+    /// </summary>
+    public void EndStreaming()
+    {
+        FlushPendingDeltas();
+        if (IsStreaming)
+        {
+            IsStreaming = false;
+        }
+    }
+
+    /// <summary>
     /// Дописує фрагмент відповіді (SSE delta) у кінець тексту.
     /// </summary>
-    public void AppendText(string chunk) => Text += chunk;
+    public void AppendText(string chunk)
+    {
+        FlushPendingDeltas();
+        Text += chunk;
+    }
 
     /// <summary>
     /// Додає окремий абзац (пояснення сервера, текст помилки після вже показаних вакансій).
     /// </summary>
-    public void AppendBlock(string text) => Text = string.IsNullOrEmpty(Text) ? text : $"{Text}\n\n{text}";
+    public void AppendBlock(string text)
+    {
+        FlushPendingDeltas();
+        Text = string.IsNullOrEmpty(Text) ? text : $"{Text}\n\n{text}";
+    }
+
+    private void FlushPendingDeltas(long timestamp)
+    {
+        if (_pendingDeltas.Length == 0)
+        {
+            return;
+        }
+
+        string addition = _pendingDeltas.ToString();
+        _pendingDeltas.Clear();
+        if (timestamp != 0)
+        {
+            _lastFlushTimestamp = timestamp;
+        }
+
+        Text = string.IsNullOrEmpty(Text) ? addition : Text + addition;
+    }
 
     private void OnMatchedVacanciesChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
         OnPropertyChanged(nameof(HasVacancies));
@@ -120,6 +232,12 @@ public partial class AIConsultantViewModel : ObservableObject
     private const string JobSeekerOnlyMessage =
         "ШІ-консультант доступний лише користувачам із роллю «Шукач роботи».";
 
+    /// <summary>
+    /// Мінімальний інтервал оновлення тексту відповіді під час SSE-стрімінгу (~10 Гц),
+    /// щоб не перевантажувати UI-потік на швидких моделях.
+    /// </summary>
+    private static readonly TimeSpan StreamFlushInterval = TimeSpan.FromMilliseconds(100);
+
     private readonly IHttpGatewayService _gateway;
     private readonly IMessenger _messenger;
     private readonly IUrlLauncher? _urlLauncher;
@@ -127,6 +245,9 @@ public partial class AIConsultantViewModel : ObservableObject
     private readonly IAuthTokenStore? _tokens;
     private readonly TimeProvider _time;
     private readonly INavigationService? _navigation;
+    private readonly IApiEndpointStore? _apiEndpointStore;
+    private readonly ILocalAiConfigStore? _localAiConfig;
+    private readonly IOfflineAiConsultantService? _offlineAi;
 
     private CancellationTokenSource? _streamCts;
     private Guid? _sessionId;
@@ -138,7 +259,10 @@ public partial class AIConsultantViewModel : ObservableObject
         IDistanceCalculatorService? distanceService = null,
         IAuthTokenStore? tokens = null,
         TimeProvider? time = null,
-        INavigationService? navigation = null)
+        INavigationService? navigation = null,
+        IApiEndpointStore? apiEndpointStore = null,
+        ILocalAiConfigStore? localAiConfig = null,
+        IOfflineAiConsultantService? offlineAi = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -147,6 +271,9 @@ public partial class AIConsultantViewModel : ObservableObject
         _tokens = tokens;
         _time = time ?? TimeProvider.System;
         _navigation = navigation;
+        _apiEndpointStore = apiEndpointStore;
+        _localAiConfig = localAiConfig;
+        _offlineAi = offlineAi;
 
         // Подія з картки у будь-якій вкладці: спершу показуємо розділ ШІ, потім запускаємо аналіз (FR-010).
         messenger.Register<AIConsultantViewModel, AnalyzeVacancyRequestedMessage>(this, static (vm, message) =>
@@ -172,11 +299,14 @@ public partial class AIConsultantViewModel : ObservableObject
     public partial string InputText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotThinking))]
     [NotifyPropertyChangedFor(nameof(StatusHint))]
     [NotifyCanExecuteChangedFor(nameof(SendMessageCommand))]
     [NotifyCanExecuteChangedFor(nameof(AnalyzeVacancyCommand))]
     [NotifyCanExecuteChangedFor(nameof(AnalyzeVacanciesCommand))]
     public partial bool IsThinking { get; set; }
+
+    public bool IsNotThinking => !IsThinking;
 
     public string StatusHint => IsThinking ? "ШІ-консультант аналізує базу вакансій..." : string.Empty;
 
@@ -190,9 +320,13 @@ public partial class AIConsultantViewModel : ObservableObject
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     /// <summary>
-    /// Зупиняє поточний потік, коли користувач іде зі сторінки або очищає чат.
+    /// Зупиняє поточний потік, коли користувач іде зі сторінки, натискає «Зупинити» або очищає чат.
     /// </summary>
     public void CancelActiveStream() => _streamCts?.Cancel();
+
+    /// <summary>Команда кнопки «Зупинити» під час стрімінгу відповіді ШІ.</summary>
+    [RelayCommand]
+    private void StopStreaming() => CancelActiveStream();
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendMessageAsync()
@@ -208,12 +342,23 @@ public partial class AIConsultantViewModel : ObservableObject
             return;
         }
 
-        // Неавторизований запит сервер все одно відхилить (401/403), але краще не витрачати ліміт запитів.
-        string? denial = await AccessDenialAsync();
-        if (denial is not null)
+        bool useOfflineAi = _apiEndpointStore?.IsOfflineMode == true;
+        if (useOfflineAi)
         {
-            Messages.Add(BotMessage(denial));
-            return;
+            if (!await TryEnsureOfflineAiReadyAsync())
+            {
+                return;
+            }
+        }
+        else
+        {
+            // Неавторизований запит сервер все одно відхилить (401/403), але краще не витрачати ліміт запитів.
+            string? denial = await AccessDenialAsync();
+            if (denial is not null)
+            {
+                Messages.Add(BotMessage(denial));
+                return;
+            }
         }
 
         InputText = string.Empty;
@@ -227,7 +372,11 @@ public partial class AIConsultantViewModel : ObservableObject
 
         try
         {
-            await foreach (AiStreamEvent streamEvent in _gateway.SendAiMessageAsync(_sessionId, prompt, cts.Token))
+            IAsyncEnumerable<AiStreamEvent> stream = useOfflineAi
+                ? _offlineAi!.SendMessageAsync(prompt, cts.Token)
+                : _gateway.SendAiMessageAsync(_sessionId, prompt, cts.Token);
+
+            await foreach (AiStreamEvent streamEvent in stream.WithCancellation(cts.Token))
             {
                 switch (streamEvent)
                 {
@@ -235,17 +384,19 @@ public partial class AIConsultantViewModel : ObservableObject
                         _sessionId = meta.SessionId;
                         break;
                     case AiVacanciesEvent vacancies:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.FlushPendingDeltas();
                         FillVacancies(reply, vacancies);
                         break;
                     case AiDeltaEvent delta:
-                        reply ??= AddBotMessage();
-                        reply.AppendText(delta.Text);
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.AppendStreamDelta(delta.Text, StreamFlushInterval, _time);
                         break;
                     case AiDoneEvent:
+                        reply?.FlushPendingDeltas();
                         break;
                     case AiErrorEvent error:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
                         reply.AppendBlock(StreamErrorMessage(error));
                         reply.ShowCatalogAction = true;
                         break;
@@ -256,7 +407,7 @@ public partial class AIConsultantViewModel : ObservableObject
         {
             // Користувач пішов зі сторінки або очистив чат — часткова відповідь лишається як є.
         }
-        catch (AiConsultantException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        catch (AiConsultantException ex) when (!useOfflineAi && ex.StatusCode == HttpStatusCode.NotFound)
         {
             // Сесія зникла на сервері (перезапуск API): далі діалог почнеться з чистого аркуша.
             _sessionId = null;
@@ -265,8 +416,9 @@ public partial class AIConsultantViewModel : ObservableObject
         catch (AiConsultantException ex)
         {
             reply ??= AddBotMessage();
-            reply.AppendBlock(PreStreamErrorMessage(ex));
+            reply.AppendBlock(useOfflineAi ? ex.Message : PreStreamErrorMessage(ex));
             reply.ShowCatalogAction = ex.IsLlmUnavailable || ex.IsRateLimited;
+            reply.ShowSettingsAction = useOfflineAi && _navigation is not null;
         }
         catch (ApiException ex)
         {
@@ -274,6 +426,7 @@ public partial class AIConsultantViewModel : ObservableObject
         }
         finally
         {
+            reply?.EndStreaming();
             FinishStream(cts);
         }
     }
@@ -310,11 +463,22 @@ public partial class AIConsultantViewModel : ObservableObject
             return;
         }
 
-        string? denial = await AccessDenialAsync();
-        if (denial is not null)
+        bool useOfflineAi = _apiEndpointStore?.IsOfflineMode == true;
+        if (useOfflineAi)
         {
-            Messages.Add(BotMessage(denial));
-            return;
+            if (!await TryEnsureOfflineAiReadyAsync())
+            {
+                return;
+            }
+        }
+        else
+        {
+            string? denial = await AccessDenialAsync();
+            if (denial is not null)
+            {
+                Messages.Add(BotMessage(denial));
+                return;
+            }
         }
 
         ErrorMessage = null;
@@ -326,21 +490,28 @@ public partial class AIConsultantViewModel : ObservableObject
 
         try
         {
-            await foreach (AiStreamEvent streamEvent in _gateway.AnalyzeVacanciesAsync(
-                batch.Select(v => v.Id).ToList(), cts.Token))
+            IAsyncEnumerable<AiStreamEvent> stream = useOfflineAi
+                ? _offlineAi!.AnalyzeVacanciesAsync(batch, cts.Token)
+                : _gateway.AnalyzeVacanciesAsync(batch.Select(v => v.Id).ToList(), cts.Token);
+
+            await foreach (AiStreamEvent streamEvent in stream.WithCancellation(cts.Token))
             {
                 switch (streamEvent)
                 {
                     case AiRelevanceEvent relevance:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.FlushPendingDeltas();
                         reply.RelevanceText = FormatRelevance(relevance, batch);
                         break;
                     case AiDeltaEvent delta:
-                        reply ??= AddBotMessage();
-                        reply.AppendText(delta.Text);
+                        reply ??= AddBotMessage(streaming: true);
+                        reply.AppendStreamDelta(delta.Text, StreamFlushInterval, _time);
+                        break;
+                    case AiDoneEvent:
+                        reply?.FlushPendingDeltas();
                         break;
                     case AiErrorEvent error:
-                        reply ??= AddBotMessage();
+                        reply ??= AddBotMessage(streaming: true);
                         reply.AppendBlock(StreamErrorMessage(error));
                         reply.ShowCatalogAction = true;
                         break;
@@ -354,8 +525,9 @@ public partial class AIConsultantViewModel : ObservableObject
         catch (AiConsultantException ex)
         {
             reply ??= AddBotMessage();
-            reply.AppendBlock(PreStreamErrorMessage(ex));
+            reply.AppendBlock(useOfflineAi ? ex.Message : PreStreamErrorMessage(ex));
             reply.ShowCatalogAction = ex.IsLlmUnavailable || ex.IsRateLimited;
+            reply.ShowSettingsAction = useOfflineAi && _navigation is not null;
         }
         catch (ApiException ex)
         {
@@ -363,6 +535,7 @@ public partial class AIConsultantViewModel : ObservableObject
         }
         finally
         {
+            reply?.EndStreaming();
             FinishStream(cts);
         }
     }
@@ -381,6 +554,15 @@ public partial class AIConsultantViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task OpenSettingsAsync()
+    {
+        if (_navigation is not null)
+        {
+            await _navigation.GoToSettingsAsync();
+        }
+    }
+
     /// <summary>
     /// Очищення чату (FR-009): зупиняє потік, видаляє сесію на сервері й починає новий діалог.
     /// </summary>
@@ -388,6 +570,8 @@ public partial class AIConsultantViewModel : ObservableObject
     private async Task ClearChatAsync()
     {
         CancelActiveStream();
+        _offlineAi?.ResetConversation();
+        InputText = string.Empty;
         Guid? session = _sessionId;
         _sessionId = null;
         ResetConversation();
@@ -449,6 +633,28 @@ public partial class AIConsultantViewModel : ObservableObject
         }
 
         return session.Role == UserRole.JobSeeker ? null : JobSeekerOnlyMessage;
+    }
+
+    private async Task<bool> TryEnsureOfflineAiReadyAsync()
+    {
+        if (_offlineAi is null || _localAiConfig is null)
+        {
+            AIChatMessageViewModel missing = BotMessage("Локальний ШІ-клієнт не налаштовано.");
+            missing.ShowSettingsAction = _navigation is not null;
+            Messages.Add(missing);
+            return false;
+        }
+
+        await _localAiConfig.EnsureLoadedAsync(CancellationToken.None);
+        if (!_localAiConfig.IsConfigured)
+        {
+            AIChatMessageViewModel promptConfig = BotMessage("Для ШІ в офлайн-режимі вкажіть API-ключ і модель у Налаштуваннях.");
+            promptConfig.ShowSettingsAction = _navigation is not null;
+            Messages.Add(promptConfig);
+            return false;
+        }
+
+        return true;
     }
 
     private CancellationTokenSource StartStream()
@@ -566,9 +772,14 @@ public partial class AIConsultantViewModel : ObservableObject
 
     private static AIChatMessageViewModel BotMessage(string text) => new() { IsUser = false, Text = text };
 
-    private AIChatMessageViewModel AddBotMessage()
+    private AIChatMessageViewModel AddBotMessage(bool streaming = false)
     {
         AIChatMessageViewModel message = new() { IsUser = false };
+        if (streaming)
+        {
+            message.BeginStreaming();
+        }
+
         Messages.Add(message);
         return message;
     }

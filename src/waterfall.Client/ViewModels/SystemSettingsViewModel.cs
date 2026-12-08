@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Waterfall.Client.Interfaces;
 using Waterfall.Client.Models.Auth;
+using Waterfall.Client.Models.Common;
 using Waterfall.Client.Models.SystemSettings;
 using Waterfall.Client.Models.Vacancies;
 using Waterfall.Client.Services;
@@ -43,6 +44,9 @@ public partial class SystemSettingsViewModel : ObservableObject
     private readonly ILocalVacancyStore? _localVacancyStore;
     private readonly IVacancySyncService? _vacancySyncService;
     private readonly IDistanceCalculatorService? _distanceService;
+    private readonly IMessenger? _messenger;
+    private readonly IApiEndpointStore? _apiEndpointStore;
+    private readonly ILocalAiConfigStore? _localAiConfigStore;
 
     // Що зараз на сервері: автозбереження сторінки не надсилає ті самі значення вдруге.
     // Повний запит (усі поля), бо PUT — повна заміна ресурсу.
@@ -59,14 +63,27 @@ public partial class SystemSettingsViewModel : ObservableObject
         ILocalVacancyStore? localVacancyStore,
         IVacancySyncService? vacancySyncService,
         IDistanceCalculatorService? distanceService = null,
-        IMessenger? messenger = null)
+        IMessenger? messenger = null,
+        IApiEndpointStore? apiEndpointStore = null,
+        ILocalAiConfigStore? localAiConfigStore = null)
     {
         _gateway = gateway;
         _tokens = tokens;
         _localVacancyStore = localVacancyStore;
         _vacancySyncService = vacancySyncService;
         _distanceService = distanceService;
+        _messenger = messenger;
+        _apiEndpointStore = apiEndpointStore;
+        _localAiConfigStore = localAiConfigStore;
         IntervalOptions = new ObservableCollection<string>(IntervalMapping.Values);
+
+        SyncServerUrlFromStore();
+        SyncLocalAiFieldsFromStore();
+        if (_apiEndpointStore is not null)
+        {
+            _apiEndpointStore.BaseAddressChanged += OnEndpointBaseAddressChanged;
+            _apiEndpointStore.OfflineModeChanged += OnEndpointOfflineModeChanged;
+        }
 
         // Вхід чи вихід, поки вкладка відкрита, змінює роль: перечитуємо, що показувати
         messenger?.Register<SystemSettingsViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
@@ -146,6 +163,103 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SyncDatabasesNowCommand))]
     private bool _isSyncingDatabases;
+
+    /// <summary>Поле введення базової адреси Waterfall API.</summary>
+    [ObservableProperty]
+    private string _serverUrlInput = string.Empty;
+
+    /// <summary>Поточна активна базова адреса API (без кінцевого «/»).</summary>
+    [ObservableProperty]
+    private string _currentServerUrlDisplay = string.Empty;
+
+    /// <summary>Чи задано користувацьку адресу API (відмінну від типової для платформи).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanResetServerUrl))]
+    [NotifyCanExecuteChangedFor(nameof(ResetServerUrlCommand))]
+    private bool _isCustomServerUrl;
+
+    /// <summary>Повідомлення статусу перевірки або збереження адреси сервера.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasServerStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(ShowServerSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowServerErrorBanner))]
+    private string? _serverStatusMessage;
+
+    /// <summary>Чи є повідомлення статусу сервера успішним.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowServerSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowServerErrorBanner))]
+    private bool _isServerStatusSuccess;
+
+    /// <summary>Чи увімкнено явний офлайн-режим (без підключення до Waterfall API).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOnlineMode))]
+    public partial bool IsOfflineMode { get; set; }
+
+    public bool IsOnlineMode => !IsOfflineMode;
+
+    /// <summary>OpenAI-сумісний Base URL для BYOK ШІ в офлайн-режимі.</summary>
+    [ObservableProperty]
+    public partial string AiBaseUrlInput { get; set; } = ILocalAiConfigStore.DefaultBaseUrl;
+
+    /// <summary>Назва моделі для BYOK ШІ в офлайн-режимі.</summary>
+    [ObservableProperty]
+    public partial string AiModelInput { get; set; } = ILocalAiConfigStore.DefaultModel;
+
+    /// <summary>Поле введення нового API-ключа (очищається одразу після збереження).</summary>
+    [ObservableProperty]
+    public partial string AiApiKeyInput { get; set; } = string.Empty;
+
+    /// <summary>Чи збережено API-ключ у захищеному сховищі.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AiApiKeyPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(AiStatusBadgeText))]
+    public partial bool HasSavedAiApiKey { get; set; }
+
+    /// <summary>Повідомлення статусу збереження налаштувань BYOK ШІ.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAiStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(ShowAiSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowAiErrorBanner))]
+    public partial string? AiStatusMessage { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAiSuccessBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowAiErrorBanner))]
+    public partial bool IsAiStatusSuccess { get; set; }
+
+    public bool HasAiStatusMessage => !string.IsNullOrWhiteSpace(AiStatusMessage);
+
+    public bool ShowAiSuccessBanner => HasAiStatusMessage && IsAiStatusSuccess;
+
+    public bool ShowAiErrorBanner => HasAiStatusMessage && !IsAiStatusSuccess;
+
+    public string AiApiKeyPlaceholder => HasSavedAiApiKey
+        ? "Збережено (введіть новий, щоб замінити)"
+        : "sk-... (необов'язково для localhost)";
+
+    public string AiStatusBadgeText => HasSavedAiApiKey ? "Ключ збережено" : "Не налаштовано";
+
+    /// <summary>Чи триває перевірка доступності сервера перед збереженням.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanResetServerUrl))]
+    [NotifyCanExecuteChangedFor(nameof(SaveServerUrlCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetServerUrlCommand))]
+    private bool _isTestingServerConnection;
+
+    public bool HasServerStatusMessage => !string.IsNullOrWhiteSpace(ServerStatusMessage);
+
+    public bool ShowServerSuccessBanner => HasServerStatusMessage && IsServerStatusSuccess;
+
+    public bool ShowServerErrorBanner => HasServerStatusMessage && !IsServerStatusSuccess;
+
+    public bool CanResetServerUrl => !IsTestingServerConnection;
+
+    public string ServerUrlPlaceholder => _apiEndpointStore?.DefaultBaseAddress.AbsoluteUri.TrimEnd('/') ?? "http://localhost:3000";
+
+    public string ServerUrlHint => _apiEndpointStore?.RestrictRemoteCleartextHttp == true
+        ? "Для віддаленого сервера або Cloudflare Tunnel використовуйте https://..."
+        : "Наприклад, http://localhost:3000 або https://example.trycloudflare.com";
 
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
 
@@ -285,6 +399,221 @@ public partial class SystemSettingsViewModel : ObservableObject
     /// <summary>Ховає банер повідомлення, нічого не змінюючи.</summary>
     [RelayCommand]
     public void DismissStatus() => StatusMessage = null;
+
+    /// <summary>Валідує, перевіряє доступність Waterfall API та застосовує нову адресу сервера без перезапуску.</summary>
+    [RelayCommand(CanExecute = nameof(CanRunServerAction))]
+    public async Task SaveServerUrlAsync()
+    {
+        if (_apiEndpointStore is null)
+        {
+            ServerStatusMessage = "Зміна адреси сервера недоступна в цій конфігурації.";
+            IsServerStatusSuccess = false;
+            return;
+        }
+
+        if (!ApiEndpointUrl.TryNormalize(ServerUrlInput, _apiEndpointStore.RestrictRemoteCleartextHttp, out Uri? candidate, out string? validationError))
+        {
+            ServerStatusMessage = validationError;
+            IsServerStatusSuccess = false;
+            return;
+        }
+
+        Uri previous = _apiEndpointStore.BaseAddress;
+        if (ApiEndpointUrl.AreEquivalent(previous, candidate!))
+        {
+            SyncServerUrlFromStore();
+            ServerStatusMessage = "Ця адреса сервера вже активна.";
+            IsServerStatusSuccess = true;
+            return;
+        }
+
+        if (_gateway is not null)
+        {
+            IsTestingServerConnection = true;
+            try
+            {
+                ServerHealthCheckResult check = await _gateway.CheckServerHealthAsync(candidate!);
+                if (!check.IsReachable)
+                {
+                    ServerStatusMessage = $"{check.Message} Адресу сервера не змінено.";
+                    IsServerStatusSuccess = false;
+                    return;
+                }
+            }
+            finally
+            {
+                IsTestingServerConnection = false;
+            }
+        }
+
+        bool hadToken = await ClearSessionAfterServerSwitchAsync();
+        if (!_apiEndpointStore.TrySetBaseAddress(candidate!.AbsoluteUri, out _, out string? error))
+        {
+            ServerStatusMessage = error;
+            IsServerStatusSuccess = false;
+            return;
+        }
+
+        SyncServerUrlFromStore();
+        ServerStatusMessage = hadToken
+            ? "Адресу сервера збережено. Сесію попереднього сервера скинуто — увійдіть повторно."
+            : "Адресу сервера збережено. Нові запити надсилаються на цей сервер.";
+        IsServerStatusSuccess = true;
+    }
+
+    /// <summary>Повертає поле та адресу API до значення за замовчуванням для поточної платформи.</summary>
+    [RelayCommand(CanExecute = nameof(CanResetServerUrl))]
+    public async Task ResetServerUrlAsync()
+    {
+        if (_apiEndpointStore is null)
+        {
+            return;
+        }
+
+        Uri previous = _apiEndpointStore.BaseAddress;
+        bool originWillChange = !ApiEndpointUrl.AreEquivalent(previous, _apiEndpointStore.DefaultBaseAddress);
+        bool hadToken = originWillChange && await ClearSessionAfterServerSwitchAsync();
+        _apiEndpointStore.ResetToDefault();
+        SyncServerUrlFromStore();
+
+        if (originWillChange)
+        {
+            ServerStatusMessage = hadToken
+                ? "Повернуто адресу за замовчуванням. Сесію попереднього сервера скинуто."
+                : "Повернуто адресу сервера за замовчуванням.";
+            IsServerStatusSuccess = true;
+            return;
+        }
+
+        ServerStatusMessage = null;
+    }
+
+    /// <summary>Перемикає явний офлайн-режим (без звернень до Waterfall API).</summary>
+    public void SetOfflineMode(bool offline)
+    {
+        if (_apiEndpointStore is null)
+        {
+            IsOfflineMode = offline;
+            return;
+        }
+
+        _apiEndpointStore.SetOfflineMode(offline);
+        IsOfflineMode = _apiEndpointStore.IsOfflineMode;
+        ServerStatusMessage = offline
+            ? "Офлайн-режим увімкнено: використовується локальна БД, прямий збір DOU/Djinni та власний ШІ."
+            : $"Онлайн-режим: активний сервер {_apiEndpointStore.DisplayBaseAddress}.";
+        IsServerStatusSuccess = true;
+    }
+
+    /// <summary>Завантажує стан збереженого API-ключа BYOK ШІ із захищеного сховища.</summary>
+    public async Task LoadLocalAiConfigAsync(CancellationToken ct = default)
+    {
+        if (_localAiConfigStore is null)
+        {
+            return;
+        }
+
+        await _localAiConfigStore.EnsureLoadedAsync(ct);
+        SyncLocalAiFieldsFromStore();
+    }
+
+    /// <summary>Зберігає налаштування прямого (BYOK) ШІ-провайдера для офлайн-режиму.</summary>
+    [RelayCommand]
+    public async Task SaveLocalAiConfigAsync()
+    {
+        if (_localAiConfigStore is null)
+        {
+            AiStatusMessage = "Локальні налаштування ШІ недоступні в цій конфігурації.";
+            IsAiStatusSuccess = false;
+            return;
+        }
+
+        (bool ok, string? error) = await _localAiConfigStore.SaveAsync(AiBaseUrlInput, AiModelInput, AiApiKeyInput);
+        if (!ok)
+        {
+            AiStatusMessage = error;
+            IsAiStatusSuccess = false;
+            return;
+        }
+
+        AiApiKeyInput = string.Empty;
+        SyncLocalAiFieldsFromStore();
+        AiStatusMessage = "Налаштування власного ШІ збережено.";
+        IsAiStatusSuccess = true;
+    }
+
+    /// <summary>Очищає збережений API-ключ та повертає налаштування BYOK ШІ за замовчуванням.</summary>
+    [RelayCommand]
+    public async Task ClearLocalAiConfigAsync()
+    {
+        if (_localAiConfigStore is null)
+        {
+            return;
+        }
+
+        await _localAiConfigStore.ClearAsync();
+        AiApiKeyInput = string.Empty;
+        SyncLocalAiFieldsFromStore();
+        AiStatusMessage = "Налаштування власного ШІ очищено.";
+        IsAiStatusSuccess = true;
+    }
+
+    private bool CanRunServerAction() => !IsTestingServerConnection;
+
+    private async Task<bool> ClearSessionAfterServerSwitchAsync()
+    {
+        bool hadToken = false;
+        if (_tokens is not null)
+        {
+            hadToken = !string.IsNullOrWhiteSpace(await _tokens.GetTokenAsync())
+                || !string.IsNullOrWhiteSpace(await _tokens.GetRefreshTokenAsync());
+            await _tokens.ClearAsync();
+        }
+
+        IsAdmin = false;
+        _serverState = null;
+        _messenger?.Send(new UserAuthStateChangedMessage(false, null));
+        return hadToken;
+    }
+
+    private void SyncServerUrlFromStore()
+    {
+        if (_apiEndpointStore is null)
+        {
+            CurrentServerUrlDisplay = "http://localhost:3000";
+            ServerUrlInput = CurrentServerUrlDisplay;
+            IsCustomServerUrl = false;
+            return;
+        }
+
+        CurrentServerUrlDisplay = _apiEndpointStore.DisplayBaseAddress;
+        ServerUrlInput = CurrentServerUrlDisplay;
+        IsCustomServerUrl = _apiEndpointStore.IsCustom;
+        IsOfflineMode = _apiEndpointStore.IsOfflineMode;
+    }
+
+    private void SyncLocalAiFieldsFromStore()
+    {
+        if (_localAiConfigStore is null)
+        {
+            return;
+        }
+
+        AiBaseUrlInput = _localAiConfigStore.DisplayBaseUrl;
+        AiModelInput = _localAiConfigStore.Model;
+        HasSavedAiApiKey = _localAiConfigStore.HasApiKey;
+    }
+
+    private void OnEndpointBaseAddressChanged(object? sender, Uri uri)
+    {
+        CurrentServerUrlDisplay = uri.AbsoluteUri.TrimEnd('/');
+        IsCustomServerUrl = _apiEndpointStore?.IsCustom ?? false;
+    }
+
+    private void OnEndpointOfflineModeChanged(object? sender, bool offline)
+    {
+        IsOfflineMode = offline;
+    }
 
     public async Task RefreshSyncStatsAsync(CancellationToken ct = default)
     {

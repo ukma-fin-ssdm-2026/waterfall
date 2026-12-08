@@ -22,6 +22,7 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
     private readonly ILocalVacancyStore _localStore;
     private readonly IMessenger? _messenger;
     private readonly IAuthTokenStore? _tokenStore;
+    private readonly IApiEndpointStore? _endpoints;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private volatile bool _isSyncing;
     private bool? _clientVacanciesAccepted;
@@ -30,12 +31,14 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
         IHttpGatewayService gateway,
         ILocalVacancyStore localStore,
         IMessenger? messenger = null,
-        IAuthTokenStore? tokenStore = null)
+        IAuthTokenStore? tokenStore = null,
+        IApiEndpointStore? endpoints = null)
     {
         _gateway = gateway;
         _localStore = localStore;
         _messenger = messenger;
         _tokenStore = tokenStore;
+        _endpoints = endpoints;
     }
 
     public bool IsSyncing => _isSyncing;
@@ -48,6 +51,19 @@ public sealed class VacancySyncService : IVacancySyncService, IDisposable
         _isSyncing = true;
         try
         {
+            if (_endpoints?.IsOfflineMode == true)
+            {
+                LocalVacancyStats offlineStats = await SafeGetStatsAsync();
+                return new VacancySyncResult
+                {
+                    Succeeded = false,
+                    TotalLocalVacancies = offlineStats.TotalCount,
+                    SyncedAt = offlineStats.LastSyncedAt,
+                    ClientVacanciesAccepted = _clientVacanciesAccepted,
+                    ErrorMessage = "Увімкнено офлайн-режим (синхронізація з сервером призупинена)."
+                };
+            }
+
             if (_tokenStore is not null && string.IsNullOrWhiteSpace(await _tokenStore.GetTokenAsync(ct)))
             {
                 LocalVacancyStats guestStats = await SafeGetStatsAsync();

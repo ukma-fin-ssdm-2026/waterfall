@@ -37,6 +37,8 @@ public partial class LoginViewModel : ObservableObject
     private readonly IMessenger? _messenger;
     private readonly IAddressAutocompleteService? _autocompleteService;
     private readonly IFileDialogService? _fileDialog;
+    private readonly IApiEndpointStore? _apiEndpointStore;
+    private readonly INavigationService? _navigation;
     private readonly ILocalSavedVacancyStore? _savedStore;
     private readonly ISavedFavoritesSyncService? _favoritesSync;
     private CancellationTokenSource? _autocompleteCts;
@@ -51,6 +53,8 @@ public partial class LoginViewModel : ObservableObject
         IMessenger? messenger = null,
         IAddressAutocompleteService? autocompleteService = null,
         IFileDialogService? fileDialog = null,
+        IApiEndpointStore? apiEndpointStore = null,
+        INavigationService? navigation = null,
         ILocalSavedVacancyStore? savedStore = null,
         ISavedFavoritesSyncService? favoritesSync = null)
     {
@@ -61,8 +65,12 @@ public partial class LoginViewModel : ObservableObject
         _messenger = messenger;
         _autocompleteService = autocompleteService;
         _fileDialog = fileDialog;
+        _apiEndpointStore = apiEndpointStore;
+        _navigation = navigation;
         _savedStore = savedStore;
         _favoritesSync = favoritesSync;
+        CurrentServerUrl = _apiEndpointStore?.DisplayBaseAddress ?? string.Empty;
+        IsOfflineMode = _apiEndpointStore?.IsOfflineMode == true;
         SelectedRole = Roles[0];
         // Адреса не відображається і не підтягується, поки користувач не увійшов у систему (завантажується з БД після входу)
         UserAddress = string.Empty;
@@ -71,11 +79,25 @@ public partial class LoginViewModel : ObservableObject
             _distanceService.UserAddress = null;
         }
 
+        if (_apiEndpointStore is not null)
+        {
+            _apiEndpointStore.BaseAddressChanged += OnApiBaseAddressChanged;
+            _apiEndpointStore.OfflineModeChanged += OnOfflineModeChanged;
+        }
+
         _messenger?.Register<VacancySaveChangedMessage>(this, (r, m) =>
         {
             if (r is LoginViewModel vm && vm.IsLoggedIn && vm.Session?.Role == UserRole.JobSeeker)
             {
                 _ = vm.OnVacancySaveChangedAsync(m);
+            }
+        });
+
+        _messenger?.Register<LoginViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
+        {
+            if (!message.IsLoggedIn && vm.Session is not null)
+            {
+                vm.ResetLocalSessionState();
             }
         });
     }
@@ -113,6 +135,20 @@ public partial class LoginViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoggedIn), nameof(IsLoggedOut), nameof(UserEmail), nameof(UserRoleText), nameof(SessionText))]
     public partial AuthSession? Session { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ServerStatusSummary))]
+    public partial string CurrentServerUrl { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ServerStatusSummary))]
+    public partial bool IsOfflineMode { get; private set; }
+
+    public string ServerStatusSummary => IsOfflineMode
+        ? "Режим: Офлайн (локальний)"
+        : $"Сервер: {CurrentServerUrl}";
+
+    public bool HasServerSettingsShortcut => _apiEndpointStore is not null && _navigation is not null;
 
     public bool HasError => ErrorMessage is not null;
     public bool IsLoggedIn => Session is not null;
@@ -715,6 +751,42 @@ public partial class LoginViewModel : ObservableObject
         ErrorMessage = null;
     }
 
+    [RelayCommand]
+    private Task OpenServerSettingsAsync() => _navigation?.GoToSettingsAsync() ?? Task.CompletedTask;
+
+    private void OnApiBaseAddressChanged(object? sender, Uri uri)
+    {
+        CurrentServerUrl = uri.AbsoluteUri.TrimEnd('/');
+        ErrorMessage = null;
+    }
+
+    private void OnOfflineModeChanged(object? sender, bool offline)
+    {
+        IsOfflineMode = offline;
+        ErrorMessage = null;
+    }
+
+    private void ResetLocalSessionState()
+    {
+        Session = null;
+        Email = string.Empty;
+        Password = string.Empty;
+        ErrorMessage = null;
+        UserAddress = string.Empty;
+        ClearSelectedCoordinates();
+        SavedVacanciesCount = 0;
+        TotalSearches = 0;
+        RecentSearches.Clear();
+        TopTechnologies.Clear();
+        TopCategories.Clear();
+        OnPropertyChanged(nameof(HasActivity));
+        OnPropertyChanged(nameof(HasNoActivity));
+        if (_distanceService is not null)
+        {
+            _distanceService.UserAddress = null;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanSubmit))]
     private async Task SubmitAsync()
     {
@@ -783,23 +855,8 @@ public partial class LoginViewModel : ObservableObject
     private async Task LogoutAsync()
     {
         await _gateway.LogoutAsync();
-        Session = null;
         Email = string.Empty;
-        Password = string.Empty;
-        ErrorMessage = null;
-        UserAddress = string.Empty;
-        ClearSelectedCoordinates();
-        SavedVacanciesCount = 0;
-        TotalSearches = 0;
-        RecentSearches.Clear();
-        TopTechnologies.Clear();
-        TopCategories.Clear();
-        OnPropertyChanged(nameof(HasActivity));
-        OnPropertyChanged(nameof(HasNoActivity));
-        if (_distanceService is not null)
-        {
-            _distanceService.UserAddress = null;
-        }
+        ResetLocalSessionState();
         _messenger?.Send(new UserAddressChangedMessage(null));
         _messenger?.Send(new UserAuthStateChangedMessage(false, null));
     }

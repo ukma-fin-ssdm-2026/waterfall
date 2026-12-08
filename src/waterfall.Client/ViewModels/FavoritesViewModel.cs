@@ -1,6 +1,7 @@
 // Код згенеровано за допомогою ШІ-асистента, перевірено та відредаговано вручну (включаючи коментарі).
 
 using System.Collections.ObjectModel;
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -22,6 +23,7 @@ public partial class FavoritesViewModel : ObservableObject
     private readonly IMessenger _messenger;
     private readonly IUrlLauncher? _urlLauncher;
     private readonly IDistanceCalculatorService? _distanceService;
+    private readonly INavigationService? _navigation;
     private readonly ILocalSavedVacancyStore? _savedStore;
     private readonly ISavedFavoritesSyncService? _favoritesSync;
     private readonly ILocalVacancyStore? _localVacancyStore;
@@ -34,6 +36,7 @@ public partial class FavoritesViewModel : ObservableObject
         IMessenger messenger,
         IUrlLauncher? urlLauncher = null,
         IDistanceCalculatorService? distanceService = null,
+        INavigationService? navigation = null,
         ILocalSavedVacancyStore? savedStore = null,
         ISavedFavoritesSyncService? favoritesSync = null,
         ILocalVacancyStore? localVacancyStore = null)
@@ -42,6 +45,7 @@ public partial class FavoritesViewModel : ObservableObject
         _messenger = messenger;
         _urlLauncher = urlLauncher;
         _distanceService = distanceService;
+        _navigation = navigation;
         _savedStore = savedStore;
         _favoritesSync = favoritesSync;
         _localVacancyStore = localVacancyStore;
@@ -87,6 +91,17 @@ public partial class FavoritesViewModel : ObservableObject
         messenger.Register<FavoritesViewModel, UserAuthStateChangedMessage>(this, static (vm, message) =>
         {
             vm._isDirty = true;
+            if (!message.IsLoggedIn)
+            {
+                foreach (VacancyItemViewModel item in vm._vacancies)
+                {
+                    item.Detach();
+                }
+
+                vm._vacancies.Clear();
+                vm.HasLoaded = false;
+                vm.OnCountChanged();
+            }
         });
 
         // Фонова синхронізація змінила локальний стан — список вкладки треба оновити при відкритті,
@@ -139,6 +154,12 @@ public partial class FavoritesViewModel : ObservableObject
             : "Є несинхронізовані зміни — вони надішлються автоматично, коли з'явиться мережа.";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ErrorActionText))]
+    public partial bool RequiresLogin { get; private set; }
+
+    public string ErrorActionText => RequiresLogin ? "Увійти" : "Повторити";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(ShowTotal))]
     public partial bool HasLoaded { get; private set; }
@@ -167,6 +188,11 @@ public partial class FavoritesViewModel : ObservableObject
     private Task LoadAsync() => LoadCoreAsync(showSpinner: !HasLoaded);
 
     [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task HandleErrorActionAsync() => RequiresLogin && _navigation is not null
+        ? _navigation.GoToLoginAsync()
+        : LoadCoreAsync(showSpinner: !HasLoaded);
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RefreshAsync()
     {
         try
@@ -187,6 +213,7 @@ public partial class FavoritesViewModel : ObservableObject
         CancellationToken ct = cts.Token;
 
         ErrorMessage = null;
+        RequiresLogin = false;
         IsLoading = showSpinner;
         try
         {
@@ -204,6 +231,7 @@ public partial class FavoritesViewModel : ObservableObject
         }
         catch (ApiException ex) when (!ct.IsCancellationRequested)
         {
+            RequiresLogin = ex.StatusCode == HttpStatusCode.Unauthorized;
             ErrorMessage = ex.Message;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)

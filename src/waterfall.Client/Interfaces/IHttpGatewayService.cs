@@ -165,4 +165,10 @@ public interface IHttpGatewayService
     /// Аналіз 1–3 вакансій ШІ-консультантом (FR-010): детермінована релевантність плюс текстовий розбір.
     /// </summary>
     IAsyncEnumerable<AiStreamEvent> AnalyzeVacanciesAsync(IReadOnlyList<Guid> vacancyIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// Перевіряє, що за вказаною адресою дійсно працює Waterfall API (<c>GET /api/v1/vacancies?page=1&amp;pageSize=1</c>),
+    /// без передачі токена авторизації.
+    /// </summary>
+    Task<ServerHealthCheckResult> CheckServerHealthAsync(Uri baseAddress, CancellationToken ct = default);
 }

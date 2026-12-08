@@ -20,22 +20,33 @@ public static class VacancyFilterEngine
     public static bool IsDistanceSort(string? sortOption) =>
         sortOption is "За відстанню (спочатку ближчі)" or "За відстанню (спочатку дальші)";
 
+    public static decimal ConvertAmount(decimal amount, string? sourceCurrency, string? targetCurrency)
+    {
+        if (amount <= 0m) return 0m;
+        string src = sourceCurrency ?? string.Empty;
+        string dst = targetCurrency ?? string.Empty;
+
+        decimal uah = src.Contains("USD", StringComparison.OrdinalIgnoreCase) || src.Contains('$')
+            ? amount * 41.5m
+            : src.Contains("EUR", StringComparison.OrdinalIgnoreCase) || src.Contains('€')
+                ? amount * 45.0m
+                : amount;
+
+        if (dst.Contains('$') || dst.Contains("USD", StringComparison.OrdinalIgnoreCase)) return uah / 41.5m;
+        if (dst.Contains('€') || dst.Contains("EUR", StringComparison.OrdinalIgnoreCase)) return uah / 45.0m;
+        return uah;
+    }
+
     public static decimal GetSalaryInUah(VacancyDto v)
     {
         decimal raw = v.SalaryMax ?? v.SalaryMin ?? 0m;
-        if (raw <= 0m) return 0m;
-        if (v.Currency.Contains("USD", StringComparison.OrdinalIgnoreCase) || v.Currency.Contains('$')) return raw * 41.5m;
-        if (v.Currency.Contains("EUR", StringComparison.OrdinalIgnoreCase) || v.Currency.Contains('€')) return raw * 45.0m;
-        return raw;
+        return ConvertAmount(raw, v.Currency, "UAH");
     }
 
     public static decimal ConvertSalary(VacancyDto v, string targetCurrency)
     {
-        decimal uah = GetSalaryInUah(v);
-        if (uah <= 0m) return 0m;
-        if (targetCurrency.Contains('$') || targetCurrency.Contains("USD", StringComparison.OrdinalIgnoreCase)) return uah / 41.5m;
-        if (targetCurrency.Contains('€') || targetCurrency.Contains("EUR", StringComparison.OrdinalIgnoreCase)) return uah / 45.0m;
-        return uah;
+        decimal raw = v.SalaryMax ?? v.SalaryMin ?? 0m;
+        return ConvertAmount(raw, v.Currency, targetCurrency);
     }
 
     public static bool MatchesSalary(

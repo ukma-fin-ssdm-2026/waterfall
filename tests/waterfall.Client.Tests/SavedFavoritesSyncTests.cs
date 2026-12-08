@@ -443,5 +443,6 @@ public sealed class SavedFavoritesSyncTests : IDisposable
         public async IAsyncEnumerable<AiStreamEvent> SendAiMessageAsync(Guid? sessionId, string text, [EnumeratorCancellation] CancellationToken ct = default) { await Task.CompletedTask; yield break; }
         public Task DeleteAiSessionAsync(Guid sessionId, CancellationToken ct = default) => throw new NotImplementedException();
         public async IAsyncEnumerable<AiStreamEvent> AnalyzeVacanciesAsync(IReadOnlyList<Guid> vacancyIds, [EnumeratorCancellation] CancellationToken ct = default) { await Task.CompletedTask; yield break; }
+        public Task<ServerHealthCheckResult> CheckServerHealthAsync(Uri baseAddress, CancellationToken ct = default) => throw new NotImplementedException();
     }
 }

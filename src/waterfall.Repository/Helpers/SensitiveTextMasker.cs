@@ -2,13 +2,14 @@
 
 using System.Text.RegularExpressions;
 
-namespace Waterfall.Services.Common;
+namespace Waterfall.Repository.Helpers;
 
 /// <summary>
 /// Маскування персональних даних у тексті, який надсилається зовнішньому LLM (THR-06).
-/// Користувач може написати в чат власний email чи телефон, і вони не повинні покидати наш периметр
-/// навіть у складі промпту. У власній БД текст зберігається без змін — маскування відбувається лише
-/// на межі виклику LLM.
+/// Спільна реалізація для серверного ШІ-консультанта та клієнтського офлайн/BYOK-шляху:
+/// користувач може написати в чат власний email чи телефон, і вони не повинні покидати периметр
+/// у складі промпту. У локальній та серверній БД текст зберігається без змін — маскування відбувається
+/// лише на межі виклику LLM.
 /// </summary>
 public static partial class SensitiveTextMasker
 {
@@ -49,13 +50,13 @@ public static partial class SensitiveTextMasker
     /// Шаблон телефонного кандидата: 9+ символів із цифр, пробілів, дужок і дефісів.
     /// Сам по собі він ловить і діапазони зарплат, тому кількість цифр перевіряється окремо.
     /// </summary>
-    [GeneratedRegex(@"(?<![\d+])\+?\d[\d\s()\-]{7,}\d(?![\d])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\d+])\+?\d[\d\s()\-]{7,}\d(?![\d])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex PhoneRegex();
 
     /// <summary>
     /// Шаблон електронної пошти.
     /// </summary>
-    [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EmailRegex();
 
     private static bool LooksLikePhone(string candidate)

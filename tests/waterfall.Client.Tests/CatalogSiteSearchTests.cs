@@ -142,6 +142,25 @@ public class CatalogSiteSearchTests
     }
 
     [Fact]
+    public async Task Guest_UnauthorizedSiteSearch_NavigatesToLoginWhenActionConfigured()
+    {
+        bool navigatedToLogin = false;
+        _vm.NavigateToLoginAction = () =>
+        {
+            navigatedToLogin = true;
+            return Task.CompletedTask;
+        };
+        _vm.SelectedPlatform = "Djinni";
+        _gateway.SiteSearchError = new ApiException(HttpStatusCode.Unauthorized, null, "Потрібно увійти");
+
+        await RunSearchAsync();
+
+        Assert.True(navigatedToLogin);
+        Assert.Contains("Увійдіть", _vm.StaleCacheText, StringComparison.Ordinal);
+        Assert.False(_vm.IsSiteSearchRunning);
+    }
+
+    [Fact]
     public async Task FailedSearch_ShowsReason_AndKeepsList()
     {
         _vm.SelectedPlatform = "Djinni";

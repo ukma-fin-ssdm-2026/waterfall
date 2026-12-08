@@ -10,15 +10,18 @@ namespace waterfall.UI;
 
 public static class MauiProgram
 {
-    // Локальний API (dotnet run --project src/api). Android-емулятор бачить localhost хоста як 10.0.2.2;
-    // фізичний пристрій — через `adb reverse tcp:3000 tcp:3000` (localhost на самому телефоні).
-    // cleartext HTTP дозволено лише для цих адрес (Platforms/Android/Resources/xml/network_security_config.xml).
+    // Типова адреса локального API (dotnet run --project src/api). Android-емулятор бачить localhost хоста як 10.0.2.2;
+    // фізичний пристрій — через `adb reverse tcp:3000 tcp:3000` (localhost на самому телефоні), або користувацьку
+    // HTTPS-адресу (наприклад, Cloudflare Tunnel), яку можна змінити в Налаштуваннях без перезапуску.
+    // cleartext HTTP на Android дозволено лише для 10.0.2.2 та localhost (Platforms/Android/Resources/xml/network_security_config.xml).
 #if ANDROID
-    private static readonly string ApiBaseUrl = DeviceInfo.DeviceType == DeviceType.Virtual
+    private static readonly string DefaultApiBaseUrl = DeviceInfo.DeviceType == DeviceType.Virtual
         ? "http://10.0.2.2:3000"
         : "http://localhost:3000";
+    private const bool RestrictRemoteCleartextHttp = true;
 #else
-    private const string ApiBaseUrl = "http://localhost:3000";
+    private const string DefaultApiBaseUrl = "http://localhost:3000";
+    private const bool RestrictRemoteCleartextHttp = false;
 #endif
 
     public static MauiApp CreateMauiApp()
@@ -60,7 +63,15 @@ public static class MauiProgram
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IAddressAutocompleteService, Waterfall.Client.Services.PhotonAddressAutocompleteService>();
         builder.Services.AddSingleton<IMessenger>(WeakReferenceMessenger.Default);
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.INavigationService, ShellNavigationService>();
-        builder.Services.AddWaterfallClient<SecureStorageTokenStore>(new Uri(ApiBaseUrl));
+        PreferencesApiEndpointStore apiEndpointStore = new(new Uri(DefaultApiBaseUrl), RestrictRemoteCleartextHttp);
+        builder.Services.AddWaterfallClient<SecureStorageTokenStore>(apiEndpointStore);
+        builder.Services.AddSingleton<Waterfall.Client.Interfaces.ILocalAiConfigStore>(sp =>
+            new SecureLocalAiConfigStore(sp.GetRequiredService<ISecureStorage>(), RestrictRemoteCleartextHttp));
+        builder.Services.AddSingleton<Waterfall.Client.Interfaces.IOfflineAiConsultantService>(sp =>
+            new Waterfall.Client.Services.DirectOpenAiConsultantService(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(),
+                sp.GetRequiredService<Waterfall.Client.Interfaces.ILocalAiConfigStore>(),
+                sp.GetService<Waterfall.Client.Interfaces.ILocalVacancyStore>()));
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.IVacancySyncService, Waterfall.Client.Services.VacancySyncService>();
         builder.Services.AddSingleton<Waterfall.Client.Interfaces.ISavedFavoritesSyncService, Waterfall.Client.Services.SavedFavoritesSyncService>();
 
@@ -79,7 +90,9 @@ public static class MauiProgram
             sp.GetService<Waterfall.Client.Interfaces.ILocalVacancyStore>(),
             sp.GetService<Waterfall.Client.Interfaces.IVacancySyncService>(),
             sp.GetService<Waterfall.Client.Interfaces.IDistanceCalculatorService>(),
-            sp.GetService<CommunityToolkit.Mvvm.Messaging.IMessenger>()));
+            sp.GetService<CommunityToolkit.Mvvm.Messaging.IMessenger>(),
+            sp.GetService<Waterfall.Client.Interfaces.IApiEndpointStore>(),
+            sp.GetService<Waterfall.Client.Interfaces.ILocalAiConfigStore>()));
 
 #if WINDOWS
         // На Windows DesktopHostPage тримає сторінки живими в RAM для миттєвого перемикання (<16ms).

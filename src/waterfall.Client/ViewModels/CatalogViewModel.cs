@@ -77,6 +77,7 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     private readonly IOfflineSiteCollector? _offlineCollector;
     private readonly IFileDialogService? _fileDialog;
     private readonly IFilterStateStore _filterStateStore;
+    private readonly IApiEndpointStore? _apiEndpointStore;
     private readonly ILocalSavedVacancyStore? _savedStore;
     private readonly ISavedFavoritesSyncService? _favoritesSync;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, double?> _distanceCache = new();
@@ -106,7 +107,8 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         IFileDialogService? fileDialog = null,
         IFilterStateStore? filterStateStore = null,
         ILocalSavedVacancyStore? savedStore = null,
-        ISavedFavoritesSyncService? favoritesSync = null)
+        ISavedFavoritesSyncService? favoritesSync = null,
+        IApiEndpointStore? apiEndpointStore = null)
     {
         _gateway = gateway;
         _messenger = messenger;
@@ -120,6 +122,12 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
         _filterStateStore = filterStateStore ?? NullFilterStateStore.Instance;
         _savedStore = savedStore;
         _favoritesSync = favoritesSync;
+        _apiEndpointStore = apiEndpointStore;
+        IsOfflineMode = apiEndpointStore?.IsOfflineMode == true;
+        if (apiEndpointStore is not null)
+        {
+            apiEndpointStore.OfflineModeChanged += (_, offline) => IsOfflineMode = offline;
+        }
         CanTrackViews = tokenStore is null;
         Selection = new VacancySelectionCoordinator(messenger, () => CanTrackViews, () => _vacancies);
         Selection.PropertyChanged += OnSelectionPropertyChanged;
@@ -239,6 +247,9 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUserLoggedOut))]
     [NotifyPropertyChangedFor(nameof(IsGuestBannerVisible))]
+    [NotifyPropertyChangedFor(nameof(ShowCompactGuestBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowGuestBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowAuthenticatedBeforeFirstSearch))]
     public partial bool IsUserLoggedIn { get; set; }
 
     public bool IsUserLoggedOut => !IsUserLoggedIn;
@@ -248,12 +259,25 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGuestBannerVisible))]
+    [NotifyPropertyChangedFor(nameof(ShowCompactGuestBanner))]
     public partial bool IsGuestBannerDismissed { get; set; }
 
     /// <summary>
     /// Відображати плашку неавторизованого користувача (якщо не залогінений і не закрив плашку).
     /// </summary>
     public bool IsGuestBannerVisible => IsUserLoggedOut && !IsGuestBannerDismissed;
+
+    /// <summary>Чи увімкнено явний офлайн-режим (дозволяє прямий офлайн-збір DOU/Djinni без входу).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCompactGuestBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowGuestBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowAuthenticatedBeforeFirstSearch))]
+    public partial bool IsOfflineMode { get; set; }
+
+    /// <summary>
+    /// Компактна верхня плашка гостя: не дублюється, поки на екрані вже показано повний гостьовий стан входу або офлайн-режим.
+    /// </summary>
+    public bool ShowCompactGuestBanner => IsGuestBannerVisible && !ShowGuestBeforeFirstSearch && !IsOfflineMode;
 
     /// <summary>
     /// Приховати плашку неавторизованого користувача на поточну сесію.
@@ -1550,6 +1574,9 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(ShowTotal))]
     [NotifyPropertyChangedFor(nameof(IsBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowGuestBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowAuthenticatedBeforeFirstSearch))]
+    [NotifyPropertyChangedFor(nameof(ShowCompactGuestBanner))]
     public partial bool HasLoaded { get; private set; }
 
     partial void OnHasLoadedChanged(bool value) => Pager.IsEnabled = value;
@@ -1560,6 +1587,12 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
     /// Пошуку ще не було: замість списку — підказка обрати сайт і фільтри та натиснути «Знайти».
     /// </summary>
     public bool IsBeforeFirstSearch => !HasLoaded;
+
+    /// <summary>Стартовий порожній стан для неавторизованого користувача (чесний заклик увійти замість 401; в офлайн-режимі не блокує збір).</summary>
+    public bool ShowGuestBeforeFirstSearch => IsBeforeFirstSearch && IsUserLoggedOut && !IsOfflineMode;
+
+    /// <summary>Стартовий порожній стан із запуском парсингу (авторизований користувач або офлайн-режим).</summary>
+    public bool ShowAuthenticatedBeforeFirstSearch => IsBeforeFirstSearch && (IsUserLoggedIn || IsOfflineMode);
 
     /// <summary>
     /// Пошук відбувся, але на екрані вакансій немає: сайт нічого не знайшов або все відсіяли фільтри.
@@ -1937,9 +1970,18 @@ public partial class CatalogViewModel : PagedVacancyListViewModel
                 return;
             }
 
-            StaleCacheText = ex.StatusCode == System.Net.HttpStatusCode.Unauthorized
-                ? "Увійдіть в обліковий запис для парсингу."
-                : ex.Message;
+            if (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                StaleCacheText = "Увійдіть в обліковий запис для парсингу.";
+                if (NavigateToLoginAction is not null)
+                {
+                    await NavigateToLoginAction();
+                }
+
+                return;
+            }
+
+            StaleCacheText = ex.Message;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {

@@ -17,4 +17,14 @@ public interface INavigationService
     /// Відкрити вкладку «ШІ-консультант» (FR-010: показ результату аналізу вакансії).
     /// </summary>
     Task GoToAiConsultantAsync();
+
+    /// <summary>
+    /// Відкрити вкладку «Налаштування» (зокрема для зміни адреси API сервера).
+    /// </summary>
+    Task GoToSettingsAsync() => Task.CompletedTask;
+
+    /// <summary>
+    /// Відкрити вкладку «Профіль / Вхід» (наприклад, після помилки 401 у гостьовому режимі).
+    /// </summary>
+    Task GoToLoginAsync() => Task.CompletedTask;
 }
