@@ -290,84 +290,393 @@ var assemblies = [
   {
     "name": "Waterfall.Api",
     "classes": [
-      { "name": "Program", "rp": "Waterfall.Api_Program.html", "cl": 0, "ucl": 193, "cal": 193, "tl": 248, "cb": 0, "tb": 28, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Controllers.ApiControllerBase", "rp": "Waterfall.Api_ApiControllerBase.html", "cl": 43, "ucl": 0, "cal": 43, "tl": 130, "cb": 12, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Controllers.AuthController", "rp": "Waterfall.Api_AuthController.html", "cl": 29, "ucl": 0, "cal": 29, "tl": 105, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Controllers.SavedVacanciesController", "rp": "Waterfall.Api_SavedVacanciesController.html", "cl": 39, "ucl": 6, "cal": 45, "tl": 158, "cb": 7, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Controllers.VacanciesController", "rp": "Waterfall.Api_VacanciesController.html", "cl": 39, "ucl": 6, "cal": 45, "tl": 174, "cb": 7, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Extensions.ServiceCollectionExtensions", "rp": "Waterfall.Api_ServiceCollectionExtensions.html", "cl": 0, "ucl": 35, "cal": 35, "tl": 75, "cb": 0, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Models.Common.ApiErrorResponse", "rp": "Waterfall.Api_ApiErrorResponse.html", "cl": 14, "ucl": 0, "cal": 14, "tl": 63, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Runtime.CompilerServices", "rp": "Waterfall.Api_CompilerServices.html", "cl": 0, "ucl": 2, "cal": 2, "tl": 23, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.AdminSettingsController", "rp": "Waterfall.Api_AdminSettingsController.html", "cl": 36, "ucl": 1, "cal": 37, "tl": 141, "cb": 27, "tb": 32, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.AIConsultantController", "rp": "Waterfall.Api_AIConsultantController.html", "cl": 159, "ucl": 52, "cal": 211, "tl": 467, "cb": 29, "tb": 38, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.AnalyticsController", "rp": "Waterfall.Api_AnalyticsController.html", "cl": 11, "ucl": 0, "cal": 11, "tl": 59, "cb": 7, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.ApiControllerBase", "rp": "Waterfall.Api_ApiControllerBase.html", "cl": 41, "ucl": 0, "cal": 41, "tl": 169, "cb": 12, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.AuthController", "rp": "Waterfall.Api_AuthController.html", "cl": 16, "ucl": 25, "cal": 41, "tl": 180, "cb": 2, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.GeoController", "rp": "Waterfall.Api_GeoController.html", "cl": 19, "ucl": 0, "cal": 19, "tl": 77, "cb": 8, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.ProfileController", "rp": "Waterfall.Api_ProfileController.html", "cl": 71, "ucl": 0, "cal": 71, "tl": 260, "cb": 35, "tb": 36, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.ProgressController", "rp": "Waterfall.Api_ProgressController.html", "cl": 14, "ucl": 1, "cal": 15, "tl": 81, "cb": 5, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.SavedVacanciesController", "rp": "Waterfall.Api_SavedVacanciesController.html", "cl": 43, "ucl": 0, "cal": 43, "tl": 200, "cb": 12, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.SiteSearchesController", "rp": "Waterfall.Api_SiteSearchesController.html", "cl": 26, "ucl": 1, "cal": 27, "tl": 163, "cb": 15, "tb": 16, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Controllers.VacanciesController", "rp": "Waterfall.Api_VacanciesController.html", "cl": 32, "ucl": 1, "cal": 33, "tl": 167, "cb": 13, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Extensions.AiConsultantRateLimitingExtensions", "rp": "Waterfall.Api_AiConsultantRateLimitingExtensions.html", "cl": 49, "ucl": 1, "cal": 50, "tl": 108, "cb": 7, "tb": 16, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Extensions.AuthRateLimitingExtensions", "rp": "Waterfall.Api_AuthRateLimitingExtensions.html", "cl": 29, "ucl": 0, "cal": 29, "tl": 80, "cb": 5, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Extensions.ServiceCollectionExtensions", "rp": "Waterfall.Api_ServiceCollectionExtensions.html", "cl": 0, "ucl": 38, "cal": 38, "tl": 94, "cb": 0, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Health.DatabaseHealthCheck", "rp": "Waterfall.Api_DatabaseHealthCheck.html", "cl": 15, "ucl": 0, "cal": 15, "tl": 47, "cb": 2, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Health.HealthCheckResponseWriter", "rp": "Waterfall.Api_HealthCheckResponseWriter.html", "cl": 21, "ucl": 0, "cal": 21, "tl": 40, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Health.PhotonGeocodingHealthCheck", "rp": "Waterfall.Api_PhotonGeocodingHealthCheck.html", "cl": 18, "ucl": 0, "cal": 18, "tl": 54, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Admin.SystemSettingsDto", "rp": "Waterfall.Api_SystemSettingsDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 63, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Admin.UpdateSystemSettingsRequest", "rp": "Waterfall.Api_UpdateSystemSettingsRequest.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 63, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.DeltaEventPayload", "rp": "Waterfall.Api_DeltaEventPayload.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.DoneEventPayload", "rp": "Waterfall.Api_DoneEventPayload.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.MetaEventPayload", "rp": "Waterfall.Api_MetaEventPayload.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.RelevanceEventPayload", "rp": "Waterfall.Api_RelevanceEventPayload.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.RelevanceItemPayload", "rp": "Waterfall.Api_RelevanceItemPayload.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.StatusEventPayload", "rp": "Waterfall.Api_StatusEventPayload.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.StreamErrorEventPayload", "rp": "Waterfall.Api_StreamErrorEventPayload.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Ai.VacanciesEventPayload", "rp": "Waterfall.Api_VacanciesEventPayload.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 170, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Common.ApiErrorResponse", "rp": "Waterfall.Api_ApiErrorResponse.html", "cl": 12, "ucl": 0, "cal": 12, "tl": 63, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
       { "name": "Waterfall.Api.Models.Common.ErrorPayload", "rp": "Waterfall.Api_ErrorPayload.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 63, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Models.Common.ValidationErrorDetail", "rp": "Waterfall.Api_ValidationErrorDetail.html", "cl": 2, "ucl": 1, "cal": 3, "tl": 63, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Options.JwtOptions", "rp": "Waterfall.Api_JwtOptions.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 32, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Services.AspNetPasswordHasher", "rp": "Waterfall.Api_AspNetPasswordHasher.html", "cl": 16, "ucl": 1, "cal": 17, "tl": 48, "cb": 7, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Services.AuthenticationService", "rp": "Waterfall.Api_AuthenticationService.html", "cl": 69, "ucl": 1, "cal": 70, "tl": 131, "cb": 13, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Services.JwtTokenService", "rp": "Waterfall.Api_JwtTokenService.html", "cl": 46, "ucl": 0, "cal": 46, "tl": 84, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Services.OpenApiGenerator", "rp": "Waterfall.Api_OpenApiGenerator.html", "cl": 0, "ucl": 22, "cal": 22, "tl": 38, "cb": 0, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Workers.IngestionOptions", "rp": "Waterfall.Api_IngestionOptions.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 112, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Api.Workers.JobParserService", "rp": "Waterfall.Api_JobParserService.html", "cl": 56, "ucl": 1, "cal": 57, "tl": 112, "cb": 13, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Models.Common.ValidationErrorDetail", "rp": "Waterfall.Api_ValidationErrorDetail.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 63, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Options.JwtOptions", "rp": "Waterfall.Api_JwtOptions.html", "cl": 0, "ucl": 4, "cal": 4, "tl": 32, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Options.SecurityOptions", "rp": "Waterfall.Api_SecurityOptions.html", "cl": 0, "ucl": 1, "cal": 1, "tl": 16, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.AesDataProtector", "rp": "Waterfall.Api_AesDataProtector.html", "cl": 0, "ucl": 37, "cal": 37, "tl": 88, "cb": 0, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.AuthenticationService", "rp": "Waterfall.Api_AuthenticationService.html", "cl": 77, "ucl": 67, "cal": 144, "tl": 279, "cb": 17, "tb": 50, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.EfSystemSettingsStore", "rp": "Waterfall.Api_EfSystemSettingsStore.html", "cl": 145, "ucl": 8, "cal": 153, "tl": 281, "cb": 68, "tb": 78, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.JwtTokenService", "rp": "Waterfall.Api_JwtTokenService.html", "cl": 0, "ucl": 39, "cal": 39, "tl": 84, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.OpenApiGenerator", "rp": "Waterfall.Api_OpenApiGenerator.html", "cl": 0, "ucl": 18, "cal": 18, "tl": 38, "cb": 0, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.PersonalDataEncryptionMigrationService", "rp": "Waterfall.Api_PersonalDataEncryptionMigrationService.html", "cl": 0, "ucl": 26, "cal": 26, "tl": 64, "cb": 0, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.SecurityService", "rp": "Waterfall.Api_SecurityService.html", "cl": 0, "ucl": 12, "cal": 12, "tl": 48, "cb": 0, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Services.SseEventWriter", "rp": "Waterfall.Api_SseEventWriter.html", "cl": 13, "ucl": 0, "cal": 13, "tl": 57, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.BotCheckPage", "rp": "Waterfall.Api_BotCheckPage.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 40, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.DjinniParser", "rp": "Waterfall.Api_DjinniParser.html", "cl": 125, "ucl": 1, "cal": 126, "tl": 251, "cb": 99, "tb": 102, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.DouParser", "rp": "Waterfall.Api_DouParser.html", "cl": 70, "ucl": 0, "cal": 70, "tl": 148, "cb": 35, "tb": 44, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.ExperienceFacet", "rp": "Waterfall.Api_ExperienceFacet.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 559, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.FilteredSiteParser", "rp": "Waterfall.Api_FilteredSiteParser.html", "cl": 8, "ucl": 0, "cal": 8, "tl": 851, "cb": 2, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.Html", "rp": "Waterfall.Api_Html.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 31, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.IngestionOptions", "rp": "Waterfall.Api_IngestionOptions.html", "cl": 9, "ucl": 0, "cal": 9, "tl": 308, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.IngestionOptionsValidator", "rp": "Waterfall.Api_IngestionOptionsValidator.html", "cl": 12, "ucl": 0, "cal": 12, "tl": 308, "cb": 14, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.JobParserService", "rp": "Waterfall.Api_JobParserService.html", "cl": 88, "ucl": 9, "cal": 97, "tl": 308, "cb": 36, "tb": 40, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.MultiSiteSearchStart", "rp": "Waterfall.Api_MultiSiteSearchStart.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 851, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.RobotaUaParser", "rp": "Waterfall.Api_RobotaUaParser.html", "cl": 186, "ucl": 2, "cal": 188, "tl": 380, "cb": 189, "tb": 202, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.RobotsTxt", "rp": "Waterfall.Api_RobotsTxt.html", "cl": 30, "ucl": 0, "cal": 30, "tl": 83, "cb": 31, "tb": 32, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.SiteCitySlugs", "rp": "Waterfall.Api_SiteCitySlugs.html", "cl": 41, "ucl": 1, "cal": 42, "tl": 83, "cb": 11, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.SiteCrawler", "rp": "Waterfall.Api_SiteCrawler.html", "cl": 201, "ucl": 8, "cal": 209, "tl": 559, "cb": 152, "tb": 166, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.SiteSearchLiveVacancySearch", "rp": "Waterfall.Api_SiteSearchLiveVacancySearch.html", "cl": 91, "ucl": 8, "cal": 99, "tl": 190, "cb": 37, "tb": 47, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.SiteSearchService", "rp": "Waterfall.Api_SiteSearchService.html", "cl": 382, "ucl": 35, "cal": 417, "tl": 851, "cb": 196, "tb": 217, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.SiteSearchStart", "rp": "Waterfall.Api_SiteSearchStart.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 851, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.VacancyExpirationService", "rp": "Waterfall.Api_VacancyExpirationService.html", "cl": 27, "ucl": 8, "cal": 35, "tl": 80, "cb": 7, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Api.Workers.WorkUaParser", "rp": "Waterfall.Api_WorkUaParser.html", "cl": 55, "ucl": 0, "cal": 55, "tl": 102, "cb": 41, "tb": 42, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
     ]},
   {
     "name": "waterfall.Client",
     "classes": [
-      { "name": "Waterfall.Client.ApiException", "rp": "waterfall.Client_ApiException.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 30, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Extensions.ServiceCollectionExtensions", "rp": "waterfall.Client_ServiceCollectionExtensions.html", "cl": 8, "ucl": 0, "cal": 8, "tl": 35, "cb": 1, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Models.Auth.AuthResponse", "rp": "waterfall.Client_AuthResponse.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 43, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Models.Auth.AuthSession", "rp": "waterfall.Client_AuthSession.html", "cl": 35, "ucl": 0, "cal": 35, "tl": 69, "cb": 18, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Models.Auth.LoginRequest", "rp": "waterfall.Client_LoginRequest.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 43, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Models.Auth.RegisterRequest", "rp": "waterfall.Client_RegisterRequest.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 43, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated", "rp": "waterfall.Client_Generated.html", "cl": 274, "ucl": 50, "cal": 324, "tl": 1004, "cb": 134, "tb": 182, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EF37CAAF0840445606A3E5F7B6D35CD70F7E26B7F217998DB90808E4B64929EC84__DouVacancyIdRegex_0", "rp": "waterfall.Client__RegexGenerator_g_F37CAAF08404456DB90808E4B64929EC84__DouVacancyIdRegex_0.html", "cl": 40, "ucl": 11, "cal": 51, "tl": 292, "cb": 16, "tb": 24, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EF37CAAF0840445606A3E5F7B6D35CD70F7E26B7F217998DB90808E4B64929EC84__HtmlTagRegex_2", "rp": "waterfall.Client__RegexGenerator_g_F37CAAF0840445617998DB90808E4B64929EC84__HtmlTagRegex_2.html", "cl": 35, "ucl": 6, "cal": 41, "tl": 690, "cb": 14, "tb": 22, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EF37CAAF0840445606A3E5F7B6D35CD70F7E26B7F217998DB90808E4B64929EC84__JsonLdRegex_1", "rp": "waterfall.Client__RegexGenerator_g_F37CAAF08404456217998DB90808E4B64929EC84__JsonLdRegex_1.html", "cl": 107, "ucl": 10, "cal": 117, "tl": 576, "cb": 67, "tb": 78, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EF37CAAF0840445606A3E5F7B6D35CD70F7E26B7F217998DB90808E4B64929EC84__MultiSpaceRegex_3", "rp": "waterfall.Client__RegexGenerator_g_F37CAAF0840445698DB90808E4B64929EC84__MultiSpaceRegex_3.html", "cl": 33, "ucl": 3, "cal": 36, "tl": 791, "cb": 13, "tb": 16, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EF37CAAF0840445606A3E5F7B6D35CD70F7E26B7F217998DB90808E4B64929EC84__OptionCode_4", "rp": "waterfall.Client__RegexGenerator_g_F37CAAF08404456F217998DB90808E4B64929EC84__OptionCode_4.html", "cl": 57, "ucl": 20, "cal": 77, "tl": 989, "cb": 24, "tb": 42, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.AiConsultantException", "rp": "waterfall.Client_AiConsultantException.html", "cl": 6, "ucl": 0, "cal": 6, "tl": 38, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ApiException", "rp": "waterfall.Client_ApiException.html", "cl": 6, "ucl": 0, "cal": 6, "tl": 34, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Collections.BulkObservableCollection\u003CT\u003E", "rp": "waterfall.Client_BulkObservableCollection_1.html", "cl": 8, "ucl": 0, "cal": 8, "tl": 26, "cb": 2, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Data.ClientDatabaseBootstrapper", "rp": "waterfall.Client_ClientDatabaseBootstrapper.html", "cl": 241, "ucl": 17, "cal": 258, "tl": 429, "cb": 96, "tb": 111, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Data.ClientWaterfallDbContext", "rp": "waterfall.Client_ClientWaterfallDbContext.html", "cl": 42, "ucl": 2, "cal": 44, "tl": 103, "cb": 14, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Entities.ClientGeoLocationCacheDB", "rp": "waterfall.Client_ClientGeoLocationCacheDB.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 22, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Entities.ClientSavedVacancyDB", "rp": "waterfall.Client_ClientSavedVacancyDB.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 35, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Entities.ClientSyncStateDB", "rp": "waterfall.Client_ClientSyncStateDB.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 20, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Entities.ClientVacancyDB", "rp": "waterfall.Client_ClientVacancyDB.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Extensions.ServiceCollectionExtensions", "rp": "waterfall.Client_ServiceCollectionExtensions.html", "cl": 9, "ucl": 0, "cal": 9, "tl": 47, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Helpers.MapHtmlHelper", "rp": "waterfall.Client_MapHtmlHelper.html", "cl": 146, "ucl": 0, "cal": 146, "tl": 172, "cb": 1, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Interfaces.IApiEndpointStore", "rp": "waterfall.Client_IApiEndpointStore.html", "cl": 1, "ucl": 1, "cal": 2, "tl": 49, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Interfaces.IDistanceCalculatorService", "rp": "waterfall.Client_IDistanceCalculatorService.html", "cl": 0, "ucl": 1, "cal": 1, "tl": 26, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Interfaces.ILocalAiConfigStore", "rp": "waterfall.Client_ILocalAiConfigStore.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 54, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Interfaces.INavigationService", "rp": "waterfall.Client_INavigationService.html", "cl": 0, "ucl": 2, "cal": 2, "tl": 30, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Interfaces.LocalSavedVacancyEntry", "rp": "waterfall.Client_LocalSavedVacancyEntry.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 72, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Interfaces.LocalSaveResult", "rp": "waterfall.Client_LocalSaveResult.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 72, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Interfaces.SavedFavoritesSyncResult", "rp": "waterfall.Client_SavedFavoritesSyncResult.html", "cl": 8, "ucl": 1, "cal": 9, "tl": 28, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiAnalyzeRequest", "rp": "waterfall.Client_AiAnalyzeRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiAppliedFilter", "rp": "waterfall.Client_AiAppliedFilter.html", "cl": 8, "ucl": 0, "cal": 8, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiDeltaEvent", "rp": "waterfall.Client_AiDeltaEvent.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiDoneEvent", "rp": "waterfall.Client_AiDoneEvent.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiErrorEvent", "rp": "waterfall.Client_AiErrorEvent.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiMessageRequest", "rp": "waterfall.Client_AiMessageRequest.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiMetaEvent", "rp": "waterfall.Client_AiMetaEvent.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiRelevanceEvent", "rp": "waterfall.Client_AiRelevanceEvent.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiRelevanceItem", "rp": "waterfall.Client_AiRelevanceItem.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.AiVacanciesEvent", "rp": "waterfall.Client_AiVacanciesEvent.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 157, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiChatMessage", "rp": "waterfall.Client_OpenAiChatMessage.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiChatRequest", "rp": "waterfall.Client_OpenAiChatRequest.html", "cl": 8, "ucl": 0, "cal": 8, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiErrorDetail", "rp": "waterfall.Client_OpenAiErrorDetail.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiErrorEnvelope", "rp": "waterfall.Client_OpenAiErrorEnvelope.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiStreamChoice", "rp": "waterfall.Client_OpenAiStreamChoice.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiStreamChunk", "rp": "waterfall.Client_OpenAiStreamChunk.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiStreamDelta", "rp": "waterfall.Client_OpenAiStreamDelta.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiStreamToolCallDelta", "rp": "waterfall.Client_OpenAiStreamToolCallDelta.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiStreamToolCallFunctionDelta", "rp": "waterfall.Client_OpenAiStreamToolCallFunctionDelta.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiToolCall", "rp": "waterfall.Client_OpenAiToolCall.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiToolCallFunction", "rp": "waterfall.Client_OpenAiToolCallFunction.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiToolDefinition", "rp": "waterfall.Client_OpenAiToolDefinition.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.OpenAiToolFunction", "rp": "waterfall.Client_OpenAiToolFunction.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Ai.SearchVacanciesToolArgs", "rp": "waterfall.Client_SearchVacanciesToolArgs.html", "cl": 9, "ucl": 0, "cal": 9, "tl": 192, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Analytics.CategoryShareDto", "rp": "waterfall.Client_CategoryShareDto.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 83, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Analytics.GradeSalaryDto", "rp": "waterfall.Client_GradeSalaryDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 83, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Analytics.MarketAnalyticsDto", "rp": "waterfall.Client_MarketAnalyticsDto.html", "cl": 17, "ucl": 0, "cal": 17, "tl": 83, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Analytics.PublicationPointDto", "rp": "waterfall.Client_PublicationPointDto.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 83, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Analytics.TechSalaryDto", "rp": "waterfall.Client_TechSalaryDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 83, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Auth.AuthResponse", "rp": "waterfall.Client_AuthResponse.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 56, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Auth.AuthSession", "rp": "waterfall.Client_AuthSession.html", "cl": 25, "ucl": 0, "cal": 25, "tl": 69, "cb": 18, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Auth.LoginRequest", "rp": "waterfall.Client_LoginRequest.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 56, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Auth.RefreshRequest", "rp": "waterfall.Client_RefreshRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 56, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Auth.RegisterRequest", "rp": "waterfall.Client_RegisterRequest.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 56, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
       { "name": "Waterfall.Client.Models.Common.ApiError", "rp": "waterfall.Client_ApiError.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 57, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
       { "name": "Waterfall.Client.Models.Common.ApiErrorResponse", "rp": "waterfall.Client_ApiErrorResponse.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 57, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
       { "name": "Waterfall.Client.Models.Common.ApiValidationError", "rp": "waterfall.Client_ApiValidationError.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 57, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Models.Common.PagedResult\u003CT\u003E", "rp": "waterfall.Client_PagedResult_1.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 18, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Models.SavedVacancies.SavedVacancyDto", "rp": "waterfall.Client_SavedVacancyDto.html", "cl": 4, "ucl": 1, "cal": 5, "tl": 21, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Common.PagedResult\u003CT\u003E", "rp": "waterfall.Client_PagedResult_1.html", "cl": 9, "ucl": 0, "cal": 9, "tl": 24, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Common.ServerHealthCheckResult", "rp": "waterfall.Client_ServerHealthCheckResult.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 8, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Filters.CatalogFilterState", "rp": "waterfall.Client_CatalogFilterState.html", "cl": 19, "ucl": 0, "cal": 19, "tl": 30, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Filters.DatabaseFilterState", "rp": "waterfall.Client_DatabaseFilterState.html", "cl": 28, "ucl": 0, "cal": 28, "tl": 38, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Geo.CoordinatesDto", "rp": "waterfall.Client_CoordinatesDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 12, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Geo.GeoSyncItemDto", "rp": "waterfall.Client_GeoSyncItemDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Geo.GeoSyncRequestDto", "rp": "waterfall.Client_GeoSyncRequestDto.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Geo.GeoSyncResponseDto", "rp": "waterfall.Client_GeoSyncResponseDto.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.ImportProgressResultDto", "rp": "waterfall.Client_ImportProgressResultDto.html", "cl": 4, "ucl": 3, "cal": 7, "tl": 44, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.RecordSearchRequest", "rp": "waterfall.Client_RecordSearchRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 11, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.RecordVacancyViewRequest", "rp": "waterfall.Client_RecordVacancyViewRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 11, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.SavedVacancyBackupDto", "rp": "waterfall.Client_SavedVacancyBackupDto.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 44, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.SearchQueryBackupDto", "rp": "waterfall.Client_SearchQueryBackupDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 44, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.StatCountDto", "rp": "waterfall.Client_StatCountDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 45, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.UserAddressDto", "rp": "waterfall.Client_UserAddressDto.html", "cl": 0, "ucl": 1, "cal": 1, "tl": 11, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.UserProgressBackupDto", "rp": "waterfall.Client_UserProgressBackupDto.html", "cl": 6, "ucl": 0, "cal": 6, "tl": 44, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.UserStatsDto", "rp": "waterfall.Client_UserStatsDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 45, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Profile.VacancyViewBackupDto", "rp": "waterfall.Client_VacancyViewBackupDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 44, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SavedVacancies.SavedVacancyDto", "rp": "waterfall.Client_SavedVacancyDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 21, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
       { "name": "Waterfall.Client.Models.SavedVacancies.SaveVacancyRequest", "rp": "waterfall.Client_SaveVacancyRequest.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 16, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Models.Vacancies.VacancyDto", "rp": "waterfall.Client_VacancyDto.html", "cl": 20, "ucl": 0, "cal": 20, "tl": 44, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Services.AuthHeaderHandler", "rp": "waterfall.Client_AuthHeaderHandler.html", "cl": 12, "ucl": 0, "cal": 12, "tl": 30, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Services.ClientJsonContext", "rp": "waterfall.Client_ClientJsonContext.html", "cl": 1858, "ucl": 394, "cal": 2252, "tl": 3274, "cb": 126, "tb": 204, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.Services.HttpGatewayService", "rp": "waterfall.Client_HttpGatewayService.html", "cl": 72, "ucl": 11, "cal": 83, "tl": 158, "cb": 13, "tb": 17, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.ViewModels.CatalogViewModel", "rp": "waterfall.Client_CatalogViewModel.html", "cl": 108, "ucl": 9, "cal": 117, "tl": 252, "cb": 42, "tb": 48, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.ViewModels.FavoritesViewModel", "rp": "waterfall.Client_FavoritesViewModel.html", "cl": 66, "ucl": 3, "cal": 69, "tl": 141, "cb": 17, "tb": 20, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.ViewModels.LoginViewModel", "rp": "waterfall.Client_LoginViewModel.html", "cl": 84, "ucl": 11, "cal": 95, "tl": 202, "cb": 36, "tb": 50, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.ViewModels.RoleOption", "rp": "waterfall.Client_RoleOption.html", "cl": 1, "ucl": 1, "cal": 2, "tl": 202, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.ViewModels.VacancyItemViewModel", "rp": "waterfall.Client_VacancyItemViewModel.html", "cl": 44, "ucl": 15, "cal": 59, "tl": 122, "cb": 12, "tb": 21, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Client.ViewModels.VacancySaveChangedMessage", "rp": "waterfall.Client_VacancySaveChangedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 9, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SavedVacancies.UpdateSavedNotesRequest", "rp": "waterfall.Client_UpdateSavedNotesRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 11, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SiteSearch.MultiSiteSearchRequest", "rp": "waterfall.Client_MultiSiteSearchRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 92, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SiteSearch.MultiSiteSearchStatusDto", "rp": "waterfall.Client_MultiSiteSearchStatusDto.html", "cl": 11, "ucl": 0, "cal": 11, "tl": 92, "cb": 5, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SiteSearch.SiteSearchFilterState", "rp": "waterfall.Client_SiteSearchFilterState.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 23, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SiteSearch.SiteSearchItemStatusDto", "rp": "waterfall.Client_SiteSearchItemStatusDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 92, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SiteSearch.SiteSearchRequest", "rp": "waterfall.Client_SiteSearchRequest.html", "cl": 12, "ucl": 0, "cal": 12, "tl": 92, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SiteSearch.SiteSearchStatusDto", "rp": "waterfall.Client_SiteSearchStatusDto.html", "cl": 10, "ucl": 0, "cal": 10, "tl": 92, "cb": 5, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SystemSettings.SystemSettingsDto", "rp": "waterfall.Client_SystemSettingsDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 40, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.SystemSettings.UpdateSystemSettingsRequest", "rp": "waterfall.Client_UpdateSystemSettingsRequest.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 40, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.LocalVacancyStats", "rp": "waterfall.Client_LocalVacancyStats.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 106, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.RecommendationsResultDto", "rp": "waterfall.Client_RecommendationsResultDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 20, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.VacancyDto", "rp": "waterfall.Client_VacancyDto.html", "cl": 25, "ucl": 0, "cal": 25, "tl": 54, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.VacancyQueryOptions", "rp": "waterfall.Client_VacancyQueryOptions.html", "cl": 14, "ucl": 0, "cal": 14, "tl": 106, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.VacancySyncItemDto", "rp": "waterfall.Client_VacancySyncItemDto.html", "cl": 23, "ucl": 0, "cal": 23, "tl": 106, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.VacancySyncRequestDto", "rp": "waterfall.Client_VacancySyncRequestDto.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 106, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.VacancySyncResponseDto", "rp": "waterfall.Client_VacancySyncResponseDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 106, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Models.Vacancies.VacancySyncResult", "rp": "waterfall.Client_VacancySyncResult.html", "cl": 13, "ucl": 0, "cal": 13, "tl": 106, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.ApiEndpointUrl", "rp": "waterfall.Client_ApiEndpointUrl.html", "cl": 30, "ucl": 2, "cal": 32, "tl": 88, "cb": 30, "tb": 32, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.AuthHeaderHandler", "rp": "waterfall.Client_AuthHeaderHandler.html", "cl": 10, "ucl": 0, "cal": 10, "tl": 39, "cb": 8, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.CatalogSiteFilterFields", "rp": "waterfall.Client_CatalogSiteFilterFields.html", "cl": 102, "ucl": 0, "cal": 102, "tl": 147, "cb": 14, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.ClientJsonContext", "rp": "waterfall.Client_ClientJsonContext.html", "cl": 9456, "ucl": 3165, "cal": 12621, "tl": 18592, "cb": 545, "tb": 966, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.DefaultUrlLauncher", "rp": "waterfall.Client_DefaultUrlLauncher.html", "cl": 0, "ucl": 5, "cal": 5, "tl": 23, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.DirectOpenAiConsultantService", "rp": "waterfall.Client_DirectOpenAiConsultantService.html", "cl": 491, "ucl": 23, "cal": 514, "tl": 965, "cb": 319, "tb": 361, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.EfLocalGeoCacheService", "rp": "waterfall.Client_EfLocalGeoCacheService.html", "cl": 152, "ucl": 10, "cal": 162, "tl": 211, "cb": 8, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.EfLocalSavedVacancyStore", "rp": "waterfall.Client_EfLocalSavedVacancyStore.html", "cl": 228, "ucl": 14, "cal": 242, "tl": 439, "cb": 96, "tb": 110, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.EfLocalStoreBase", "rp": "waterfall.Client_EfLocalStoreBase.html", "cl": 24, "ucl": 5, "cal": 29, "tl": 78, "cb": 8, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.EfLocalVacancyStore", "rp": "waterfall.Client_EfLocalVacancyStore.html", "cl": 399, "ucl": 9, "cal": 408, "tl": 521, "cb": 114, "tb": 142, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.FilterStateHelper", "rp": "waterfall.Client_FilterStateHelper.html", "cl": 25, "ucl": 0, "cal": 25, "tl": 92, "cb": 24, "tb": 26, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.GeoDistanceService", "rp": "waterfall.Client_GeoDistanceService.html", "cl": 303, "ucl": 86, "cal": 389, "tl": 922, "cb": 256, "tb": 370, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.HttpGatewayService", "rp": "waterfall.Client_HttpGatewayService.html", "cl": 283, "ucl": 65, "cal": 348, "tl": 730, "cb": 151, "tb": 173, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.InMemoryApiEndpointStore", "rp": "waterfall.Client_InMemoryApiEndpointStore.html", "cl": 38, "ucl": 1, "cal": 39, "tl": 108, "cb": 12, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.InMemoryLocalAiConfigStore", "rp": "waterfall.Client_InMemoryLocalAiConfigStore.html", "cl": 31, "ucl": 1, "cal": 32, "tl": 80, "cb": 18, "tb": 24, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.NullFilterStateStore", "rp": "waterfall.Client_NullFilterStateStore.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 23, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.OfflineSiteCollector", "rp": "waterfall.Client_OfflineSiteCollector.html", "cl": 169, "ucl": 20, "cal": 189, "tl": 487, "cb": 98, "tb": 160, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.PhotonAddressAutocompleteService", "rp": "waterfall.Client_PhotonAddressAutocompleteService.html", "cl": 79, "ucl": 4, "cal": 83, "tl": 192, "cb": 60, "tb": 66, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.SavedFavoritesSyncService", "rp": "waterfall.Client_SavedFavoritesSyncService.html", "cl": 113, "ucl": 12, "cal": 125, "tl": 275, "cb": 51, "tb": 56, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.SiteSearchFilterPersistence", "rp": "waterfall.Client_SiteSearchFilterPersistence.html", "cl": 59, "ucl": 3, "cal": 62, "tl": 174, "cb": 31, "tb": 34, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.VacancyFilterEngine", "rp": "waterfall.Client_VacancyFilterEngine.html", "cl": 155, "ucl": 9, "cal": 164, "tl": 345, "cb": 186, "tb": 196, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.Services.VacancySyncService", "rp": "waterfall.Client_VacancySyncService.html", "cl": 123, "ucl": 5, "cal": 128, "tl": 217, "cb": 33, "tb": 34, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.AIChatMessageViewModel", "rp": "waterfall.Client_AIChatMessageViewModel.html", "cl": 46, "ucl": 7, "cal": 53, "tl": 792, "cb": 19, "tb": 24, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.AIConsultantViewModel", "rp": "waterfall.Client_AIConsultantViewModel.html", "cl": 255, "ucl": 25, "cal": 280, "tl": 792, "cb": 173, "tb": 206, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.AnalyticsShareItem", "rp": "waterfall.Client_AnalyticsShareItem.html", "cl": 3, "ucl": 2, "cal": 5, "tl": 475, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.AnalyticsViewModel", "rp": "waterfall.Client_AnalyticsViewModel.html", "cl": 192, "ucl": 19, "cal": 211, "tl": 475, "cb": 82, "tb": 106, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.AnalyzeVacanciesRequestedMessage", "rp": "waterfall.Client_AnalyzeVacanciesRequestedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 1190, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.AnalyzeVacancyRequestedMessage", "rp": "waterfall.Client_AnalyzeVacancyRequestedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 12, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.CatalogViewModel", "rp": "waterfall.Client_CatalogViewModel.html", "cl": 1543, "ucl": 226, "cal": 1769, "tl": 3417, "cb": 493, "tb": 702, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.DatabaseViewModel", "rp": "waterfall.Client_DatabaseViewModel.html", "cl": 982, "ucl": 105, "cal": 1087, "tl": 2015, "cb": 416, "tb": 541, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.FavoritesSyncedMessage", "rp": "waterfall.Client_FavoritesSyncedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 14, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.FavoritesViewModel", "rp": "waterfall.Client_FavoritesViewModel.html", "cl": 158, "ucl": 17, "cal": 175, "tl": 345, "cb": 52, "tb": 62, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.GradeSalaryItem", "rp": "waterfall.Client_GradeSalaryItem.html", "cl": 3, "ucl": 3, "cal": 6, "tl": 475, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.LoginViewModel", "rp": "waterfall.Client_LoginViewModel.html", "cl": 354, "ucl": 69, "cal": 423, "tl": 901, "cb": 199, "tb": 230, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.PagedVacancyListViewModel", "rp": "waterfall.Client_PagedVacancyListViewModel.html", "cl": 94, "ucl": 6, "cal": 100, "tl": 219, "cb": 59, "tb": 62, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.PublicationPointItem", "rp": "waterfall.Client_PublicationPointItem.html", "cl": 2, "ucl": 1, "cal": 3, "tl": 475, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.RecommendationsViewModel", "rp": "waterfall.Client_RecommendationsViewModel.html", "cl": 120, "ucl": 13, "cal": 133, "tl": 270, "cb": 54, "tb": 70, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.RoleOption", "rp": "waterfall.Client_RoleOption.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 901, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.SelectableOption", "rp": "waterfall.Client_SelectableOption.html", "cl": 9, "ucl": 0, "cal": 9, "tl": 33, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.SystemSettingsViewModel", "rp": "waterfall.Client_SystemSettingsViewModel.html", "cl": 306, "ucl": 47, "cal": 353, "tl": 756, "cb": 93, "tb": 146, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.TechSalaryItem", "rp": "waterfall.Client_TechSalaryItem.html", "cl": 2, "ucl": 3, "cal": 5, "tl": 475, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.UserAddressChangedMessage", "rp": "waterfall.Client_UserAddressChangedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 7, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.UserAuthStateChangedMessage", "rp": "waterfall.Client_UserAuthStateChangedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 8, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.UserProgressImportedMessage", "rp": "waterfall.Client_UserProgressImportedMessage.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 15, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacanciesSyncedMessage", "rp": "waterfall.Client_VacanciesSyncedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 11, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacanciesUpdatedMessage", "rp": "waterfall.Client_VacanciesUpdatedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 11, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacancyItemViewModel", "rp": "waterfall.Client_VacancyItemViewModel.html", "cl": 413, "ucl": 70, "cal": 483, "tl": 1190, "cb": 259, "tb": 323, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacancyPager", "rp": "waterfall.Client_VacancyPager.html", "cl": 54, "ucl": 11, "cal": 65, "tl": 196, "cb": 21, "tb": 32, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacancySaveChangedMessage", "rp": "waterfall.Client_VacancySaveChangedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 14, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacancySelectionCoordinator", "rp": "waterfall.Client_VacancySelectionCoordinator.html", "cl": 64, "ucl": 8, "cal": 72, "tl": 157, "cb": 12, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacancySelectionState", "rp": "waterfall.Client_VacancySelectionState.html", "cl": 48, "ucl": 1, "cal": 49, "tl": 1190, "cb": 17, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Client.ViewModels.VacancyViewedMessage", "rp": "waterfall.Client_VacancyViewedMessage.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 10, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
     ]},
   {
     "name": "waterfall.Repository",
     "classes": [
-      { "name": "Waterfall.Repository.Data.WaterfallDbContext", "rp": "waterfall.Repository_WaterfallDbContext.html", "cl": 22, "ucl": 0, "cal": 22, "tl": 41, "cb": 10, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Data.WaterfallDbSeeder", "rp": "waterfall.Repository_WaterfallDbSeeder.html", "cl": 0, "ucl": 182, "cal": 182, "tl": 205, "cb": 0, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Entities.SavedVacancyDB", "rp": "waterfall.Repository_SavedVacancyDB.html", "cl": 6, "ucl": 0, "cal": 6, "tl": 28, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Entities.UserDB", "rp": "waterfall.Repository_UserDB.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 48, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Entities.VacancyDB", "rp": "waterfall.Repository_VacancyDB.html", "cl": 20, "ucl": 0, "cal": 20, "tl": 80, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Extensions.ServiceCollectionExtensions", "rp": "waterfall.Repository_ServiceCollectionExtensions.html", "cl": 0, "ucl": 20, "cal": 20, "tl": 51, "cb": 0, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Repositories.EfSavedVacancyRepository", "rp": "waterfall.Repository_EfSavedVacancyRepository.html", "cl": 76, "ucl": 3, "cal": 79, "tl": 127, "cb": 13, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Repositories.EfUserRepository", "rp": "waterfall.Repository_EfUserRepository.html", "cl": 17, "ucl": 0, "cal": 17, "tl": 41, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Repository.Repositories.EfVacancyRepository", "rp": "waterfall.Repository_EfVacancyRepository.html", "cl": 101, "ucl": 28, "cal": 129, "tl": 198, "cb": 43, "tb": 48, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated", "rp": "waterfall.Repository_Generated.html", "cl": 1869, "ucl": 712, "cal": 2581, "tl": 7737, "cb": 1421, "tb": 2180, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__AgeWordRegex_8", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3B2810757A7C7BA5FFC91E323__AgeWordRegex_8.html", "cl": 61, "ucl": 46, "cal": 107, "tl": 4846, "cb": 43, "tb": 102, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__CommasRegex_2", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3AB2810757A7C7BA5FFC91E323__CommasRegex_2.html", "cl": 37, "ucl": 6, "cal": 43, "tl": 1771, "cb": 19, "tb": 22, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__CompanyAgeAfterRegex_12", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37C7BA5FFC91E323__CompanyAgeAfterRegex_12.html", "cl": 72, "ucl": 93, "cal": 165, "tl": 6497, "cb": 79, "tb": 192, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__CompanyAgeBeforeRegex_11", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3C7BA5FFC91E323__CompanyAgeBeforeRegex_11.html", "cl": 95, "ucl": 89, "cal": 184, "tl": 6121, "cb": 93, "tb": 186, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__EmailRegex_4", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3EAB2810757A7C7BA5FFC91E323__EmailRegex_4.html", "cl": 68, "ucl": 5, "cal": 73, "tl": 2149, "cb": 31, "tb": 36, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__ExperienceRegex_6", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B310757A7C7BA5FFC91E323__ExperienceRegex_6.html", "cl": 323, "ucl": 63, "cal": 386, "tl": 4275, "cb": 215, "tb": 257, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__ExperienceWordRegex_7", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37A7C7BA5FFC91E323__ExperienceWordRegex_7.html", "cl": 101, "ucl": 41, "cal": 142, "tl": 4574, "cb": 104, "tb": 186, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__HouseNumbersRegex_13", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B357A7C7BA5FFC91E323__HouseNumbersRegex_13.html", "cl": 48, "ucl": 14, "cal": 62, "tl": 6662, "cb": 17, "tb": 30, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__ListItemStartRegex_10", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37A7C7BA5FFC91E323__ListItemStartRegex_10.html", "cl": 139, "ucl": 73, "cal": 212, "tl": 5620, "cb": 106, "tb": 154, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__NoExperienceRegex_5", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3757A7C7BA5FFC91E323__NoExperienceRegex_5.html", "cl": 334, "ucl": 103, "cal": 437, "tl": 3287, "cb": 335, "tb": 450, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__NoiseRegex_1", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3EAB2810757A7C7BA5FFC91E323__NoiseRegex_1.html", "cl": 59, "ucl": 76, "cal": 135, "tl": 1652, "cb": 24, "tb": 112, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__ParenthesesRegex_0", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B30757A7C7BA5FFC91E323__ParenthesesRegex_0.html", "cl": 34, "ucl": 5, "cal": 39, "tl": 1278, "cb": 13, "tb": 20, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__PhoneRegex_3", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3EAB2810757A7C7BA5FFC91E323__PhoneRegex_3.html", "cl": 67, "ucl": 2, "cal": 69, "tl": 1956, "cb": 38, "tb": 42, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__PunctuationRegex_15", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3757A7C7BA5FFC91E323__PunctuationRegex_15.html", "cl": 22, "ucl": 0, "cal": 22, "tl": 7365, "cb": 6, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__StreetPrefixesRegex_14", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3A7C7BA5FFC91E323__StreetPrefixesRegex_14.html", "cl": 234, "ucl": 62, "cal": 296, "tl": 7297, "cb": 198, "tb": 257, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__UpperBoundBeforeRegex_9", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37C7BA5FFC91E323__UpperBoundBeforeRegex_9.html", "cl": 63, "ucl": 15, "cal": 78, "tl": 5080, "cb": 49, "tb": 62, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__WhitespaceRegex_16", "rp": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B30757A7C7BA5FFC91E323__WhitespaceRegex_16.html", "cl": 33, "ucl": 3, "cal": 36, "tl": 7466, "cb": 13, "tb": 16, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Data.DesignTimeWaterfallDbContextFactory", "rp": "waterfall.Repository_DesignTimeWaterfallDbContextFactory.html", "cl": 0, "ucl": 11, "cal": 11, "tl": 33, "cb": 0, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Data.SqliteUnicodeLowerInterceptor", "rp": "waterfall.Repository_SqliteUnicodeLowerInterceptor.html", "cl": 15, "ucl": 0, "cal": 15, "tl": 62, "cb": 5, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Data.WaterfallDbContext", "rp": "waterfall.Repository_WaterfallDbContext.html", "cl": 82, "ucl": 2, "cal": 84, "tl": 167, "cb": 22, "tb": 22, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Data.WaterfallDbSeeder", "rp": "waterfall.Repository_WaterfallDbSeeder.html", "cl": 252, "ucl": 3, "cal": 255, "tl": 358, "cb": 36, "tb": 38, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Data.WaterfallMigrationsAssembly", "rp": "waterfall.Repository_WaterfallMigrationsAssembly.html", "cl": 6, "ucl": 0, "cal": 6, "tl": 36, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Data.WaterfallSqliteMigrationsSqlGenerator", "rp": "waterfall.Repository_WaterfallSqliteMigrationsSqlGenerator.html", "cl": 45, "ucl": 2, "cal": 47, "tl": 127, "cb": 14, "tb": 16, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.ChatMessageDB", "rp": "waterfall.Repository_ChatMessageDB.html", "cl": 6, "ucl": 1, "cal": 7, "tl": 73, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.ChatMessageVacancyDB", "rp": "waterfall.Repository_ChatMessageVacancyDB.html", "cl": 2, "ucl": 2, "cal": 4, "tl": 36, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.ChatSessionDB", "rp": "waterfall.Repository_ChatSessionDB.html", "cl": 6, "ucl": 1, "cal": 7, "tl": 56, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.GeoLocationCacheDB", "rp": "waterfall.Repository_GeoLocationCacheDB.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 29, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.SavedVacancyDB", "rp": "waterfall.Repository_SavedVacancyDB.html", "cl": 5, "ucl": 1, "cal": 6, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.SearchQueryDB", "rp": "waterfall.Repository_SearchQueryDB.html", "cl": 4, "ucl": 1, "cal": 5, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.SiteSearchCacheDB", "rp": "waterfall.Repository_SiteSearchCacheDB.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 28, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.SystemSettingDB", "rp": "waterfall.Repository_SystemSettingDB.html", "cl": 10, "ucl": 0, "cal": 10, "tl": 38, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.UserDB", "rp": "waterfall.Repository_UserDB.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 58, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.UserPersonalDataDB", "rp": "waterfall.Repository_UserPersonalDataDB.html", "cl": 4, "ucl": 1, "cal": 5, "tl": 30, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.UserSessionDB", "rp": "waterfall.Repository_UserSessionDB.html", "cl": 7, "ucl": 1, "cal": 8, "tl": 40, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.VacancyDB", "rp": "waterfall.Repository_VacancyDB.html", "cl": 23, "ucl": 0, "cal": 23, "tl": 96, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Entities.VacancyViewDB", "rp": "waterfall.Repository_VacancyViewDB.html", "cl": 5, "ucl": 1, "cal": 6, "tl": 35, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Extensions.ServiceCollectionExtensions", "rp": "waterfall.Repository_ServiceCollectionExtensions.html", "cl": 0, "ucl": 23, "cal": 23, "tl": 59, "cb": 0, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Helpers.GeoAddressHelper", "rp": "waterfall.Repository_GeoAddressHelper.html", "cl": 33, "ucl": 0, "cal": 33, "tl": 193, "cb": 18, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Helpers.SensitiveTextMasker", "rp": "waterfall.Repository_SensitiveTextMasker.html", "cl": 13, "ucl": 0, "cal": 13, "tl": 226, "cb": 10, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Helpers.UntrustedPromptText", "rp": "waterfall.Repository_UntrustedPromptText.html", "cl": 28, "ucl": 0, "cal": 28, "tl": 108, "cb": 22, "tb": 22, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Helpers.VacancyWordMatcher", "rp": "waterfall.Repository_VacancyWordMatcher.html", "cl": 42, "ucl": 8, "cal": 50, "tl": 152, "cb": 47, "tb": 54, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Interfaces.VacancySyncMergeResult", "rp": "waterfall.Repository_VacancySyncMergeResult.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 84, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "waterfall.Repository.Migrations.AddSystemSettings", "rp": "waterfall.Repository_AddSystemSettings.html", "cl": 586, "ucl": 3, "cal": 589, "tl": 658, "cb": 2, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "waterfall.Repository.Migrations.WaterfallDbContextModelSnapshot", "rp": "waterfall.Repository_WaterfallDbContextModelSnapshot.html", "cl": 546, "ucl": 0, "cal": 546, "tl": 589, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Normalization.VacancyCategoryMap", "rp": "waterfall.Repository_VacancyCategoryMap.html", "cl": 41, "ucl": 0, "cal": 41, "tl": 88, "cb": 16, "tb": 16, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Normalization.VacancyExperienceParser", "rp": "waterfall.Repository_VacancyExperienceParser.html", "cl": 63, "ucl": 3, "cal": 66, "tl": 1203, "cb": 46, "tb": 48, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Normalization.VacancyNormalizer", "rp": "waterfall.Repository_VacancyNormalizer.html", "cl": 27, "ucl": 0, "cal": 27, "tl": 83, "cb": 18, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfChatSessionRepository", "rp": "waterfall.Repository_EfChatSessionRepository.html", "cl": 87, "ucl": 0, "cal": 87, "tl": 176, "cb": 12, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfGeoLocationCacheRepository", "rp": "waterfall.Repository_EfGeoLocationCacheRepository.html", "cl": 93, "ucl": 16, "cal": 109, "tl": 1424, "cb": 34, "tb": 52, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfSavedVacancyRepository", "rp": "waterfall.Repository_EfSavedVacancyRepository.html", "cl": 72, "ucl": 0, "cal": 72, "tl": 153, "cb": 16, "tb": 16, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfSearchQueryRepository", "rp": "waterfall.Repository_EfSearchQueryRepository.html", "cl": 42, "ucl": 0, "cal": 42, "tl": 88, "cb": 6, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfUserRepository", "rp": "waterfall.Repository_EfUserRepository.html", "cl": 13, "ucl": 4, "cal": 17, "tl": 48, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfUserSessionRepository", "rp": "waterfall.Repository_EfUserSessionRepository.html", "cl": 24, "ucl": 0, "cal": 24, "tl": 58, "cb": 2, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfVacancyRepository", "rp": "waterfall.Repository_EfVacancyRepository.html", "cl": 201, "ucl": 49, "cal": 250, "tl": 520, "cb": 149, "tb": 180, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.EfVacancyViewRepository", "rp": "waterfall.Repository_EfVacancyViewRepository.html", "cl": 40, "ucl": 0, "cal": 40, "tl": 85, "cb": 8, "tb": 8, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.VacancyCandidateLookup", "rp": "waterfall.Repository_VacancyCandidateLookup.html", "cl": 51, "ucl": 1, "cal": 52, "tl": 295, "cb": 24, "tb": 26, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Repository.Repositories.VacancyMatchIndex\u003CT\u003E", "rp": "waterfall.Repository_VacancyMatchIndex_1.html", "cl": 68, "ucl": 0, "cal": 68, "tl": 295, "cb": 53, "tb": 60, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
     ]},
   {
     "name": "waterfall.Services",
     "classes": [
-      { "name": "Waterfall.Services.Exceptions.DuplicateEmailException", "rp": "waterfall.Services_DuplicateEmailException.html", "cl": 6, "ucl": 0, "cal": 6, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Exceptions.InvalidCredentialsException", "rp": "waterfall.Services_InvalidCredentialsException.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Extensions.ServiceCollectionExtensions", "rp": "waterfall.Services_ServiceCollectionExtensions.html", "cl": 0, "ucl": 8, "cal": 8, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Interfaces.IngestionResult", "rp": "waterfall.Services_IngestionResult.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 34, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Interfaces.RawVacancy", "rp": "waterfall.Services_RawVacancy.html", "cl": 12, "ucl": 0, "cal": 12, "tl": 34, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.Auth.AuthResponse", "rp": "waterfall.Services_AuthResponse.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 38, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated", "rp": "waterfall.Services_Generated.html", "cl": 116, "ucl": 24, "cal": 140, "tl": 519, "cb": 72, "tb": 102, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__ExperienceCode_0", "rp": "waterfall.Services__RegexGenerator_g_FA78DC272C6971BC6F77581210C3C74E1F2__ExperienceCode_0.html", "cl": 28, "ucl": 7, "cal": 35, "tl": 195, "cb": 18, "tb": 26, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__OptionName_2", "rp": "waterfall.Services__RegexGenerator_g_FA78DC272C697FD391BC6F77581210C3C74E1F2__OptionName_2.html", "cl": 29, "ucl": 6, "cal": 35, "tl": 411, "cb": 16, "tb": 24, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__OptionValue_3", "rp": "waterfall.Services__RegexGenerator_g_FA78DC272C697D391BC6F77581210C3C74E1F2__OptionValue_3.html", "cl": 28, "ucl": 7, "cal": 35, "tl": 519, "cb": 18, "tb": 26, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__PathCode_1", "rp": "waterfall.Services__RegexGenerator_g_FA78DC272C697DEFD391BC6F77581210C3C74E1F2__PathCode_1.html", "cl": 31, "ucl": 4, "cal": 35, "tl": 303, "cb": 20, "tb": 26, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.AIConsultantService", "rp": "waterfall.Services_AIConsultantService.html", "cl": 674, "ucl": 46, "cal": 720, "tl": 1547, "cb": 457, "tb": 585, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Analysis.PreferenceProfileBuilder", "rp": "waterfall.Services_PreferenceProfileBuilder.html", "cl": 114, "ucl": 4, "cal": 118, "tl": 271, "cb": 45, "tb": 52, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Analysis.RelevanceScorer", "rp": "waterfall.Services_RelevanceScorer.html", "cl": 83, "ucl": 11, "cal": 94, "tl": 256, "cb": 61, "tb": 81, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Analysis.VacancyTextTokenizer", "rp": "waterfall.Services_VacancyTextTokenizer.html", "cl": 69, "ucl": 0, "cal": 69, "tl": 164, "cb": 42, "tb": 42, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.AnalyticsService", "rp": "waterfall.Services_AnalyticsService.html", "cl": 221, "ucl": 7, "cal": 228, "tl": 412, "cb": 81, "tb": 98, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "waterfall.Services.Common.SalaryRange", "rp": "waterfall.Services_SalaryRange.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 42, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "waterfall.Services.Common.SalaryRangeParser", "rp": "waterfall.Services_SalaryRangeParser.html", "cl": 16, "ucl": 0, "cal": 16, "tl": 42, "cb": 18, "tb": 18, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Configuration.AiConsultantOptions", "rp": "waterfall.Services_AiConsultantOptions.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 54, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Configuration.VacancySyncOptions", "rp": "waterfall.Services_VacancySyncOptions.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 23, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Exceptions.AccountLockedException", "rp": "waterfall.Services_AccountLockedException.html", "cl": 0, "ucl": 4, "cal": 4, "tl": 47, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Exceptions.ChatSessionNotFoundException", "rp": "waterfall.Services_ChatSessionNotFoundException.html", "cl": 3, "ucl": 1, "cal": 4, "tl": 22, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Exceptions.DuplicateEmailException", "rp": "waterfall.Services_DuplicateEmailException.html", "cl": 0, "ucl": 4, "cal": 4, "tl": 47, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Exceptions.DuplicateSavedVacancyException", "rp": "waterfall.Services_DuplicateSavedVacancyException.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 26, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Exceptions.InvalidCredentialsException", "rp": "waterfall.Services_InvalidCredentialsException.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 47, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Exceptions.VacancyNotFoundException", "rp": "waterfall.Services_VacancyNotFoundException.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 21, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Extensions.LlmServiceCollectionExtensions", "rp": "waterfall.Services_LlmServiceCollectionExtensions.html", "cl": 9, "ucl": 0, "cal": 9, "tl": 39, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Extensions.ServiceCollectionExtensions", "rp": "waterfall.Services_ServiceCollectionExtensions.html", "cl": 0, "ucl": 15, "cal": 15, "tl": 46, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.GeoLocationService", "rp": "waterfall.Services_GeoLocationService.html", "cl": 142, "ucl": 7, "cal": 149, "tl": 305, "cb": 113, "tb": 128, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Interfaces.IngestionResult", "rp": "waterfall.Services_IngestionResult.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 62, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Interfaces.RawVacancy", "rp": "waterfall.Services_RawVacancy.html", "cl": 16, "ucl": 0, "cal": 16, "tl": 62, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.FallbackChatClient", "rp": "waterfall.Services_FallbackChatClient.html", "cl": 127, "ucl": 42, "cal": 169, "tl": 385, "cb": 54, "tb": 86, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.JsonSchemaPromptChatClient", "rp": "waterfall.Services_JsonSchemaPromptChatClient.html", "cl": 37, "ucl": 7, "cal": 44, "tl": 122, "cb": 29, "tb": 44, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmApiKeyResolver", "rp": "waterfall.Services_LlmApiKeyResolver.html", "cl": 4, "ucl": 1, "cal": 5, "tl": 27, "cb": 5, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmChainEntryOptions", "rp": "waterfall.Services_LlmChainEntryOptions.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 13, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmChatAttempt", "rp": "waterfall.Services_LlmChatAttempt.html", "cl": 11, "ucl": 0, "cal": 11, "tl": 35, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmClientFactory", "rp": "waterfall.Services_LlmClientFactory.html", "cl": 24, "ucl": 0, "cal": 24, "tl": 70, "cb": 6, "tb": 6, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmClientProvider", "rp": "waterfall.Services_LlmClientProvider.html", "cl": 54, "ucl": 6, "cal": 60, "tl": 139, "cb": 19, "tb": 22, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmConfigurationDiagnostics", "rp": "waterfall.Services_LlmConfigurationDiagnostics.html", "cl": 25, "ucl": 2, "cal": 27, "tl": 72, "cb": 17, "tb": 20, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmOptions", "rp": "waterfall.Services_LlmOptions.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 28, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmOptionsLookup", "rp": "waterfall.Services_LlmOptionsLookup.html", "cl": 16, "ucl": 7, "cal": 23, "tl": 60, "cb": 11, "tb": 14, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmOptionsValidator", "rp": "waterfall.Services_LlmOptionsValidator.html", "cl": 26, "ucl": 0, "cal": 26, "tl": 76, "cb": 28, "tb": 28, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmProviderKinds", "rp": "waterfall.Services_LlmProviderKinds.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 20, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmProviderOptions", "rp": "waterfall.Services_LlmProviderOptions.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 26, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmRoleOptions", "rp": "waterfall.Services_LlmRoleOptions.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 10, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Llm.LlmUnavailableException", "rp": "waterfall.Services_LlmUnavailableException.html", "cl": 13, "ucl": 1, "cal": 14, "tl": 45, "cb": 4, "tb": 5, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIAnalysisDelta", "rp": "waterfall.Services_AIAnalysisDelta.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 21, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIAnalysisRequest", "rp": "waterfall.Services_AIAnalysisRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 23, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIAnalysisTurn", "rp": "waterfall.Services_AIAnalysisTurn.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 24, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIConsultantCompleted", "rp": "waterfall.Services_AIConsultantCompleted.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 36, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIConsultantDelta", "rp": "waterfall.Services_AIConsultantDelta.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 36, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIConsultantMessageRequest", "rp": "waterfall.Services_AIConsultantMessageRequest.html", "cl": 4, "ucl": 3, "cal": 7, "tl": 40, "cb": 2, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIConsultantStatus", "rp": "waterfall.Services_AIConsultantStatus.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 36, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIConsultantTurn", "rp": "waterfall.Services_AIConsultantTurn.html", "cl": 12, "ucl": 0, "cal": 12, "tl": 71, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AIConsultantVacancies", "rp": "waterfall.Services_AIConsultantVacancies.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 36, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AppliedFilter", "rp": "waterfall.Services_AppliedFilter.html", "cl": 41, "ucl": 2, "cal": 43, "tl": 161, "cb": 33, "tb": 34, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.AppliedFilterJson", "rp": "waterfall.Services_AppliedFilterJson.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 161, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.FilterExtractionResult", "rp": "waterfall.Services_FilterExtractionResult.html", "cl": 14, "ucl": 0, "cal": 14, "tl": 97, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.LiveSearchPlan", "rp": "waterfall.Services_LiveSearchPlan.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 51, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.LiveSearchProgress", "rp": "waterfall.Services_LiveSearchProgress.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 51, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.PreferenceProfile", "rp": "waterfall.Services_PreferenceProfile.html", "cl": 37, "ucl": 3, "cal": 40, "tl": 128, "cb": 17, "tb": 25, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.RerankPick", "rp": "waterfall.Services_RerankPick.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 51, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.RerankResult", "rp": "waterfall.Services_RerankResult.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 51, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.SalaryPreference", "rp": "waterfall.Services_SalaryPreference.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 128, "cb": 1, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Ai.VacancyRelevance", "rp": "waterfall.Services_VacancyRelevance.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 19, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Analytics.CategoryShareDto", "rp": "waterfall.Services_CategoryShareDto.html", "cl": 4, "ucl": 0, "cal": 4, "tl": 79, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Analytics.GradeSalaryDto", "rp": "waterfall.Services_GradeSalaryDto.html", "cl": 4, "ucl": 3, "cal": 7, "tl": 79, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Analytics.MarketAnalyticsDto", "rp": "waterfall.Services_MarketAnalyticsDto.html", "cl": 17, "ucl": 0, "cal": 17, "tl": 79, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Analytics.PublicationPointDto", "rp": "waterfall.Services_PublicationPointDto.html", "cl": 2, "ucl": 2, "cal": 4, "tl": 79, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Analytics.TechSalaryDto", "rp": "waterfall.Services_TechSalaryDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 79, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Auth.AuthResponse", "rp": "waterfall.Services_AuthResponse.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 48, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
       { "name": "Waterfall.Services.Models.Auth.LoginRequest", "rp": "waterfall.Services_LoginRequest.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 26, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.Auth.RegisterRequest", "rp": "waterfall.Services_RegisterRequest.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 37, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.Common.PagedResult\u003CT\u003E", "rp": "waterfall.Services_PagedResult_1.html", "cl": 4, "ucl": 3, "cal": 7, "tl": 50, "cb": 0, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Auth.RefreshRequest", "rp": "waterfall.Services_RefreshRequest.html", "cl": 0, "ucl": 1, "cal": 1, "tl": 12, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Auth.RegisterRequest", "rp": "waterfall.Services_RegisterRequest.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 38, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Common.PagedResult\u003CT\u003E", "rp": "waterfall.Services_PagedResult_1.html", "cl": 6, "ucl": 3, "cal": 9, "tl": 60, "cb": 0, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Geo.CoordinatesDto", "rp": "waterfall.Services_CoordinatesDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 12, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Geo.GeoSyncItemDto", "rp": "waterfall.Services_GeoSyncItemDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Geo.GeoSyncRequestDto", "rp": "waterfall.Services_GeoSyncRequestDto.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Geo.GeoSyncResponseDto", "rp": "waterfall.Services_GeoSyncResponseDto.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 31, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.ImportProgressResultDto", "rp": "waterfall.Services_ImportProgressResultDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 52, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.RecordSearchRequest", "rp": "waterfall.Services_RecordSearchRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 19, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.RecordVacancyViewRequest", "rp": "waterfall.Services_RecordVacancyViewRequest.html", "cl": 1, "ucl": 5, "cal": 6, "tl": 30, "cb": 0, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.SavedVacancyBackupDto", "rp": "waterfall.Services_SavedVacancyBackupDto.html", "cl": 3, "ucl": 0, "cal": 3, "tl": 52, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.SearchQueryBackupDto", "rp": "waterfall.Services_SearchQueryBackupDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 52, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.StatCountDto", "rp": "waterfall.Services_StatCountDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 45, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.UserAddressDto", "rp": "waterfall.Services_UserAddressDto.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 14, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.UserProgressBackupDto", "rp": "waterfall.Services_UserProgressBackupDto.html", "cl": 6, "ucl": 0, "cal": 6, "tl": 52, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.UserStatsDto", "rp": "waterfall.Services_UserStatsDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 45, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Profile.VacancyViewBackupDto", "rp": "waterfall.Services_VacancyViewBackupDto.html", "cl": 2, "ucl": 0, "cal": 2, "tl": 52, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
       { "name": "Waterfall.Services.Models.SavedVacancies.SavedVacancyDto", "rp": "waterfall.Services_SavedVacancyDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 39, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.SavedVacancies.SaveVacancyRequest", "rp": "waterfall.Services_SaveVacancyRequest.html", "cl": 2, "ucl": 8, "cal": 10, "tl": 38, "cb": 0, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.Vacancies.CreateVacancyRequest", "rp": "waterfall.Services_CreateVacancyRequest.html", "cl": 14, "ucl": 20, "cal": 34, "tl": 146, "cb": 0, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.Vacancies.UpdateVacancyRequest", "rp": "waterfall.Services_UpdateVacancyRequest.html", "cl": 15, "ucl": 20, "cal": 35, "tl": 134, "cb": 0, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.Vacancies.VacancyDto", "rp": "waterfall.Services_VacancyDto.html", "cl": 20, "ucl": 0, "cal": 20, "tl": 125, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.Models.Vacancies.VacancyFilterParameters", "rp": "waterfall.Services_VacancyFilterParameters.html", "cl": 18, "ucl": 10, "cal": 28, "tl": 111, "cb": 3, "tb": 12, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.SavedVacancyService", "rp": "waterfall.Services_SavedVacancyService.html", "cl": 51, "ucl": 0, "cal": 51, "tl": 89, "cb": 8, "tb": 10, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.VacancyCacheService", "rp": "waterfall.Services_VacancyCacheService.html", "cl": 80, "ucl": 1, "cal": 81, "tl": 144, "cb": 27, "tb": 32, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.VacancyIngestionService", "rp": "waterfall.Services_VacancyIngestionService.html", "cl": 159, "ucl": 1, "cal": 160, "tl": 281, "cb": 91, "tb": 92, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
-      { "name": "Waterfall.Services.VacancyService", "rp": "waterfall.Services_VacancyService.html", "cl": 188, "ucl": 4, "cal": 192, "tl": 267, "cb": 57, "tb": 76, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.SavedVacancies.SaveVacancyRequest", "rp": "waterfall.Services_SaveVacancyRequest.html", "cl": 2, "ucl": 5, "cal": 7, "tl": 38, "cb": 0, "tb": 2, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.SavedVacancies.UpdateSavedNotesRequest", "rp": "waterfall.Services_UpdateSavedNotesRequest.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 19, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.SiteSearch.MultiSiteSearchRequest", "rp": "waterfall.Services_MultiSiteSearchRequest.html", "cl": 21, "ucl": 2, "cal": 23, "tl": 283, "cb": 18, "tb": 20, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.SiteSearch.MultiSiteSearchStatusDto", "rp": "waterfall.Services_MultiSiteSearchStatusDto.html", "cl": 9, "ucl": 0, "cal": 9, "tl": 283, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.SiteSearch.SiteSearchItemStatusDto", "rp": "waterfall.Services_SiteSearchItemStatusDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 283, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.SiteSearch.SiteSearchRequest", "rp": "waterfall.Services_SiteSearchRequest.html", "cl": 35, "ucl": 4, "cal": 39, "tl": 361, "cb": 46, "tb": 62, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.SiteSearch.SiteSearchStatusDto", "rp": "waterfall.Services_SiteSearchStatusDto.html", "cl": 8, "ucl": 0, "cal": 8, "tl": 283, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Vacancies.CategoryGroups", "rp": "waterfall.Services_CategoryGroups.html", "cl": 1, "ucl": 0, "cal": 1, "tl": 19, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Vacancies.RecommendationsResultDto", "rp": "waterfall.Services_RecommendationsResultDto.html", "cl": 5, "ucl": 0, "cal": 5, "tl": 24, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Vacancies.VacancyDto", "rp": "waterfall.Services_VacancyDto.html", "cl": 25, "ucl": 0, "cal": 25, "tl": 155, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Vacancies.VacancyFilterParameters", "rp": "waterfall.Services_VacancyFilterParameters.html", "cl": 43, "ucl": 5, "cal": 48, "tl": 191, "cb": 14, "tb": 20, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Vacancies.VacancySyncItemDto", "rp": "waterfall.Services_VacancySyncItemDto.html", "cl": 23, "ucl": 0, "cal": 23, "tl": 82, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Vacancies.VacancySyncRequestDto", "rp": "waterfall.Services_VacancySyncRequestDto.html", "cl": 2, "ucl": 1, "cal": 3, "tl": 82, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.Models.Vacancies.VacancySyncResponseDto", "rp": "waterfall.Services_VacancySyncResponseDto.html", "cl": 7, "ucl": 0, "cal": 7, "tl": 82, "cb": 0, "tb": 0, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.RecommendationService", "rp": "waterfall.Services_RecommendationService.html", "cl": 100, "ucl": 1, "cal": 101, "tl": 192, "cb": 28, "tb": 30, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.SavedVacancyService", "rp": "waterfall.Services_SavedVacancyService.html", "cl": 84, "ucl": 7, "cal": 91, "tl": 215, "cb": 40, "tb": 58, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.UserProfileService", "rp": "waterfall.Services_UserProfileService.html", "cl": 23, "ucl": 0, "cal": 23, "tl": 55, "cb": 4, "tb": 4, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.UserProgressService", "rp": "waterfall.Services_UserProgressService.html", "cl": 119, "ucl": 0, "cal": 119, "tl": 185, "cb": 43, "tb": 54, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.UserStatsService", "rp": "waterfall.Services_UserStatsService.html", "cl": 79, "ucl": 0, "cal": 79, "tl": 185, "cb": 34, "tb": 34, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.VacancyAnalysisService", "rp": "waterfall.Services_VacancyAnalysisService.html", "cl": 100, "ucl": 6, "cal": 106, "tl": 269, "cb": 35, "tb": 48, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.VacancyCacheService", "rp": "waterfall.Services_VacancyCacheService.html", "cl": 78, "ucl": 0, "cal": 78, "tl": 181, "cb": 69, "tb": 78, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.VacancyIngestionService", "rp": "waterfall.Services_VacancyIngestionService.html", "cl": 241, "ucl": 2, "cal": 243, "tl": 536, "cb": 185, "tb": 215, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
+      { "name": "Waterfall.Services.VacancyService", "rp": "waterfall.Services_VacancyService.html", "cl": 241, "ucl": 3, "cal": 244, "tl": 376, "cb": 95, "tb": 118, "cm": 0, "fcm": 0, "tm": 0, "lch": [], "bch": [], "mch": [], "mfch": [], "hc": [], "metrics": { } },
     ]},
 ];
 
@@ -382,97 +691,1285 @@ var riskHotspotMetrics = [
 
 var riskHotspots = [
   {
-    "assembly": "Waterfall.Api", "class": "Program", "reportPath": "Waterfall.Api_Program.html", "methodName": "\u003CMain\u003E$()", "methodShortName": "\u003CMain\u003E$()", "fileIndex": 0, "line": 20,
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 6191,
     "metrics": [
-      { "value": 506, "exceeded": true },
+      { "value": 8759, "exceeded": true },
+      { "value": 184, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__CompanyAgeAfterRegex_12", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37C7BA5FFC91E323__CompanyAgeAfterRegex_12.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 6191,
+    "metrics": [
+      { "value": 8759, "exceeded": true },
+      { "value": 184, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 5717,
+    "metrics": [
+      { "value": 5256, "exceeded": true },
+      { "value": 164, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__CompanyAgeBeforeRegex_11", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3C7BA5FFC91E323__CompanyAgeBeforeRegex_11.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 5717,
+    "metrics": [
+      { "value": 5256, "exceeded": true },
+      { "value": 164, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 2225,
+    "metrics": [
+      { "value": 4379, "exceeded": true },
+      { "value": 440, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__NoExperienceRegex_5", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3757A7C7BA5FFC91E323__NoExperienceRegex_5.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 2225,
+    "metrics": [
+      { "value": 4379, "exceeded": true },
+      { "value": 440, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 1366,
+    "metrics": [
+      { "value": 3455, "exceeded": true },
+      { "value": 96, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__NoiseRegex_1", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3EAB2810757A7C7BA5FFC91E323__NoiseRegex_1.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 1366,
+    "metrics": [
+      { "value": 3455, "exceeded": true },
+      { "value": 96, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.GeoDistanceService", "reportPath": "waterfall.Client_GeoDistanceService.html", "methodName": "LookupKnownLocation(System.String)", "methodShortName": "LookupKnownLocation(...)", "fileIndex": 0, "line": 650,
+    "metrics": [
+      { "value": 1892, "exceeded": true },
+      { "value": 160, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 4364,
+    "metrics": [
+      { "value": 1448, "exceeded": true },
+      { "value": 166, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__ExperienceWordRegex_7", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37A7C7BA5FFC91E323__ExperienceWordRegex_7.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 4364,
+    "metrics": [
+      { "value": 1448, "exceeded": true },
+      { "value": 166, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 4671,
+    "metrics": [
+      { "value": 1393, "exceeded": true },
+      { "value": 80, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__AgeWordRegex_8", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3B2810757A7C7BA5FFC91E323__AgeWordRegex_8.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 4671,
+    "metrics": [
+      { "value": 1393, "exceeded": true },
+      { "value": 80, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 5146,
+    "metrics": [
+      { "value": 1206, "exceeded": true },
+      { "value": 148, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__ListItemStartRegex_10", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37A7C7BA5FFC91E323__ListItemStartRegex_10.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 5146,
+    "metrics": [
+      { "value": 1206, "exceeded": true },
+      { "value": 148, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 6738,
+    "metrics": [
+      { "value": 1122, "exceeded": true },
+      { "value": 245, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__StreetPrefixesRegex_14", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3A7C7BA5FFC91E323__StreetPrefixesRegex_14.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 6738,
+    "metrics": [
+      { "value": 1122, "exceeded": true },
+      { "value": 245, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "MatchesLocalFilters(Waterfall.Client.Models.Vacancies.VacancyDto,System.Boolean)", "methodShortName": "MatchesLocalFilters(...)", "fileIndex": 1, "line": 3062,
+    "metrics": [
+      { "value": 937, "exceeded": true },
+      { "value": 80, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 3365,
+    "metrics": [
+      { "value": 572, "exceeded": true },
+      { "value": 245, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__ExperienceRegex_6", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B310757A7C7BA5FFC91E323__ExperienceRegex_6.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 3365,
+    "metrics": [
+      { "value": 572, "exceeded": true },
+      { "value": 245, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.GeoDistanceService", "reportPath": "waterfall.Client_GeoDistanceService.html", "methodName": "ResolveCoordinatesAsync()", "methodShortName": "ResolveCoordinatesAsync()", "fileIndex": 0, "line": 168,
+    "metrics": [
+      { "value": 438, "exceeded": true },
+      { "value": 96, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "ClearKey(Waterfall.Services.Models.Ai.AppliedFilter,System.String)", "methodShortName": "ClearKey(...)", "fileIndex": 0, "line": 518,
+    "metrics": [
+      { "value": 358, "exceeded": true },
+      { "value": 44, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Extensions.ServiceCollectionExtensions", "reportPath": "Waterfall.Api_ServiceCollectionExtensions.html", "methodName": "AddWaterfallAuth(Microsoft.Extensions.DependencyInjection.IServiceCollection,Microsoft.Extensions.Configuration.IConfiguration,System.Boolean)", "methodShortName": "AddWaterfallAuth(...)", "fileIndex": 0, "line": 33,
+    "metrics": [
+      { "value": 342, "exceeded": true },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.SystemSettingsViewModel", "reportPath": "waterfall.Client_SystemSettingsViewModel.html", "methodName": "ExtractShortInterval(System.String)", "methodShortName": "ExtractShortInterval(...)", "fileIndex": 0, "line": 743,
+    "metrics": [
+      { "value": 297, "exceeded": true },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Repositories.EfVacancyRepository", "reportPath": "waterfall.Repository_EfVacancyRepository.html", "methodName": "MergeIntoExisting(Waterfall.Repository.Entities.VacancyDB,Waterfall.Repository.Entities.VacancyDB)", "methodShortName": "MergeIntoExisting(...)", "fileIndex": 0, "line": 388,
+    "metrics": [
+      { "value": 295, "exceeded": true },
+      { "value": 80, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.ClientJsonContext", "reportPath": "waterfall.Client_ClientJsonContext.html", "methodName": "System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver.GetTypeInfo(System.Type,System.Text.Json.JsonSerializerOptions)", "methodShortName": "System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver.GetTypeInfo(...)", "fileIndex": 27, "line": 22,
+    "metrics": [
+      { "value": 239, "exceeded": true },
+      { "value": 230, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.VacancyItemViewModel", "reportPath": "waterfall.Client_VacancyItemViewModel.html", "methodName": "RefreshDistanceAsync()", "methodShortName": "RefreshDistanceAsync()", "fileIndex": 0, "line": 303,
+    "metrics": [
+      { "value": 145, "exceeded": true },
+      { "value": 44, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": "MatchesExperience(Waterfall.Client.Models.Vacancies.VacancyDto,System.String)", "methodShortName": "MatchesExperience(...)", "fileIndex": 0, "line": 1788,
+    "metrics": [
+      { "value": 119, "exceeded": true },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.AesDataProtector", "reportPath": "Waterfall.Api_AesDataProtector.html", "methodName": "Unprotect(System.String)", "methodShortName": "Unprotect(...)", "fileIndex": 0, "line": 54,
+    "metrics": [
+      { "value": 110, "exceeded": true },
+      { "value": 10, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.ClientJsonContext", "reportPath": "waterfall.Client_ClientJsonContext.html", "methodName": "OpenAiChatMessageSerializeHandler(System.Text.Json.Utf8JsonWriter,Waterfall.Client.Models.Ai.OpenAiChatMessage)", "methodShortName": "OpenAiChatMessageSerializeHandler(...)", "fileIndex": 71, "line": 160,
+    "metrics": [
+      { "value": 110, "exceeded": true },
+      { "value": 10, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.ClientJsonContext", "reportPath": "waterfall.Client_ClientJsonContext.html", "methodName": "OpenAiChatRequestSerializeHandler(System.Text.Json.Utf8JsonWriter,Waterfall.Client.Models.Ai.OpenAiChatRequest)", "methodShortName": "OpenAiChatRequestSerializeHandler(...)", "fileIndex": 72, "line": 222,
+    "metrics": [
+      { "value": 110, "exceeded": true },
+      { "value": 10, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Data.DesignTimeWaterfallDbContextFactory", "reportPath": "waterfall.Repository_DesignTimeWaterfallDbContextFactory.html", "methodName": "CreateDbContext(System.String[])", "methodShortName": "CreateDbContext(...)", "fileIndex": 0, "line": 13,
+    "metrics": [
+      { "value": 110, "exceeded": true },
+      { "value": 10, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 4922,
+    "metrics": [
+      { "value": 107, "exceeded": true },
+      { "value": 52, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__UpperBoundBeforeRegex_9", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B37C7BA5FFC91E323__UpperBoundBeforeRegex_9.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 4922,
+    "metrics": [
+      { "value": 107, "exceeded": true },
+      { "value": 52, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Models.SiteSearch.SiteSearchRequest", "reportPath": "waterfall.Services_SiteSearchRequest.html", "methodName": "Validate()", "methodShortName": "Validate()", "fileIndex": 0, "line": 87,
+    "metrics": [
+      { "value": 102, "exceeded": true },
+      { "value": 64, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.SavedVacancyService", "reportPath": "waterfall.Services_SavedVacancyService.html", "methodName": "IsProviderDuplicateKey(System.Exception)", "methodShortName": "IsProviderDuplicateKey(...)", "fileIndex": 0, "line": 184,
+    "metrics": [
+      { "value": 99, "exceeded": true },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "DescribeFilterKey(System.String)", "methodShortName": "DescribeFilterKey(...)", "fileIndex": 0, "line": 1461,
+    "metrics": [
+      { "value": 92, "exceeded": true },
       { "value": 22, "exceeded": true },
     ]},
   {
-    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Extensions.ServiceCollectionExtensions", "reportPath": "Waterfall.Api_ServiceCollectionExtensions.html", "methodName": "AddWaterfallAuth(Microsoft.Extensions.DependencyInjection.IServiceCollection,Microsoft.Extensions.Configuration.IConfiguration,System.Boolean)", "methodShortName": "AddWaterfallAuth(...)", "fileIndex": 0, "line": 32,
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.DirectOpenAiConsultantService", "reportPath": "waterfall.Client_DirectOpenAiConsultantService.html", "methodName": "StreamSinglePassAsync()", "methodShortName": "StreamSinglePassAsync()", "fileIndex": 0, "line": 374,
     "metrics": [
-      { "value": 156, "exceeded": true },
-      { "value": 12, "exceeded": false },
+      { "value": 78, "exceeded": true },
+      { "value": 78, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Services", "class": "Waterfall.Services.Models.Vacancies.CreateVacancyRequest", "reportPath": "waterfall.Services_CreateVacancyRequest.html", "methodName": "Validate()", "methodShortName": "Validate()", "fileIndex": 0, "line": 122,
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": "MatchesAllFilters(Waterfall.Client.Models.Vacancies.VacancyDto,Waterfall.Client.ViewModels.DatabaseViewModel/FilterSnapshot)", "methodShortName": "MatchesAllFilters(...)", "fileIndex": 0, "line": 1643,
     "metrics": [
-      { "value": 156, "exceeded": true },
-      { "value": 12, "exceeded": false },
+      { "value": 74, "exceeded": true },
+      { "value": 73, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Services", "class": "Waterfall.Services.Models.Vacancies.UpdateVacancyRequest", "reportPath": "waterfall.Services_UpdateVacancyRequest.html", "methodName": "Validate()", "methodShortName": "Validate()", "fileIndex": 0, "line": 111,
-    "metrics": [
-      { "value": 156, "exceeded": true },
-      { "value": 12, "exceeded": false },
-    ]},
-  {
-    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Data.WaterfallDbSeeder", "reportPath": "waterfall.Repository_WaterfallDbSeeder.html", "methodName": "SeedAsync()", "methodShortName": "SeedAsync()", "fileIndex": 0, "line": 15,
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.AuthenticationService", "reportPath": "Waterfall.Api_AuthenticationService.html", "methodName": "RefreshAsync()", "methodShortName": "RefreshAsync()", "fileIndex": 0, "line": 182,
     "metrics": [
       { "value": 72, "exceeded": true },
       { "value": 8, "exceeded": false },
     ]},
   {
-    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Extensions.ServiceCollectionExtensions", "reportPath": "waterfall.Repository_ServiceCollectionExtensions.html", "methodName": "AddWaterfallRepositories(Microsoft.Extensions.DependencyInjection.IServiceCollection,Microsoft.Extensions.Configuration.IConfiguration)", "methodShortName": "AddWaterfallRepositories(...)", "fileIndex": 0, "line": 28,
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.PersonalDataEncryptionMigrationService", "reportPath": "Waterfall.Api_PersonalDataEncryptionMigrationService.html", "methodName": "StartAsync()", "methodShortName": "StartAsync()", "fileIndex": 0, "line": 22,
     "metrics": [
       { "value": 72, "exceeded": true },
       { "value": 8, "exceeded": false },
     ]},
   {
-    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.ClientJsonContext", "reportPath": "waterfall.Client_ClientJsonContext.html", "methodName": "System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver.GetTypeInfo(System.Type,System.Text.Json.JsonSerializerOptions)", "methodShortName": "System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver.GetTypeInfo(...)", "fileIndex": 8, "line": 21,
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.SecurityService", "reportPath": "Waterfall.Api_SecurityService.html", "methodName": "VerifyPassword(System.String,System.String)", "methodShortName": "VerifyPassword(...)", "fileIndex": 0, "line": 35,
     "metrics": [
-      { "value": 50, "exceeded": true },
-      { "value": 50, "exceeded": true },
+      { "value": 72, "exceeded": true },
+      { "value": 8, "exceeded": false },
     ]},
   {
-    "assembly": "Waterfall.Api", "class": "Program", "reportPath": "Waterfall.Api_Program.html", "methodName": "ToFieldName()", "methodShortName": "ToFieldName()", "fileIndex": 0, "line": 236,
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "get_ActivePlatformTitle()", "methodShortName": "get_ActivePlatformTitle()", "fileIndex": 1, "line": 695,
+    "metrics": [
+      { "value": 72, "exceeded": true },
+      { "value": 8, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "get_ActivePlatformSubtitle()", "methodShortName": "get_ActivePlatformSubtitle()", "fileIndex": 1, "line": 704,
+    "metrics": [
+      { "value": 72, "exceeded": true },
+      { "value": 8, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Extensions.ServiceCollectionExtensions", "reportPath": "waterfall.Repository_ServiceCollectionExtensions.html", "methodName": "AddWaterfallRepositories(Microsoft.Extensions.DependencyInjection.IServiceCollection,Microsoft.Extensions.Configuration.IConfiguration)", "methodShortName": "AddWaterfallRepositories(...)", "fileIndex": 0, "line": 32,
+    "metrics": [
+      { "value": 72, "exceeded": true },
+      { "value": 8, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyIngestionService", "reportPath": "waterfall.Services_VacancyIngestionService.html", "methodName": "SubtractTimeAgo(System.DateTimeOffset,System.Text.RegularExpressions.Match)", "methodShortName": "SubtractTimeAgo(...)", "fileIndex": 0, "line": 430,
+    "metrics": [
+      { "value": 70, "exceeded": true },
+      { "value": 43, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.VacancyFilterEngine", "reportPath": "waterfall.Client_VacancyFilterEngine.html", "methodName": "SortVacancies(System.Collections.Generic.IEnumerable\u00601\u003CWaterfall.Client.Models.Vacancies.VacancyDto\u003E,System.String,System.Func\u00602\u003CWaterfall.Client.Models.Vacancies.VacancyDto,System.Nullable\u00601\u003CSystem.Double\u003E\u003E)", "methodShortName": "SortVacancies(...)", "fileIndex": 0, "line": 139,
+    "metrics": [
+      { "value": 64, "exceeded": true },
+      { "value": 64, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Llm.JsonSchemaPromptChatClient", "reportPath": "waterfall.Services_JsonSchemaPromptChatClient.html", "methodName": "DescribeShape(System.Text.Json.JsonElement)", "methodShortName": "DescribeShape(...)", "fileIndex": 0, "line": 61,
+    "metrics": [
+      { "value": 63, "exceeded": true },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Client_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 388,
+    "metrics": [
+      { "value": 61, "exceeded": true },
+      { "value": 58, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EF37CAAF0840445606A3E5F7B6D35CD70F7E26B7F217998DB90808E4B64929EC84__JsonLdRegex_1", "reportPath": "waterfall.Client__RegexGenerator_g_F37CAAF08404456217998DB90808E4B64929EC84__JsonLdRegex_1.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 388,
+    "metrics": [
+      { "value": 61, "exceeded": true },
+      { "value": 58, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": ".ctor(Waterfall.Client.Interfaces.IHttpGatewayService,CommunityToolkit.Mvvm.Messaging.IMessenger,System.TimeProvider,Waterfall.Client.Interfaces.IUrlLauncher,Waterfall.Client.Interfaces.IDistanceCalculatorService,Waterfall.Client.Interfaces.ILocalVacancyStore,Waterfall.Client.Interfaces.IVacancySyncService,Waterfall.Client.Interfaces.IFileDialogService,Waterfall.Client.Interfaces.IAuthTokenStore,Waterfall.Client.Interfaces.IFilterStateStore,Waterfall.Client.Interfaces.ILocalSavedVacancyStore,Waterfall.Client.Interfaces.ISavedFavoritesSyncService)", "methodShortName": ".ctor(...)", "fileIndex": 0, "line": 45,
+    "metrics": [
+      { "value": 56, "exceeded": true },
+      { "value": 56, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": "LoadDatabaseAsync()", "methodShortName": "LoadDatabaseAsync()", "fileIndex": 0, "line": 795,
+    "metrics": [
+      { "value": 56, "exceeded": true },
+      { "value": 48, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Repositories.EfVacancyRepository", "reportPath": "waterfall.Repository_EfVacancyRepository.html", "methodName": "GetAllAsync()", "methodShortName": "GetAllAsync()", "fileIndex": 0, "line": 47,
+    "metrics": [
+      { "value": 56, "exceeded": true },
+      { "value": 54, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.UserProgressService", "reportPath": "waterfall.Services_UserProgressService.html", "methodName": "ImportAsync()", "methodShortName": "ImportAsync()", "fileIndex": 0, "line": 82,
+    "metrics": [
+      { "value": 54, "exceeded": true },
+      { "value": 54, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Llm.FallbackChatClient", "reportPath": "waterfall.Services_FallbackChatClient.html", "methodName": "GetStreamingResponseAsync()", "methodShortName": "GetStreamingResponseAsync()", "fileIndex": 0, "line": 144,
+    "metrics": [
+      { "value": 53, "exceeded": true },
+      { "value": 34, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.AIConsultantViewModel", "reportPath": "waterfall.Client_AIConsultantViewModel.html", "methodName": "SendMessageAsync()", "methodShortName": "SendMessageAsync()", "fileIndex": 0, "line": 334,
+    "metrics": [
+      { "value": 50, "exceeded": true },
+      { "value": 48, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Analysis.RelevanceScorer", "reportPath": "waterfall.Services_RelevanceScorer.html", "methodName": "SalaryFit(Waterfall.Services.Models.Ai.SalaryPreference,Waterfall.Services.Models.Vacancies.VacancyDto)", "methodShortName": "SalaryFit(...)", "fileIndex": 0, "line": 198,
+    "metrics": [
+      { "value": 50, "exceeded": true },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.DirectOpenAiConsultantService", "reportPath": "waterfall.Client_DirectOpenAiConsultantService.html", "methodName": "RunLocalSearchAsync()", "methodShortName": "RunLocalSearchAsync()", "fileIndex": 0, "line": 594,
+    "metrics": [
+      { "value": 47, "exceeded": true },
+      { "value": 46, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.LoginViewModel", "reportPath": "waterfall.Client_LoginViewModel.html", "methodName": "TriggerAutocompleteDebouncedAsync()", "methodShortName": "TriggerAutocompleteDebouncedAsync()", "fileIndex": 0, "line": 248,
+    "metrics": [
+      { "value": 47, "exceeded": true },
+      { "value": 12, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.AIConsultantViewModel", "reportPath": "waterfall.Client_AIConsultantViewModel.html", "methodName": "AnalyzeCoreAsync()", "methodShortName": "AnalyzeCoreAsync()", "fileIndex": 0, "line": 457,
+    "metrics": [
+      { "value": 46, "exceeded": true },
+      { "value": 44, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyService", "reportPath": "waterfall.Services_VacancyService.html", "methodName": "MapFromSyncItem(Waterfall.Services.Models.Vacancies.VacancySyncItemDto,System.DateTimeOffset)", "methodShortName": "MapFromSyncItem(...)", "fileIndex": 0, "line": 297,
+    "metrics": [
+      { "value": 46, "exceeded": true },
+      { "value": 46, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.AuthenticationService", "reportPath": "Waterfall.Api_AuthenticationService.html", "methodName": "LoginAsync()", "methodShortName": "LoginAsync()", "fileIndex": 0, "line": 97,
+    "metrics": [
+      { "value": 44, "exceeded": true },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Client_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 886,
+    "metrics": [
+      { "value": 44, "exceeded": true },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EF37CAAF0840445606A3E5F7B6D35CD70F7E26B7F217998DB90808E4B64929EC84__OptionCode_4", "reportPath": "waterfall.Client__RegexGenerator_g_F37CAAF08404456F217998DB90808E4B64929EC84__OptionCode_4.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 886,
+    "metrics": [
+      { "value": 44, "exceeded": true },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.DirectOpenAiConsultantService", "reportPath": "waterfall.Client_DirectOpenAiConsultantService.html", "methodName": "FilterAndRank(System.Collections.Generic.IReadOnlyList\u00601\u003CWaterfall.Client.Models.Vacancies.VacancyDto\u003E,System.String,System.Collections.Generic.List\u00601\u003CSystem.String\u003E,System.Nullable\u00601\u003CWaterfall.Repository.Entities.WorkFormat\u003E,System.Nullable\u00601\u003CSystem.Decimal\u003E,System.Nullable\u00601\u003CSystem.Decimal\u003E,System.String,System.Nullable\u00601\u003CSystem.Int32\u003E,System.String,System.Int32)", "methodShortName": "FilterAndRank(...)", "fileIndex": 0, "line": 691,
+    "metrics": [
+      { "value": 44, "exceeded": true },
+      { "value": 44, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalVacancyStore", "reportPath": "waterfall.Client_EfLocalVacancyStore.html", "methodName": "ApplyDtoToEntity(Waterfall.Client.Entities.ClientVacancyDB,Waterfall.Client.Models.Vacancies.VacancyDto,System.Boolean,System.DateTimeOffset)", "methodShortName": "ApplyDtoToEntity(...)", "fileIndex": 0, "line": 378,
+    "metrics": [
+      { "value": 44, "exceeded": true },
+      { "value": 44, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": "get_HasActiveFilters()", "methodShortName": "get_HasActiveFilters()", "fileIndex": 0, "line": 493,
+    "metrics": [
+      { "value": 44, "exceeded": true },
+      { "value": 44, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.GeoLocationService", "reportPath": "waterfall.Services_GeoLocationService.html", "methodName": "TryPhotonGeocodeAsync()", "methodShortName": "TryPhotonGeocodeAsync()", "fileIndex": 0, "line": 118,
+    "metrics": [
+      { "value": 44, "exceeded": true },
+      { "value": 44, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "HasCriteria(Waterfall.Services.Models.Ai.AppliedFilter,System.String)", "methodShortName": "HasCriteria(...)", "fileIndex": 0, "line": 1263,
+    "metrics": [
+      { "value": 43, "exceeded": true },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.AuthenticationService", "reportPath": "Waterfall.Api_AuthenticationService.html", "methodName": "LockoutDelay(System.Int32)", "methodShortName": "LockoutDelay(...)", "fileIndex": 0, "line": 164,
     "metrics": [
       { "value": 42, "exceeded": true },
       { "value": 6, "exceeded": false },
     ]},
   {
-    "assembly": "waterfall.Services", "class": "Waterfall.Services.Models.Vacancies.VacancyFilterParameters", "reportPath": "waterfall.Services_VacancyFilterParameters.html", "methodName": "Validate()", "methodShortName": "Validate()", "fileIndex": 0, "line": 103,
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.AuthenticationService", "reportPath": "Waterfall.Api_AuthenticationService.html", "methodName": "RevokeAsync()", "methodShortName": "RevokeAsync()", "fileIndex": 0, "line": 222,
     "metrics": [
       { "value": 42, "exceeded": true },
       { "value": 6, "exceeded": false },
     ]},
   {
-    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Repositories.EfVacancyRepository", "reportPath": "waterfall.Repository_EfVacancyRepository.html", "methodName": "GetAllAsync()", "methodShortName": "GetAllAsync()", "fileIndex": 0, "line": 39,
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.SiteCrawler", "reportPath": "Waterfall.Api_SiteCrawler.html", "methodName": "ApplyExperienceFacetsAsync()", "methodShortName": "ApplyExperienceFacetsAsync()", "fileIndex": 0, "line": 319,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "RemoveWhiteListWordAsync(System.String)", "methodShortName": "RemoveWhiteListWordAsync(...)", "fileIndex": 1, "line": 1695,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 6, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "RemoveBanListWordAsync(System.String)", "methodShortName": "RemoveBanListWordAsync(...)", "fileIndex": 1, "line": 1742,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 6, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "ImportVacanciesFromAsync()", "methodShortName": "ImportVacanciesFromAsync()", "fileIndex": 1, "line": 2854,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 6, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": "FetchAllServerVacanciesAsync()", "methodShortName": "FetchAllServerVacanciesAsync()", "fileIndex": 0, "line": 913,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 40, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.LoginViewModel", "reportPath": "waterfall.Client_LoginViewModel.html", "methodName": "ExportProgressAsync()", "methodShortName": "ExportProgressAsync()", "fileIndex": 0, "line": 507,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 6, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Repositories.EfGeoLocationCacheRepository", "reportPath": "waterfall.Repository_EfGeoLocationCacheRepository.html", "methodName": "ContainsStreet(System.String,System.String)", "methodShortName": "ContainsStreet(...)", "fileIndex": 1, "line": 120,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 6, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Analysis.RelevanceScorer", "reportPath": "waterfall.Services_RelevanceScorer.html", "methodName": "Score(Waterfall.Services.Models.Ai.PreferenceProfile,Waterfall.Services.Models.Vacancies.VacancyDto)", "methodShortName": "Score(...)", "fileIndex": 0, "line": 60,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 42, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Llm.FallbackChatClient", "reportPath": "waterfall.Services_FallbackChatClient.html", "methodName": "GetService(System.Type,System.Object)", "methodShortName": "GetService(...)", "fileIndex": 0, "line": 275,
+    "metrics": [
+      { "value": 42, "exceeded": true },
+      { "value": 6, "exceeded": false },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.AIConsultantViewModel", "reportPath": "waterfall.Client_AIConsultantViewModel.html", "methodName": "FilterLabel(System.String)", "methodShortName": "FilterLabel(...)", "fileIndex": 0, "line": 705,
+    "metrics": [
+      { "value": 39, "exceeded": true },
+      { "value": 38, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalVacancyStore", "reportPath": "waterfall.Client_EfLocalVacancyStore.html", "methodName": "\u003CUpsertFromServerAsync()", "methodShortName": "\u003CUpsertFromServerAsync()", "fileIndex": 0, "line": 233,
     "metrics": [
       { "value": 38, "exceeded": true },
       { "value": 38, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyService", "reportPath": "waterfall.Services_VacancyService.html", "methodName": "UpdateAsync()", "methodShortName": "UpdateAsync()", "fileIndex": 0, "line": 176,
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.AnalyticsViewModel", "reportPath": "waterfall.Client_AnalyticsViewModel.html", "methodName": "ApplyFiltersCoreAsync()", "methodShortName": "ApplyFiltersCoreAsync()", "fileIndex": 0, "line": 259,
+    "metrics": [
+      { "value": 38, "exceeded": true },
+      { "value": 38, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Data.ClientDatabaseBootstrapper", "reportPath": "waterfall.Client_ClientDatabaseBootstrapper.html", "methodName": "EnsureInitializedAsync()", "methodShortName": "EnsureInitializedAsync()", "fileIndex": 0, "line": 26,
+    "metrics": [
+      { "value": 37, "exceeded": true },
+      { "value": 36, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.DirectOpenAiConsultantService", "reportPath": "waterfall.Client_DirectOpenAiConsultantService.html", "methodName": "FormatSalary(Waterfall.Client.Models.Vacancies.VacancyDto,System.String)", "methodShortName": "FormatSalary(...)", "fileIndex": 0, "line": 863,
+    "metrics": [
+      { "value": 37, "exceeded": true },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.OfflineSiteCollector", "reportPath": "waterfall.Client_OfflineSiteCollector.html", "methodName": "CollectDjinniAsync()", "methodShortName": "CollectDjinniAsync()", "fileIndex": 1, "line": 97,
+    "metrics": [
+      { "value": 37, "exceeded": true },
+      { "value": 36, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Repositories.EfGeoLocationCacheRepository", "reportPath": "waterfall.Repository_EfGeoLocationCacheRepository.html", "methodName": "GetByAddressAsync()", "methodShortName": "GetByAddressAsync()", "fileIndex": 1, "line": 27,
+    "metrics": [
+      { "value": 37, "exceeded": true },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.EfSystemSettingsStore", "reportPath": "Waterfall.Api_EfSystemSettingsStore.html", "methodName": "TryApplyLegacyAdminJson(System.String,Waterfall.Api.Workers.IngestionOptions)", "methodShortName": "TryApplyLegacyAdminJson(...)", "fileIndex": 0, "line": 224,
+    "metrics": [
+      { "value": 36, "exceeded": true },
+      { "value": 36, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.DirectOpenAiConsultantService", "reportPath": "waterfall.Client_DirectOpenAiConsultantService.html", "methodName": "SendMessageAsync()", "methodShortName": "SendMessageAsync()", "fileIndex": 0, "line": 116,
+    "metrics": [
+      { "value": 36, "exceeded": true },
+      { "value": 36, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.OfflineSiteCollector", "reportPath": "waterfall.Client_OfflineSiteCollector.html", "methodName": "ParseDouRss(System.String,System.String)", "methodShortName": "ParseDouRss(...)", "fileIndex": 1, "line": 145,
+    "metrics": [
+      { "value": 36, "exceeded": true },
+      { "value": 36, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyCacheService", "reportPath": "waterfall.Services_VacancyCacheService.html", "methodName": "IsPlainFirstPage(Waterfall.Services.Models.Vacancies.VacancyFilterParameters)", "methodShortName": "IsPlainFirstPage(...)", "fileIndex": 0, "line": 156,
+    "metrics": [
+      { "value": 36, "exceeded": true },
+      { "value": 36, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.RobotaUaParser", "reportPath": "Waterfall.Api_RobotaUaParser.html", "methodName": "ParseListPage(System.String)", "methodShortName": "ParseListPage(...)", "fileIndex": 0, "line": 44,
     "metrics": [
       { "value": 34, "exceeded": true },
       { "value": 34, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyIngestionService", "reportPath": "waterfall.Services_VacancyIngestionService.html", "methodName": "ParseSalary(System.String)", "methodShortName": "ParseSalary(...)", "fileIndex": 0, "line": 135,
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.VacancySyncService", "reportPath": "waterfall.Client_VacancySyncService.html", "methodName": "SyncWithServerAsync()", "methodShortName": "SyncWithServerAsync()", "fileIndex": 0, "line": 50,
+    "metrics": [
+      { "value": 34, "exceeded": true },
+      { "value": 34, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": ".ctor(Waterfall.Client.Interfaces.IHttpGatewayService,CommunityToolkit.Mvvm.Messaging.IMessenger,System.TimeProvider,Waterfall.Client.Interfaces.IUrlLauncher,Waterfall.Client.Interfaces.IDistanceCalculatorService,Waterfall.Client.Interfaces.IAuthTokenStore,Waterfall.Client.Interfaces.ILocalVacancyStore,Waterfall.Client.Interfaces.IOfflineSiteCollector,Waterfall.Client.Interfaces.IFileDialogService,Waterfall.Client.Interfaces.IFilterStateStore,Waterfall.Client.Interfaces.ILocalSavedVacancyStore,Waterfall.Client.Interfaces.ISavedFavoritesSyncService,Waterfall.Client.Interfaces.IApiEndpointStore)", "methodShortName": ".ctor(...)", "fileIndex": 1, "line": 61,
+    "metrics": [
+      { "value": 34, "exceeded": true },
+      { "value": 34, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.OfflineSiteCollector", "reportPath": "waterfall.Client_OfflineSiteCollector.html", "methodName": "CollectDouAsync()", "methodShortName": "CollectDouAsync()", "fileIndex": 1, "line": 63,
+    "metrics": [
+      { "value": 33, "exceeded": true },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.GeoLocationService", "reportPath": "waterfall.Services_GeoLocationService.html", "methodName": "TryWikipediaGeocodeAsync()", "methodShortName": "TryWikipediaGeocodeAsync()", "fileIndex": 0, "line": 230,
+    "metrics": [
+      { "value": 33, "exceeded": true },
+      { "value": 32, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.RobotaUaParser", "reportPath": "Waterfall.Api_RobotaUaParser.html", "methodName": "ParseJobPage(System.String)", "methodShortName": "ParseJobPage(...)", "fileIndex": 0, "line": 112,
+    "metrics": [
+      { "value": 32, "exceeded": true },
+      { "value": 32, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 1847,
+    "metrics": [
+      { "value": 32, "exceeded": true },
+      { "value": 32, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 6573,
+    "metrics": [
+      { "value": 32, "exceeded": true },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__HouseNumbersRegex_13", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B357A7C7BA5FFC91E323__HouseNumbersRegex_13.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 6573,
+    "metrics": [
+      { "value": 32, "exceeded": true },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__PhoneRegex_3", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3EAB2810757A7C7BA5FFC91E323__PhoneRegex_3.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 1847,
+    "metrics": [
+      { "value": 32, "exceeded": true },
+      { "value": 32, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "MergeWithPrevious(Waterfall.Services.Models.Ai.AppliedFilter,Waterfall.Services.Models.Ai.FilterExtractionResult)", "methodShortName": "MergeWithPrevious(...)", "fileIndex": 0, "line": 448,
+    "metrics": [
+      { "value": 32, "exceeded": true },
+      { "value": 32, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalVacancyStore", "reportPath": "waterfall.Client_EfLocalVacancyStore.html", "methodName": "ApplySyncItemToEntity(Waterfall.Client.Entities.ClientVacancyDB,Waterfall.Client.Models.Vacancies.VacancySyncItemDto,System.DateTimeOffset)", "methodShortName": "ApplySyncItemToEntity(...)", "fileIndex": 0, "line": 459,
+    "metrics": [
+      { "value": 30, "exceeded": false },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.SavedFavoritesSyncService", "reportPath": "waterfall.Client_SavedFavoritesSyncService.html", "methodName": "SyncInternalAsync()", "methodShortName": "SyncInternalAsync()", "fileIndex": 0, "line": 132,
+    "metrics": [
+      { "value": 30, "exceeded": false },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "ExecuteLocalFilterAndSortAsync()", "methodShortName": "ExecuteLocalFilterAndSortAsync()", "fileIndex": 1, "line": 2992,
+    "metrics": [
+      { "value": 30, "exceeded": false },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.VacancyItemViewModel", "reportPath": "waterfall.Client_VacancyItemViewModel.html", "methodName": "HasExactOfficeAddress(System.String)", "methodShortName": "HasExactOfficeAddress(...)", "fileIndex": 0, "line": 473,
+    "metrics": [
+      { "value": 30, "exceeded": false },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "DescribeFilter(Waterfall.Services.Models.Ai.AppliedFilter)", "methodShortName": "DescribeFilter(...)", "fileIndex": 0, "line": 1420,
+    "metrics": [
+      { "value": 30, "exceeded": false },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "PrepareAsync()", "methodShortName": "PrepareAsync()", "fileIndex": 0, "line": 193,
+    "metrics": [
+      { "value": 30, "exceeded": false },
+      { "value": 30, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.ApiEndpointUrl", "reportPath": "waterfall.Client_ApiEndpointUrl.html", "methodName": "TryNormalize(System.String,System.Boolean,System.Uri\u0026,System.String\u0026)", "methodShortName": "TryNormalize(...)", "fileIndex": 0, "line": 20,
     "metrics": [
       { "value": 28, "exceeded": false },
       { "value": 28, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyIngestionService", "reportPath": "waterfall.Services_VacancyIngestionService.html", "methodName": "ParsePublishedAt(System.String,System.DateTimeOffset)", "methodShortName": "ParsePublishedAt(...)", "fileIndex": 0, "line": 183,
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalSavedVacancyStore", "reportPath": "waterfall.Client_EfLocalSavedVacancyStore.html", "methodName": "RekeyGuestToUserAsync()", "methodShortName": "RekeyGuestToUserAsync()", "fileIndex": 0, "line": 348,
+    "metrics": [
+      { "value": 28, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalSavedVacancyStore", "reportPath": "waterfall.Client_EfLocalSavedVacancyStore.html", "methodName": "UpsertFromServerAsync()", "methodShortName": "UpsertFromServerAsync()", "fileIndex": 0, "line": 273,
+    "metrics": [
+      { "value": 29, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.GeoDistanceService", "reportPath": "waterfall.Client_GeoDistanceService.html", "methodName": "CalculateDistanceKmAsync()", "methodShortName": "CalculateDistanceKmAsync()", "fileIndex": 0, "line": 107,
+    "metrics": [
+      { "value": 28, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.HttpGatewayService", "reportPath": "waterfall.Client_HttpGatewayService.html", "methodName": "GetVacanciesAsync(Waterfall.Client.Models.Vacancies.VacancyQueryOptions,System.Threading.CancellationToken)", "methodShortName": "GetVacanciesAsync(...)", "fileIndex": 0, "line": 62,
+    "metrics": [
+      { "value": 28, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.PhotonAddressAutocompleteService", "reportPath": "waterfall.Client_PhotonAddressAutocompleteService.html", "methodName": "QueryPhotonAsync()", "methodShortName": "QueryPhotonAsync()", "fileIndex": 0, "line": 126,
+    "metrics": [
+      { "value": 28, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "WorkUaOptions()", "methodShortName": "WorkUaOptions()", "fileIndex": 1, "line": 2358,
+    "metrics": [
+      { "value": 29, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.VacancyItemViewModel", "reportPath": "waterfall.Client_VacancyItemViewModel.html", "methodName": ".ctor(Waterfall.Client.Models.Vacancies.VacancyDto,Waterfall.Client.Interfaces.IHttpGatewayService,CommunityToolkit.Mvvm.Messaging.IMessenger,System.Action\u00601\u003CSystem.String\u003E,Waterfall.Client.Interfaces.IUrlLauncher,Waterfall.Client.Interfaces.IDistanceCalculatorService,System.Action\u00602\u003CSystem.Guid,System.Nullable\u00601\u003CSystem.Double\u003E\u003E,System.Nullable\u00601\u003CSystem.Double\u003E,System.Boolean,System.String,System.Boolean,System.Boolean,Waterfall.Client.ViewModels.VacancySelectionState,Waterfall.Client.Interfaces.ILocalSavedVacancyStore,Waterfall.Client.Interfaces.ISavedFavoritesSyncService,Waterfall.Client.Interfaces.ILocalVacancyStore)", "methodShortName": ".ctor(...)", "fileIndex": 0, "line": 62,
+    "metrics": [
+      { "value": 28, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "PlanLiveSearch(Waterfall.Services.Models.Ai.AppliedFilter,Waterfall.Services.Models.Ai.FilterExtractionResult,System.Int32)", "methodShortName": "PlanLiveSearch(...)", "fileIndex": 0, "line": 1050,
+    "metrics": [
+      { "value": 30, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "CollectCandidatesAsync()", "methodShortName": "CollectCandidatesAsync()", "fileIndex": 0, "line": 724,
+    "metrics": [
+      { "value": 28, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Llm.LlmOptionsValidator", "reportPath": "waterfall.Services_LlmOptionsValidator.html", "methodName": "Validate(System.String,Waterfall.Services.Llm.LlmOptions)", "methodShortName": "Validate(...)", "fileIndex": 0, "line": 18,
+    "metrics": [
+      { "value": 28, "exceeded": false },
+      { "value": 28, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Controllers.AdminSettingsController", "reportPath": "Waterfall.Api_AdminSettingsController.html", "methodName": "Update()", "methodShortName": "Update()", "fileIndex": 0, "line": 88,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.SiteSearchLiveVacancySearch", "reportPath": "Waterfall.Api_SiteSearchLiveVacancySearch.html", "methodName": "SearchAsync()", "methodShortName": "SearchAsync()", "fileIndex": 0, "line": 64,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Data.ClientDatabaseBootstrapper", "reportPath": "waterfall.Client_ClientDatabaseBootstrapper.html", "methodName": "UpgradeFrom0To1Async()", "methodShortName": "UpgradeFrom0To1Async()", "fileIndex": 0, "line": 322,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.OfflineSiteCollector", "reportPath": "waterfall.Client_OfflineSiteCollector.html", "methodName": "TryAddDjinniPosting(System.Text.Json.JsonElement,System.DateTimeOffset,System.Collections.Generic.List\u00601\u003CWaterfall.Client.Models.Vacancies.VacancyDto\u003E)", "methodShortName": "TryAddDjinniPosting(...)", "fileIndex": 1, "line": 263,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.LoginViewModel", "reportPath": "waterfall.Client_LoginViewModel.html", "methodName": ".ctor(Waterfall.Client.Interfaces.IHttpGatewayService,Waterfall.Client.Interfaces.IAuthTokenStore,System.TimeProvider,Waterfall.Client.Interfaces.IDistanceCalculatorService,CommunityToolkit.Mvvm.Messaging.IMessenger,Waterfall.Client.Interfaces.IAddressAutocompleteService,Waterfall.Client.Interfaces.IFileDialogService,Waterfall.Client.Interfaces.IApiEndpointStore,Waterfall.Client.Interfaces.INavigationService,Waterfall.Client.Interfaces.ILocalSavedVacancyStore,Waterfall.Client.Interfaces.ISavedFavoritesSyncService)", "methodShortName": ".ctor(...)", "fileIndex": 0, "line": 48,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 2032,
+    "metrics": [
+      { "value": 27, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__EmailRegex_4", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3EAB2810757A7C7BA5FFC91E323__EmailRegex_4.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 2032,
+    "metrics": [
+      { "value": 27, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.GeoLocationService", "reportPath": "waterfall.Services_GeoLocationService.html", "methodName": "SyncCacheAsync()", "methodShortName": "SyncCacheAsync()", "fileIndex": 0, "line": 76,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyIngestionService", "reportPath": "waterfall.Services_VacancyIngestionService.html", "methodName": "KeepStoredDetails(Waterfall.Repository.Entities.VacancyDB,Waterfall.Repository.Entities.VacancyDB)", "methodShortName": "KeepStoredDetails(...)", "fileIndex": 0, "line": 187,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyIngestionService", "reportPath": "waterfall.Services_VacancyIngestionService.html", "methodName": "ParsePublishedAt(System.String,System.DateTimeOffset)", "methodShortName": "ParsePublishedAt(...)", "fileIndex": 0, "line": 388,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyService", "reportPath": "waterfall.Services_VacancyService.html", "methodName": "SyncVacanciesAsync()", "methodShortName": "SyncVacanciesAsync()", "fileIndex": 0, "line": 177,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 26, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.DjinniParser", "reportPath": "Waterfall.Api_DjinniParser.html", "methodName": "FormatSalary(System.Text.Json.JsonElement)", "methodShortName": "FormatSalary(...)", "fileIndex": 0, "line": 83,
+    "metrics": [
+      { "value": 24, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.SiteCrawler", "reportPath": "Waterfall.Api_SiteCrawler.html", "methodName": "WithJobPage(Waterfall.Services.Interfaces.RawVacancy,Waterfall.Services.Interfaces.RawVacancy)", "methodShortName": "WithJobPage(...)", "fileIndex": 0, "line": 295,
+    "metrics": [
+      { "value": 24, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.SiteSearchService", "reportPath": "Waterfall.Api_SiteSearchService.html", "methodName": "ListPageUrl(Waterfall.Services.Models.SiteSearch.SiteSearchRequest,System.Int32)", "methodShortName": "ListPageUrl(...)", "fileIndex": 0, "line": 358,
+    "metrics": [
+      { "value": 24, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalVacancyStore", "reportPath": "waterfall.Client_EfLocalVacancyStore.html", "methodName": "MapFromSyncItem(Waterfall.Client.Models.Vacancies.VacancySyncItemDto,System.DateTimeOffset)", "methodShortName": "MapFromSyncItem(...)", "fileIndex": 0, "line": 426,
+    "metrics": [
+      { "value": 24, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.HttpGatewayService", "reportPath": "waterfall.Client_HttpGatewayService.html", "methodName": "CheckServerHealthAsync()", "methodShortName": "CheckServerHealthAsync()", "fileIndex": 0, "line": 369,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.VacancyFilterEngine", "reportPath": "waterfall.Client_VacancyFilterEngine.html", "methodName": "MatchesSalary(Waterfall.Client.Models.Vacancies.VacancyDto,System.Boolean,System.String,System.String,System.String,System.Boolean)", "methodShortName": "MatchesSalary(...)", "fileIndex": 0, "line": 60,
+    "metrics": [
+      { "value": 24, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Normalization.VacancyExperienceParser", "reportPath": "waterfall.Repository_VacancyExperienceParser.html", "methodName": "FromDescription(System.String)", "methodShortName": "FromDescription(...)", "fileIndex": 0, "line": 147,
+    "metrics": [
+      { "value": 25, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Models.Ai.AppliedFilter", "reportPath": "waterfall.Services_AppliedFilter.html", "methodName": "get_IsEmpty()", "methodShortName": "get_IsEmpty()", "fileIndex": 0, "line": 92,
+    "metrics": [
+      { "value": 24, "exceeded": false },
+      { "value": 24, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.RobotaUaParser", "reportPath": "Waterfall.Api_RobotaUaParser.html", "methodName": "Experience(System.Text.Json.JsonElement)", "methodShortName": "Experience(...)", "fileIndex": 0, "line": 306,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.SiteCrawler", "reportPath": "Waterfall.Api_SiteCrawler.html", "methodName": "CrawlAsync()", "methodShortName": "CrawlAsync()", "fileIndex": 0, "line": 126,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalVacancyStore", "reportPath": "waterfall.Client_EfLocalVacancyStore.html", "methodName": "MapFromDto(Waterfall.Client.Models.Vacancies.VacancyDto,System.Boolean,System.DateTimeOffset)", "methodShortName": "MapFromDto(...)", "fileIndex": 0, "line": 345,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.VacancyFilterEngine", "reportPath": "waterfall.Client_VacancyFilterEngine.html", "methodName": "ConvertAmount(System.Decimal,System.String,System.String)", "methodShortName": "ConvertAmount(...)", "fileIndex": 0, "line": 25,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.VacancyFilterEngine", "reportPath": "waterfall.Client_VacancyFilterEngine.html", "methodName": "PrecalculateDistancesAsync()", "methodShortName": "PrecalculateDistancesAsync()", "fileIndex": 0, "line": 199,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "get_HasActiveLocalFilters()", "methodShortName": "get_HasActiveLocalFilters()", "fileIndex": 1, "line": 1442,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "BuildPlatformRequest(System.String)", "methodShortName": "BuildPlatformRequest(...)", "fileIndex": 1, "line": 2295,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "HasActiveLocalFilterOrSort()", "methodShortName": "HasActiveLocalFilterOrSort()", "fileIndex": 1, "line": 3030,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.LoginViewModel", "reportPath": "waterfall.Client_LoginViewModel.html", "methodName": "RestoreSessionAsync()", "methodShortName": "RestoreSessionAsync()", "fileIndex": 0, "line": 670,
+    "metrics": [
+      { "value": 23, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.RecommendationsViewModel", "reportPath": "waterfall.Client_RecommendationsViewModel.html", "methodName": "FormatBasisText(Waterfall.Client.Models.Vacancies.RecommendationsResultDto)", "methodShortName": "FormatBasisText(...)", "fileIndex": 0, "line": 223,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Data.WaterfallDbSeeder", "reportPath": "waterfall.Repository_WaterfallDbSeeder.html", "methodName": "SeedDemoUsersAndRelatedDataAsync()", "methodShortName": "SeedDemoUsersAndRelatedDataAsync()", "fileIndex": 0, "line": 208,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Helpers.UntrustedPromptText", "reportPath": "waterfall.Repository_UntrustedPromptText.html", "methodName": "Field(System.String,System.Int32,System.String)", "methodShortName": "Field(...)", "fileIndex": 0, "line": 41,
+    "metrics": [
+      { "value": 22, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "ParseSites(System.Collections.Generic.IReadOnlyList\u00601\u003CSystem.String\u003E)", "methodShortName": "ParseSites(...)", "fileIndex": 0, "line": 1078,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "RerankAsync()", "methodShortName": "RerankAsync()", "fileIndex": 0, "line": 952,
+    "metrics": [
+      { "value": 23, "exceeded": false },
+      { "value": 22, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Services.EfSystemSettingsStore", "reportPath": "Waterfall.Api_EfSystemSettingsStore.html", "methodName": "UpdateAsync()", "methodShortName": "UpdateAsync()", "fileIndex": 0, "line": 126,
+    "metrics": [
+      { "value": 21, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.RobotaUaParser", "reportPath": "Waterfall.Api_RobotaUaParser.html", "methodName": "FormatSalary(System.Text.Json.JsonElement)", "methodShortName": "FormatSalary(...)", "fileIndex": 0, "line": 252,
     "metrics": [
       { "value": 20, "exceeded": false },
       { "value": 20, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Client", "class": "Waterfall.Client.Models.Auth.AuthSession", "reportPath": "waterfall.Client_AuthSession.html", "methodName": "FromToken(System.String)", "methodShortName": "FromToken(...)", "fileIndex": 0, "line": 24,
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalVacancyStore", "reportPath": "waterfall.Client_EfLocalVacancyStore.html", "methodName": "\u003CSaveVacanciesAsync()", "methodShortName": "\u003CSaveVacanciesAsync()", "fileIndex": 0, "line": 107,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.VacancyFilterEngine", "reportPath": "waterfall.Client_VacancyFilterEngine.html", "methodName": "ContainsWord(Waterfall.Client.Models.Vacancies.VacancyDto,System.String,System.Boolean,System.Boolean)", "methodShortName": "ContainsWord(...)", "fileIndex": 0, "line": 116,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.FavoritesViewModel", "reportPath": "waterfall.Client_FavoritesViewModel.html", "methodName": ".ctor(Waterfall.Client.Interfaces.IHttpGatewayService,CommunityToolkit.Mvvm.Messaging.IMessenger,Waterfall.Client.Interfaces.IUrlLauncher,Waterfall.Client.Interfaces.IDistanceCalculatorService,Waterfall.Client.Interfaces.INavigationService,Waterfall.Client.Interfaces.ILocalSavedVacancyStore,Waterfall.Client.Interfaces.ISavedFavoritesSyncService,Waterfall.Client.Interfaces.ILocalVacancyStore)", "methodShortName": ".ctor(...)", "fileIndex": 0, "line": 32,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Helpers.VacancyWordMatcher", "reportPath": "waterfall.Repository_VacancyWordMatcher.html", "methodName": "HasValidBoundaries(System.String,System.Int32,System.Int32)", "methodShortName": "HasValidBoundaries(...)", "fileIndex": 0, "line": 116,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "NormalizeSkills(System.Collections.Generic.IReadOnlyList\u00601\u003CSystem.String\u003E)", "methodShortName": "NormalizeSkills(...)", "fileIndex": 0, "line": 653,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "StreamAnswerAsync()", "methodShortName": "StreamAnswerAsync()", "fileIndex": 0, "line": 304,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Llm.LlmConfigurationDiagnostics", "reportPath": "waterfall.Services_LlmConfigurationDiagnostics.html", "methodName": "StartAsync(System.Threading.CancellationToken)", "methodShortName": "StartAsync(...)", "fileIndex": 0, "line": 28,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Models.SiteSearch.MultiSiteSearchRequest", "reportPath": "waterfall.Services_MultiSiteSearchRequest.html", "methodName": "Validate()", "methodShortName": "Validate()", "fileIndex": 0, "line": 204,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyCacheService", "reportPath": "waterfall.Services_VacancyCacheService.html", "methodName": "BuildFilterKey(Waterfall.Services.Models.Vacancies.VacancyFilterParameters)", "methodShortName": "BuildFilterKey(...)", "fileIndex": 0, "line": 173,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyService", "reportPath": "waterfall.Services_VacancyService.html", "methodName": "GetAllAsync()", "methodShortName": "GetAllAsync()", "fileIndex": 0, "line": 53,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 20, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.DjinniParser", "reportPath": "Waterfall.Api_DjinniParser.html", "methodName": "FormatExperience(System.Text.Json.JsonElement)", "methodShortName": "FormatExperience(...)", "fileIndex": 0, "line": 142,
     "metrics": [
       { "value": 18, "exceeded": false },
       { "value": 18, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.LoginViewModel", "reportPath": "waterfall.Client_LoginViewModel.html", "methodName": "Validate(System.String,System.String,System.Boolean)", "methodShortName": "Validate(...)", "fileIndex": 0, "line": 167,
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.SiteSearchService", "reportPath": "Waterfall.Api_SiteSearchService.html", "methodName": "Snapshot()", "methodShortName": "Snapshot()", "fileIndex": 0, "line": 658,
+    "metrics": [
+      { "value": 19, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.WorkUaParser", "reportPath": "Waterfall.Api_WorkUaParser.html", "methodName": "ParseListPage(System.String)", "methodShortName": "ParseListPage(...)", "fileIndex": 0, "line": 34,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Models.Auth.AuthSession", "reportPath": "waterfall.Client_AuthSession.html", "methodName": "FromToken(System.String)", "methodShortName": "FromToken(...)", "fileIndex": 0, "line": 25,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.GeoDistanceService", "reportPath": "waterfall.Client_GeoDistanceService.html", "methodName": "SyncWithServerAsync()", "methodShortName": "SyncWithServerAsync()", "fileIndex": 0, "line": 416,
+    "metrics": [
+      { "value": 21, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.InMemoryLocalAiConfigStore", "reportPath": "waterfall.Client_InMemoryLocalAiConfigStore.html", "methodName": "SaveAsync(System.String,System.String,System.String,System.Threading.CancellationToken)", "methodShortName": "SaveAsync(...)", "fileIndex": 0, "line": 47,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.PhotonAddressAutocompleteService", "reportPath": "waterfall.Client_PhotonAddressAutocompleteService.html", "methodName": "GetSuggestionsAsync()", "methodShortName": "GetSuggestionsAsync()", "fileIndex": 0, "line": 36,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.SavedFavoritesSyncService", "reportPath": "waterfall.Client_SavedFavoritesSyncService.html", "methodName": "ExtractOwnerKeyFromJwt(System.String)", "methodShortName": "ExtractOwnerKeyFromJwt(...)", "fileIndex": 0, "line": 57,
+    "metrics": [
+      { "value": 20, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "FetchFromSitesAsync()", "methodShortName": "FetchFromSitesAsync()", "fileIndex": 1, "line": 1930,
+    "metrics": [
+      { "value": 23, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "ShowMultiSiteSearchResultAsync()", "methodShortName": "ShowMultiSiteSearchResultAsync()", "fileIndex": 1, "line": 2177,
+    "metrics": [
+      { "value": 19, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": "ApplyCanTrackViews(System.Boolean)", "methodShortName": "ApplyCanTrackViews(...)", "fileIndex": 0, "line": 268,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.DatabaseViewModel", "reportPath": "waterfall.Client_DatabaseViewModel.html", "methodName": "RestoreFilterState()", "methodShortName": "RestoreFilterState()", "fileIndex": 0, "line": 1906,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.PagedVacancyListViewModel", "reportPath": "waterfall.Client_PagedVacancyListViewModel.html", "methodName": "RefreshLocalSavedOverlayAsync()", "methodShortName": "RefreshLocalSavedOverlayAsync()", "fileIndex": 0, "line": 183,
+    "metrics": [
+      { "value": 19, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.VacancyItemViewModel", "reportPath": "waterfall.Client_VacancyItemViewModel.html", "methodName": "EnsureDistanceLoadedAsync(System.Threading.CancellationToken)", "methodShortName": "EnsureDistanceLoadedAsync(...)", "fileIndex": 0, "line": 278,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.VacancyItemViewModel", "reportPath": "waterfall.Client_VacancyItemViewModel.html", "methodName": "ToggleMapAsync()", "methodShortName": "ToggleMapAsync()", "fileIndex": 0, "line": 519,
+    "metrics": [
+      { "value": 23, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "Waterfall.Repository.Repositories.EfVacancyRepository", "reportPath": "waterfall.Repository_EfVacancyRepository.html", "methodName": "SyncMergeAsync()", "methodShortName": "SyncMergeAsync()", "fileIndex": 0, "line": 330,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Services_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 157,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Services_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 265,
+    "metrics": [
+      { "value": 19, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Services_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 481,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__ExperienceCode_0", "reportPath": "waterfall.Services__RegexGenerator_g_FA78DC272C6971BC6F77581210C3C74E1F2__ExperienceCode_0.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 157,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__OptionValue_3", "reportPath": "waterfall.Services__RegexGenerator_g_FA78DC272C697D391BC6F77581210C3C74E1F2__OptionValue_3.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 481,
+    "metrics": [
+      { "value": 26, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__PathCode_1", "reportPath": "waterfall.Services__RegexGenerator_g_FA78DC272C697DEFD391BC6F77581210C3C74E1F2__PathCode_1.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 265,
+    "metrics": [
+      { "value": 19, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AIConsultantService", "reportPath": "waterfall.Services_AIConsultantService.html", "methodName": "BuildParameters(Waterfall.Services.Models.Ai.AppliedFilter,System.Int32,System.Collections.Generic.IReadOnlyCollection\u00601\u003CSystem.String\u003E)", "methodShortName": "BuildParameters(...)", "fileIndex": 0, "line": 1218,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.AnalyticsService", "reportPath": "waterfall.Services_AnalyticsService.html", "methodName": "ComputeSalariesByGrade(System.Collections.Generic.IReadOnlyList\u00601\u003CWaterfall.Repository.Entities.VacancyDB\u003E,System.String)", "methodShortName": "ComputeSalariesByGrade(...)", "fileIndex": 0, "line": 153,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "waterfall.Services.Common.SalaryRangeParser", "reportPath": "waterfall.Services_SalaryRangeParser.html", "methodName": "Parse(System.String)", "methodShortName": "Parse(...)", "fileIndex": 0, "line": 11,
+    "metrics": [
+      { "value": 18, "exceeded": false },
+      { "value": 18, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.DouParser", "reportPath": "Waterfall.Api_DouParser.html", "methodName": "ParseListPage(System.String)", "methodShortName": "ParseListPage(...)", "fileIndex": 0, "line": 57,
     "metrics": [
       { "value": 16, "exceeded": false },
       { "value": 16, "exceeded": true },
     ]},
   {
-    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyService", "reportPath": "waterfall.Services_VacancyService.html", "methodName": "GetAllAsync()", "methodShortName": "GetAllAsync()", "fileIndex": 0, "line": 38,
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.RobotaUaParser", "reportPath": "Waterfall.Api_RobotaUaParser.html", "methodName": "ReadStructuredJobs()", "methodShortName": "ReadStructuredJobs()", "fileIndex": 0, "line": 163,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.SiteCrawler", "reportPath": "Waterfall.Api_SiteCrawler.html", "methodName": "LoadRobotsAsync()", "methodShortName": "LoadRobotsAsync()", "fileIndex": 0, "line": 391,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "Waterfall.Api", "class": "Waterfall.Api.Workers.WorkUaParser", "reportPath": "Waterfall.Api_WorkUaParser.html", "methodName": "ParseJobPage(System.String)", "methodShortName": "ParseJobPage(...)", "fileIndex": 0, "line": 70,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.DirectOpenAiConsultantService", "reportPath": "waterfall.Client_DirectOpenAiConsultantService.html", "methodName": "FormatVacancySummary(Waterfall.Client.Models.Vacancies.VacancyDto,System.String)", "methodShortName": "FormatVacancySummary(...)", "fileIndex": 0, "line": 849,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalGeoCacheService", "reportPath": "waterfall.Client_EfLocalGeoCacheService.html", "methodName": "\u003CUpsertFromServerAsync()", "methodShortName": "\u003CUpsertFromServerAsync()", "fileIndex": 0, "line": 210,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.EfLocalSavedVacancyStore", "reportPath": "waterfall.Client_EfLocalSavedVacancyStore.html", "methodName": "UpsertLocalSaveAsync()", "methodShortName": "UpsertLocalSaveAsync()", "fileIndex": 0, "line": 107,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.HttpGatewayService", "reportPath": "waterfall.Client_HttpGatewayService.html", "methodName": "SendCoreAsync()", "methodShortName": "SendCoreAsync()", "fileIndex": 0, "line": 573,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.Services.VacancyFilterEngine", "reportPath": "waterfall.Client_VacancyFilterEngine.html", "methodName": "PrefetchDistancesAsync()", "methodShortName": "PrefetchDistancesAsync()", "fileIndex": 0, "line": 254,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.CatalogViewModel", "reportPath": "waterfall.Client_CatalogViewModel.html", "methodName": "BuildSiteSearchRequests()", "methodShortName": "BuildSiteSearchRequests()", "fileIndex": 1, "line": 2264,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.LoginViewModel", "reportPath": "waterfall.Client_LoginViewModel.html", "methodName": "Validate(System.String,System.String,System.Boolean)", "methodShortName": "Validate(...)", "fileIndex": 0, "line": 867,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.LoginViewModel", "reportPath": "waterfall.Client_LoginViewModel.html", "methodName": "UpdateMapForAddressAsync()", "methodShortName": "UpdateMapForAddressAsync()", "fileIndex": 0, "line": 325,
+    "metrics": [
+      { "value": 17, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.RecommendationsViewModel", "reportPath": "waterfall.Client_RecommendationsViewModel.html", "methodName": ".ctor(Waterfall.Client.Interfaces.IHttpGatewayService,CommunityToolkit.Mvvm.Messaging.IMessenger,Waterfall.Client.Interfaces.IUrlLauncher,Waterfall.Client.Interfaces.IDistanceCalculatorService,Waterfall.Client.Interfaces.INavigationService)", "methodShortName": ".ctor(...)", "fileIndex": 0, "line": 27,
+    "metrics": [
+      { "value": 17, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Client", "class": "Waterfall.Client.ViewModels.VacancyItemViewModel", "reportPath": "waterfall.Client_VacancyItemViewModel.html", "methodName": "IsNetworkError(System.Exception)", "methodShortName": "IsNetworkError(...)", "fileIndex": 0, "line": 413,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryFindNextPossibleStartingPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryFindNextPossibleStartingPosition(...)", "fileIndex": 0, "line": 4625,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Repository_Generated.html", "methodName": "TryFindNextPossibleStartingPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryFindNextPossibleStartingPosition(...)", "fileIndex": 0, "line": 5671,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__AgeWordRegex_8", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3B2810757A7C7BA5FFC91E323__AgeWordRegex_8.html", "methodName": "TryFindNextPossibleStartingPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryFindNextPossibleStartingPosition(...)", "fileIndex": 0, "line": 4625,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Repository", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFDF3E21F4B34F9AC2D8B64BC21F3799EECAE2AEEAB2810757A7C7BA5FFC91E323__CompanyAgeBeforeRegex_11", "reportPath": "waterfall.Repository__RegexGenerator_g_FDF3E21F4B3C7BA5FFC91E323__CompanyAgeBeforeRegex_11.html", "methodName": "TryFindNextPossibleStartingPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryFindNextPossibleStartingPosition(...)", "fileIndex": 0, "line": 5671,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated", "reportPath": "waterfall.Services_Generated.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 373,
+    "metrics": [
+      { "value": 17, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "System.Text.RegularExpressions.Generated.\u003CRegexGenerator_g\u003EFA78DC272C697B7548495CA8279013A6FA77ADEFD391BC6F77581210C3C74E1F2__OptionName_2", "reportPath": "waterfall.Services__RegexGenerator_g_FA78DC272C697FD391BC6F77581210C3C74E1F2__OptionName_2.html", "methodName": "TryMatchAtCurrentPosition(System.ReadOnlySpan\u00601\u003CSystem.Char\u003E)", "methodShortName": "TryMatchAtCurrentPosition(...)", "fileIndex": 0, "line": 373,
+    "metrics": [
+      { "value": 17, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Analysis.PreferenceProfileBuilder", "reportPath": "waterfall.Services_PreferenceProfileBuilder.html", "methodName": "BuildSalary(System.Collections.Generic.IReadOnlyList\u00601\u003CSystem.ValueTuple\u00602\u003CWaterfall.Services.Models.Vacancies.VacancyDto,System.Double\u003E\u003E)", "methodShortName": "BuildSalary(...)", "fileIndex": 0, "line": 160,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Analysis.VacancyTextTokenizer", "reportPath": "waterfall.Services_VacancyTextTokenizer.html", "methodName": "IsTechSymbol(System.String,System.Int32,System.Boolean)", "methodShortName": "IsTechSymbol(...)", "fileIndex": 0, "line": 99,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.Llm.FallbackChatClient", "reportPath": "waterfall.Services_FallbackChatClient.html", "methodName": "GetResponseAsync()", "methodShortName": "GetResponseAsync()", "fileIndex": 0, "line": 75,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyIngestionService", "reportPath": "waterfall.Services_VacancyIngestionService.html", "methodName": "ParseSalary(System.String,System.String)", "methodShortName": "ParseSalary(...)", "fileIndex": 0, "line": 309,
+    "metrics": [
+      { "value": 16, "exceeded": false },
+      { "value": 16, "exceeded": true },
+    ]},
+  {
+    "assembly": "waterfall.Services", "class": "Waterfall.Services.VacancyIngestionService", "reportPath": "waterfall.Services_VacancyIngestionService.html", "methodName": "TryParseMonthName(System.String,System.DateTimeOffset,System.DateTimeOffset\u0026)", "methodShortName": "TryParseMonthName(...)", "fileIndex": 0, "line": 461,
     "metrics": [
       { "value": 16, "exceeded": false },
       { "value": 16, "exceeded": true },
