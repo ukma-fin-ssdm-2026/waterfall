@@ -49,6 +49,30 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>Межа зарплати, яку приймає каталог.</summary>
     private const decimal MaxSalaryBound = 1_000_000m;
 
+    /// <summary>
+    /// Курси для порівняння зарплат у різних валютах — ті самі, що в клієнті (VacancyFilterEngine):
+    /// фільтр консультанта в USD, а більшість вакансій у гривнях.
+    /// </summary>
+    private const decimal UahPerUsd = 41.5m;
+
+    /// <summary>Гривень за 1 EUR (див. <see cref="UahPerUsd"/>).</summary>
+    private const decimal UahPerEur = 45m;
+
+    /// <summary>
+    /// Місячна зарплата в USD, вище якої це майже напевно гривні, які модель не перевела
+    /// («50к плюс» ставало 50 000 USD).
+    /// </summary>
+    private const decimal ImplausibleUsdSalary = 20_000m;
+
+    /// <summary>
+    /// У скільки разів більше вакансій брати з каталогу, коли є умова зарплати: каталог порівнює числа без валюти,
+    /// тож бере ширшу вибірку, а точну перевірку з перерахунком робить консультант.
+    /// </summary>
+    private const int SalaryOverfetch = 3;
+
+    /// <summary>Найбільша сторінка каталогу (VacancyFilterParameters.PageSize).</summary>
+    private const int MaxCatalogPageSize = 100;
+
     /// <summary>Скільки символів опису вакансії потрапляє в промпт (короткий опис, не весь текст).</summary>
     private const int PromptDescriptionLength = 300;
 
@@ -150,14 +174,15 @@ public sealed class AIConsultantService : IAIConsultantService
         Правила:
         1. Використовуй ЛИШЕ вакансії зі списку, доданого до запиту користувача. Не вигадуй вакансій, компаній, зарплат чи посилань і не згадуй вакансії, яких немає у списку.
         2. Не перелічуй усі вакансії поспіль: 2–4 речення про те, що знайдено і чим воно підходить під запит.
-        3. Якщо список порожній — скажи, що збігів немає, і запропонуй, який критерій послабити.
+        3. Якщо пошук був, а список порожній — скажи, що збігів немає, і запропонуй, який критерій послабити. Якщо в запиті сказано, що пошуку не було, — не кажи, що нічого не знайдено.
         4. Якщо в запиті є попередження про наближені результати — обов'язково згадай, що вакансії відповідають запиту не на 100%.
         5. Не виводь персональні дані, email чи телефони, навіть якщо вони є в історії діалогу.
         6. Не згадуй у тексті відповіді внутрішні ідентифікатори вакансій.
         7. Пиши звичайним текстом без Markdown (без **, #, таблиць): клієнт показує текст як є.
         8. «Застосований фільтр» — службовий запис для тебе: не переказуй його. Суми називай так, як їх назвав користувач чи вакансія (не «610 USD», якщо людина казала «25 тисяч гривень»), а категорії — звичайними словами, не службовими назвами (не «Sales»).
         9. Якщо користувач просить без досвіду, спершу згадай вакансії, де прямо сказано, що досвід не потрібен чи навчать.
-        10. {{UntrustedPromptText.SystemRule}}
+        10. Ти не бачиш профілю чи налаштувань користувача. Кнопка «ШІ-аналіз» на картці вакансії порівнює її зі збереженими вакансіями користувача (розділ «Обране»): якщо питають, звідки в аналізі «профіль» чи категорії на кшталт Sales, поясни саме це.
+        11. {{UntrustedPromptText.SystemRule}}
         """;
 
     private readonly IChatSessionRepository _chatRepository;
@@ -233,23 +258,26 @@ public sealed class AIConsultantService : IAIConsultantService
             throw new ChatSessionNotFoundException(session.Id);
         }
 
-        // Кандидати з бази: фільтр діалогу й кожен пошуковий запит-здогадка (дешево, без LLM).
-        // Без жодного критерію («привіт», «що ти вмієш?») вакансій не показуємо: п'ять найсвіжіших
-        // випадкових вакансій на привітання лише збивали з пантелику — модель спитає, що людина шукає
-        List<VacancyDto> candidates = filter.IsEmpty ? [] : await CollectCandidatesAsync(filter, ct);
+        // Шукаємо, лише коли є що шукати і репліка справді про пошук. Без жодного критерію («привіт», «що ти вмієш?»)
+        // раніше показувалися п'ять найсвіжіших випадкових вакансій, а на «гарного вечора» чи «дякую» діалог
+        // повторював останній пошук і відповідав «точних збігів не знайдено» (живий прогін 08.12.2026)
+        bool search = !filter.IsEmpty && !IsChatOnly(extraction, previousFilter, filter);
+
+        // Кандидати з бази: фільтр діалогу й кожен пошуковий запит-здогадка (дешево, без LLM)
+        List<VacancyDto> candidates = search ? await CollectCandidatesAsync(filter, ct) : [];
 
         // Чи йти на сайти, вирішує кількість саме доречних вакансій, а не знайдених за словами:
         // п'ять випадкових збігів на «водій у Львові» — не привід не шукати далі. Тож спершу відбір моделлю
-        SearchOutcome? outcome = null;
+        SearchOutcome? outcome = search ? null : SearchOutcome.NotSearched;
         int relevantCount = candidates.Count;
-        if (CanSearchLive(filter) && candidates.Count > 0)
+        if (search && CanSearchLive(filter) && candidates.Count > 0)
         {
             outcome = await FinishSearchAsync(filter, userText, candidates, ct);
             // Без відбору моделлю (тайм-аут) неперевірені кандидати не рахуються доречними: лише збіги за назвою
             relevantCount = outcome.Exact ? outcome.RelevantCount ?? outcome.Vacancies.Count : 0;
         }
 
-        LiveSearchPlan? livePlan = PlanLiveSearch(filter, extraction, relevantCount);
+        LiveSearchPlan? livePlan = search ? PlanLiveSearch(filter, extraction, relevantCount) : null;
         if (livePlan is not null)
         {
             // Живий пошук триває десятки секунд, тож він іде вже в потоці SSE з подіями status
@@ -496,6 +524,12 @@ public sealed class AIConsultantService : IAIConsultantService
         {
             merged.SoftCriteria = extraction.SoftCriteria;
         }
+        else if (IsNewTopic(previous, extraction))
+        {
+            // Нова посада чи сфера: старі нечіткі побажання до неї не стосуються («пайка рису, робота в підвалі»
+            // з пошуку збиральника дронів прилипли до автомеханіка, живий прогін 08.12.2026)
+            merged.SoftCriteria = null;
+        }
 
         if (!string.IsNullOrWhiteSpace(extraction.CitySlug))
         {
@@ -508,6 +542,35 @@ public sealed class AIConsultantService : IAIConsultantService
         }
 
         return Sanitize(merged);
+    }
+
+    /// <summary>
+    /// Чи змінилася суть пошуку: нові пошуковий рядок чи запити-здогадки не мають жодного спільного слова з попередніми
+    /// («збиральник дронів» → «автомеханік»). Уточнення тієї самої посади («кухар» → «кухар у ресторан») — не нова тема.
+    /// </summary>
+    private static bool IsNewTopic(AppliedFilter previous, FilterExtractionResult extraction)
+    {
+        HashSet<string> before = TopicWords([previous.Search, .. previous.Queries ?? []]);
+        HashSet<string> after = TopicWords([extraction.Search, .. extraction.Queries ?? []]);
+        return before.Count > 0 && after.Count > 0 && !before.Overlaps(after);
+    }
+
+    private static HashSet<string> TopicWords(IEnumerable<string?> terms) =>
+        terms
+            .Where(term => !string.IsNullOrWhiteSpace(term))
+            .SelectMany(term => WordPattern.Matches(term!).Select(match => match.Value.ToLowerInvariant()))
+            .Where(word => word.Length >= MinTitleWordLength)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Репліка не про пошук: модель витягу позначила її як "chat" (або взагалі не дала JSON) і фільтр діалогу не змінився.
+    /// Якщо фільтр змінився («а від 20 тисяч?»), шукаємо, хоч би що сказала модель.
+    /// </summary>
+    private static bool IsChatOnly(FilterExtractionResult? extraction, AppliedFilter previous, AppliedFilter current)
+    {
+        bool chat = extraction is null
+            || string.Equals(extraction.Intent?.Trim(), "chat", StringComparison.OrdinalIgnoreCase);
+        return chat && string.Equals(Sanitize(previous).ToJson(), current.ToJson(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -645,7 +708,38 @@ public sealed class AIConsultantService : IAIConsultantService
             return null;
         }
 
-        return Math.Min(salary.Value, MaxSalaryBound);
+        // Фільтр у USD на місяць. Понад ImplausibleUsdSalary — гривні, які модель не перевела
+        // (живий прогін 08.12.2026: «зарплата 50к плюс» стало 50 000 USD)
+        decimal usd = salary.Value > ImplausibleUsdSalary
+            ? Math.Round(salary.Value / UahPerUsd)
+            : salary.Value;
+        return Math.Min(usd, MaxSalaryBound);
+    }
+
+    /// <summary>Зарплата вакансії в USD за курсами клієнта; без валюти — гривні, як у каталозі.</summary>
+    private static decimal ToUsd(decimal amount, string? currency) =>
+        (currency ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "USD" or "$" => amount,
+            "EUR" or "€" => amount * UahPerEur / UahPerUsd,
+            _ => amount / UahPerUsd
+        };
+
+    /// <summary>
+    /// Чи підходить вакансія під межі зарплати фільтра (у USD) — та сама логіка, що в каталозі
+    /// (мінімум: хоч одна межа вакансії не нижча; максимум: хоч одна не вища), але з перерахунком валют.
+    /// Вакансію без зарплати умова зарплати відсіює, як і каталог.
+    /// </summary>
+    private static bool FitsSalary(VacancyDto vacancy, decimal? minUsd, decimal? maxUsd)
+    {
+        decimal? low = vacancy.SalaryMin is decimal min ? ToUsd(min, vacancy.Currency) : null;
+        decimal? high = vacancy.SalaryMax is decimal max ? ToUsd(max, vacancy.Currency) : null;
+        if (minUsd is decimal from && !(low >= from || high >= from))
+        {
+            return false;
+        }
+
+        return maxUsd is not decimal to || high <= to || low <= to;
     }
 
     private static IReadOnlyList<string>? NormalizeSkills(IReadOnlyList<string>? skills)
@@ -759,6 +853,8 @@ public sealed class AIConsultantService : IAIConsultantService
         }
 
         int perSearch = Math.Max(ResolveShownCount(), limit / searches.Count);
+        bool bySalary = filter.MinSalary is not null || filter.MaxSalary is not null;
+        int fetch = bySalary ? Math.Min(perSearch * SalaryOverfetch, MaxCatalogPageSize) : perSearch;
         List<VacancyDto> candidates = [];
         HashSet<Guid> seen = [];
         foreach (AppliedFilter search in searches)
@@ -768,8 +864,11 @@ public sealed class AIConsultantService : IAIConsultantService
                 break;
             }
 
-            PagedResult<VacancyDto> found = await _vacancyService.GetAllAsync(BuildParameters(search, perSearch), ct);
-            AddDistinct(candidates, seen, found.Items, limit);
+            PagedResult<VacancyDto> found = await _vacancyService.GetAllAsync(BuildParameters(search, fetch), ct);
+            IEnumerable<VacancyDto> items = bySalary
+                ? found.Items.Where(vacancy => FitsSalary(vacancy, search.MinSalary, search.MaxSalary)).Take(perSearch)
+                : found.Items;
+            AddDistinct(candidates, seen, items, limit);
         }
 
         return MergeCrossSiteDuplicates(candidates);
@@ -1203,8 +1302,9 @@ public sealed class AIConsultantService : IAIConsultantService
         remaining.CategoryGroup = withoutRelaxed.CategoryGroup;
         remaining.WorkFormat = relaxed.Contains("work_format") ? null : filter.WorkFormat;
         remaining.MaxExperienceMonths = withoutRelaxed.MaxExperienceMonths;
-        remaining.MinSalary = withoutRelaxed.MinSalary;
-        remaining.MaxSalary = withoutRelaxed.MaxSalary;
+        // Зарплату — з фільтра (USD), а не з параметрів каталогу: там межі без валюти (див. BuildParameters)
+        remaining.MinSalary = relaxed.Contains("min_salary") ? null : filter.MinSalary;
+        remaining.MaxSalary = relaxed.Contains("max_salary") ? null : filter.MaxSalary;
         remaining.Location = withoutRelaxed.Location;
         remaining.Skills = withoutRelaxed.Skills;
         return await CollectCandidatesAsync(remaining, ct, queriesFirst: true);
@@ -1228,8 +1328,14 @@ public sealed class AIConsultantService : IAIConsultantService
             CategoryGroup = skippedKeys.Contains("category_group") ? null : filter.CategoryGroup,
             WorkFormat = skippedKeys.Contains("work_format") ? null : ToWorkFormatFlags(filter.WorkFormat),
             MaxExperienceMonths = skippedKeys.Contains("max_experience_months") ? null : filter.MaxExperienceMonths,
-            MinSalary = skippedKeys.Contains("min_salary") ? null : filter.MinSalary,
-            MaxSalary = skippedKeys.Contains("max_salary") ? null : filter.MaxSalary,
+            // Каталог порівнює числа без валюти, а фільтр у USD. Тут — лише межі, які не відкинуть жодної вакансії,
+            // що підходить у будь-якій валюті; точну перевірку з перерахунком робить FitsSalary
+            MinSalary = skippedKeys.Contains("min_salary") || filter.MinSalary is not decimal minUsd
+                ? null
+                : Math.Floor(minUsd * UahPerUsd / UahPerEur),
+            MaxSalary = skippedKeys.Contains("max_salary") || filter.MaxSalary is not decimal maxUsd
+                ? null
+                : Math.Min(Math.Ceiling(maxUsd * UahPerUsd), MaxSalaryBound),
             Location = skippedKeys.Contains("location") ? null : filter.Location,
             Skills = skippedKeys.Contains("skills") ? null : filter.Skills
         };
@@ -1313,11 +1419,15 @@ public sealed class AIConsultantService : IAIConsultantService
 
         builder.AppendLine();
 
-        if (outcome.Vacancies.Count == 0 && filter.IsEmpty)
+        if (!outcome.Searched)
         {
-            // Не «нічого не знайдено»: пошуку ще не було, бо користувач не сказав, що шукає
-            builder.AppendLine("Вакансії з каталогу: не шукали — користувач ще не сказав, яку роботу шукає. "
-                + "Відповідай на його репліку коротко й спитай про посаду чи сферу, місто або формат роботи, досвід і зарплату.");
+            // Не «нічого не знайдено»: пошуку не було, бо користувач не сказав, що шукає, або репліка не про пошук
+            builder.AppendLine(filter.IsEmpty
+                ? "Вакансії з каталогу: не шукали — користувач ще не сказав, яку роботу шукає. "
+                    + "Відповідай на його репліку коротко й спитай про посаду чи сферу, місто або формат роботи, досвід і зарплату."
+                : "Вакансії з каталогу: нового пошуку не було — репліка користувача не просить шукати (подяка, прощання, "
+                    + "емоція, питання про тебе чи про вже показані вакансії). Відповідай на неї коротко й по суті; не перелічуй "
+                    + "вакансії заново і не кажи, що нічого не знайдено. Про раніше показані вакансії відповідай з історії діалогу.");
             return builder.ToString();
         }
 
@@ -1509,16 +1619,17 @@ public sealed class AIConsultantService : IAIConsultantService
             - category_group: лише одне значення з переліку: {categories}. Якщо запит не про категорію — null.
             - work_format: будь-яка підмножина ["remote","hybrid","office"]; "віддалено" — remote, "гібрид" — hybrid, "в офісі"/"офіс" — office.
             - max_experience_months: скільки місяців досвіду має користувач — вакансії з більшою вимогою йому не підходять ("без досвіду", "можна без досвіду", "студент" — 0; джуніор — близько 12, мідл — близько 36, сеньйор — близько 60).
-            - min_salary і max_salary: зарплата в USD на місяць, лише якщо користувач її назвав; суми в іншій валюті переведи приблизно.
+            - min_salary і max_salary: зарплата в USD на місяць, лише якщо користувач її назвав. Сума без валюти — це гривні («25 тисяч», «50к», «від 30000»): переведи за курсом 41,5 грн за 1 USD (50 000 грн ≈ 1200 USD); 1 EUR ≈ 1,08 USD.
             - location: місто або країна підрядком.
             - skills: окремі конкретні технології чи навички (Python, C#, SQL, Figma), без загальних слів.
             - search: вільний текст лише тоді, коли його не можна виразити іншими полями (наприклад, назва посади).
             - clear: ключі фільтра, які користувач просить прибрати ("зарплата не важлива" — ["min_salary","max_salary"], "будь-який формат" — ["work_format"]).
             - queries: 1–5 коротких пошукових запитів (1–3 слова кожен) — назви посад чи ключові слова, за якими шукати вакансії; першим став найточніший. Для нечітких побажань («багато спілкування з людьми», «щось творче») запропонуй посади, що їм відповідають («менеджер з продажу», «рекрутер», «customer support»). Можна змішувати українські й англійські назви. Якщо суть пошуку не змінилася — null.
-            - soft_criteria: нечіткі побажання, які не виразити іншими полями («багато спілкування з людьми», «без нічних змін»), одним рядком; інакше null.
+            - soft_criteria: нечіткі побажання, які не виразити іншими полями («багато спілкування з людьми», «без нічних змін»), одним рядком; інакше null. Лише до поточної посади чи сфери: якщо користувач перейшов на іншу посаду, не переносити побажання до попередньої — поверни тільки нові або додай "soft_criteria" у clear.
             - city_slug: якщо назване місто — його назва латиницею в нижньому регістрі, як в адресах сайтів (kyiv, lviv, odesa, kharkiv, dnipro); інакше null.
             - sites: де шукати, якщо в базі буде мало вакансій: підмножина ["djinni","dou","workua","robotaua"]. Djinni і DOU — переважно IT; Work.ua і Robota.ua — усі сфери. Якщо не впевнений — null.
             - pages: 1 або 2 — скільки сторінок кожного сайту читати (2 — лише для дуже широкого запиту); інакше null.
+            - intent: "search", якщо користувач щось шукає, уточнює чи змінює пошук, навіть нечітко («щось творче», «а від 20 тисяч?», «покажи ще»); "chat", якщо репліка не просить шукати: привітання, подяка, прощання, емоція чи оцінка («ти дурак?»), питання про тебе чи про вже показані вакансії («а яка з них краща?»).
             Не вигадуй значень умов (формат, досвід, зарплата, місто), про які користувач не говорив.
             """;
     }
@@ -1537,11 +1648,18 @@ public sealed class AIConsultantService : IAIConsultantService
     /// Скільки показаних справді доречні, якщо не всі: без відбору моделлю — лише збіги за назвою.
     /// null — усі показані (точний результат).
     /// </param>
+    /// <param name="Searched">false — пошуку не було: немає критеріїв або репліка не про пошук (див. IsChatOnly).</param>
     private sealed record SearchOutcome(
         IReadOnlyList<VacancyDto> Vacancies,
         bool Exact,
         IReadOnlyList<string> Relaxed,
         string? Disclaimer,
         IReadOnlyDictionary<Guid, string>? Reasons = null,
-        int? RelevantCount = null);
+        int? RelevantCount = null,
+        bool Searched = true)
+    {
+        /// <summary>Репліка без пошуку: вакансій немає, але це не «нічого не знайдено».</summary>
+        public static SearchOutcome NotSearched { get; } =
+            new(Array.Empty<VacancyDto>(), true, Array.Empty<string>(), null, Searched: false);
+    }
 }

@@ -94,4 +94,12 @@ public sealed class FilterExtractionResult
     /// </summary>
     [JsonPropertyName("pages")]
     public int? Pages { get; set; }
+
+    /// <summary>
+    /// Чи просить повідомлення шукати: "search" — новий пошук чи уточнення; "chat" — репліка без запиту на пошук
+    /// (привітання, подяка, прощання, емоція, питання про консультанта чи про вже показані вакансії).
+    /// Лише для цього повідомлення.
+    /// </summary>
+    [JsonPropertyName("intent")]
+    public string? Intent { get; set; }
 }

@@ -159,7 +159,7 @@ public sealed class AIConsultantServiceTests
               "work_format": ["remote", "mars"],
               "max_experience_months": -5,
               "min_salary": -100,
-              "max_salary": 5000000,
+              "max_salary": 100000000000,
               "location": "  Київ  ",
               "skills": [" C# ", "c#", "", "Python", "SQL"]
             }
@@ -195,6 +195,124 @@ public sealed class AIConsultantServiceTests
         // Assert
         Assert.Null(second.Filter.MinSalary);
         Assert.Null(second.Filter.WorkFormat);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_MinSalaryInUsd_ComparesVacanciesInTheirOwnCurrency()
+    {
+        // Живий прогін 08.12.2026: каталог порівнював «від 600 USD» із сирими числами, тож 15 000 грн проходило,
+        // а гривневі вакансії плутались із доларовими
+        VacancyDto uahHigh = CreateVacancy("Кухар", salaryMin: 30_000, salaryMax: null) with { Currency = "UAH" };
+        VacancyDto uahLow = CreateVacancy("Кухар-кондитер", salaryMin: 15_000, salaryMax: 20_000) with { Currency = "UAH" };
+        VacancyDto usdHigh = CreateVacancy("Кухар на яхту", salaryMin: 700, salaryMax: null);
+        VacancyDto usdLow = CreateVacancy("Кухар у кафе", salaryMin: 500, salaryMax: null);
+        VacancyDto eur = CreateVacancy("Кухар у Польщі", salaryMin: 580, salaryMax: null) with { Currency = "EUR" };
+        VacancyDto noSalary = CreateVacancy("Кухар без зарплати", salaryMin: null, salaryMax: null) with { Currency = "UAH" };
+        _catalog.Vacancies.AddRange([uahHigh, uahLow, usdHigh, usdLow, eur, noSalary]);
+        _llm.Extract.Respond("{\"search\":\"кухар\",\"min_salary\":600}");
+        AIConsultantService service = CreateService();
+
+        AIConsultantTurn turn = await service.PrepareAsync(_userId, null, "кухар від 600 доларів");
+
+        Assert.True(turn.Exact);
+        Assert.Equal(
+            new[] { uahHigh.Id, usdHigh.Id, eur.Id }.Order(),
+            turn.Vacancies.Select(vacancy => vacancy.Id).Order());
+    }
+
+    [Fact]
+    public async Task PrepareAsync_MaxSalaryInUsd_ExcludesVacanciesAboveItInAnyCurrency()
+    {
+        VacancyDto uahLow = CreateVacancy("Кухар", salaryMin: 20_000, salaryMax: 25_000) with { Currency = "UAH" };
+        VacancyDto uahHigh = CreateVacancy("Шеф-кухар", salaryMin: 60_000, salaryMax: 80_000) with { Currency = "UAH" };
+        VacancyDto usd = CreateVacancy("Кухар на яхту", salaryMin: 1500, salaryMax: 2000);
+        _catalog.Vacancies.AddRange([uahLow, uahHigh, usd]);
+        _llm.Extract.Respond("{\"search\":\"кухар\",\"max_salary\":800}");
+        AIConsultantService service = CreateService();
+
+        AIConsultantTurn turn = await service.PrepareAsync(_userId, null, "кухар до 800 доларів");
+
+        Assert.Equal(uahLow.Id, Assert.Single(turn.Vacancies).Id);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_ImplausibleUsdSalary_IsTreatedAsHryvnias()
+    {
+        // «зарплата 50к плюс»: модель повернула 50 000 як USD
+        _llm.Extract.Respond("{\"search\":\"автомеханік\",\"min_salary\":50000}");
+        AIConsultantService service = CreateService();
+
+        AIConsultantTurn turn = await service.PrepareAsync(_userId, null, "автомеханік, зарплата 50к плюс");
+
+        Assert.Equal(1205m, turn.Filter.MinSalary);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_NewRole_DropsSoftCriteriaOfThePreviousTopic()
+    {
+        // Живий прогін 08.12.2026: «пайка рису, підвал» від збиральника дронів причепились до автомеханіка
+        AIConsultantService service = CreateService();
+        _llm.Extract.Respond("{\"queries\":[\"збиральник дронів\"],\"soft_criteria\":\"оплата рисом, робота в підвалі\"}");
+        AIConsultantTurn first = await service.PrepareAsync(_userId, null, "дрони збирати за рис у підвалі");
+
+        _llm.Extract.Respond("{\"queries\":[\"автомеханік\"]}");
+        AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "а автомеханіком?");
+
+        Assert.Equal("оплата рисом, робота в підвалі", first.Filter.SoftCriteria);
+        Assert.Null(second.Filter.SoftCriteria);
+        Assert.Equal(new[] { "автомеханік" }, second.Filter.Queries);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_SameRoleRefinement_KeepsSoftCriteria()
+    {
+        AIConsultantService service = CreateService();
+        _llm.Extract.Respond("{\"queries\":[\"кухар\"],\"soft_criteria\":\"дружній колектив\"}");
+        AIConsultantTurn first = await service.PrepareAsync(_userId, null, "кухар, щоб колектив був дружній");
+
+        _llm.Extract.Respond("{\"queries\":[\"кухар у ресторан\"]}");
+        AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "краще в ресторан");
+
+        Assert.Equal("дружній колектив", second.Filter.SoftCriteria);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_ThanksAfterSearch_DoesNotSearchAgain_AndKeepsTheFilter()
+    {
+        // Живий прогін 08.12.2026: на «Гарного вечора» консультант повторював пошук і казав, що нічого не знайшов
+        _catalog.Vacancies.Add(CreateVacancy("Python Developer"));
+        _llm.Extract.Respond("{\"search\":\"python\",\"intent\":\"search\"}");
+        _llm.Extract.Respond("{\"intent\":\"chat\"}");
+        _llm.Chat.Stream("Дякую, і вам гарного вечора!");
+        AIConsultantService service = CreateService();
+        AIConsultantTurn first = await service.PrepareAsync(_userId, null, "шукаю python");
+        int queriesAfterSearch = _catalog.Queries.Count;
+
+        AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "Дякую, гарного вечора");
+        await ConsumeAnswerAsync(service, second);
+
+        Assert.Single(first.Vacancies);
+        Assert.Empty(second.Vacancies);
+        Assert.Equal(queriesAfterSearch, _catalog.Queries.Count);
+        Assert.Equal("python", second.Filter.Search);
+        string prompt = Texts(_llm.Chat.Calls[0].Messages);
+        Assert.Contains("нового пошуку не було", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("користувач ще не сказав, яку роботу шукає", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_ChatIntentThatChangesTheFilter_StillSearches()
+    {
+        _catalog.Vacancies.Add(CreateVacancy("Python Developer"));
+        _llm.Extract.Respond("{\"search\":\"python\"}");
+        _llm.Extract.Respond("{\"intent\":\"chat\",\"min_salary\":1000}");
+        AIConsultantService service = CreateService();
+        AIConsultantTurn first = await service.PrepareAsync(_userId, null, "шукаю python");
+
+        AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "дякую, а від 1000$?");
+
+        Assert.Equal(1000m, second.Filter.MinSalary);
+        Assert.Single(second.Vacancies);
     }
 
     [Fact]
@@ -258,9 +376,11 @@ public sealed class AIConsultantServiceTests
         AIConsultantTurn first = await service.PrepareAsync(_userId, null, "шукаю python");
         AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "ти дурак?");
 
+        // Текст замість JSON — це розмова, не пошук: фільтр діалогу лишається, вакансії заново не показуються
         Assert.Equal(first.SessionId, second.SessionId);
         Assert.Equal("python", second.Filter.Search);
-        Assert.Single(second.Vacancies);
+        Assert.Single(first.Vacancies);
+        Assert.Empty(second.Vacancies);
     }
 
     [Fact]
