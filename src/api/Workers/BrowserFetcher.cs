@@ -1,5 +1,6 @@
 // AI: отримання сторінок, захищених перевіркою на ботів (Cloudflare), через справжній браузер; перевірено: юніт-тести JobParserServiceTests з підробленим браузером, самоперевірка автора (§8)
 // AI: перевірка Cloudflare розпізнається незалежно від мови браузера, сторінка вакансії robota.ua чекає опису (issue #62); перевірено: ручна перевірка robota.ua 14.11.2026, самоперевірка автора (§8)
+// AI: один Chrome на машину (%LOCALAPPDATA%\waterfall\chrome) замість копії в кожній теці збірки (issue #62); перевірено: ручний запуск API з пошуком на robota.ua 08.12.2026, самоперевірка автора (§8)
 
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
@@ -35,26 +36,47 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
             return _browser;
         }
 
-        _logger.LogInformation("Ініціалізація headless Chromium для обходу перевірок Cloudflare...");
+        _logger.LogInformation("Ініціалізація Chromium з постійним профілем...");
 
-        var fetcher = new PuppeteerSharp.BrowserFetcher();
-        await fetcher.DownloadAsync();
+        // Один Chrome на машину, а не копія (~440 МБ) у кожній теці збірки чи тестів
+        var fetcher = new PuppeteerSharp.BrowserFetcher(new BrowserFetcherOptions { Path = SharedBrowserDirectory() });
+        PuppeteerSharp.BrowserData.InstalledBrowser installed = await fetcher.DownloadAsync();
+
+        // 1. Папка для збереження сесії, кешу та cookies (не забудьте додати .bot-profile/ у .gitignore)
+        string profileDir = Path.Combine(AppContext.BaseDirectory, ".bot-profile");
 
         _browser = await Puppeteer.LaunchAsync(new LaunchOptions
         {
-            Headless = true,
+            ExecutablePath = installed.GetExecutablePath(),
+            Headless = false,          // 2. Для першого запуску робимо видимим, щоб зберегти сесію
+            UserDataDir = profileDir,  // 3. ОСЬ ГОЛОВНЕ: всі куки та Cloudflare clearance зберігаються сюди
             Args =
             [
-                "--headless=new",
+                // Прибрали "--headless=new", щоб вікно гарантовано відкрилося на екрані
+                // Прибрали "--no-sandbox" заради SonarQube (Security Rating A)
                 "--disable-blink-features=AutomationControlled",
-                "--no-sandbox",
                 "--disable-dev-shm-usage",
-                "--window-size=1920,1080"
+                "--window-size=1920,1080",
+                "--window-position=-2000,-2000"
             ],
             IgnoredDefaultArgs = ["--enable-automation"]
         });
 
         return _browser;
+    }
+
+    /// <summary>
+    /// Спільна тека браузера для всіх збірок: %LOCALAPPDATA%\waterfall\chrome (на Linux — ~/.local/share/waterfall/chrome).
+    /// Змінна середовища WATERFALL_BROWSER_DIR задає іншу теку, наприклад на диску з вільним місцем.
+    /// </summary>
+    private static string SharedBrowserDirectory()
+    {
+        string? configured = Environment.GetEnvironmentVariable("WATERFALL_BROWSER_DIR");
+        string directory = string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "waterfall", "chrome")
+            : configured;
+        Directory.CreateDirectory(directory);
+        return directory;
     }
 
     private async Task<IPage> GetOrCreateSessionPageAsync(IBrowser browser, string host)
@@ -183,7 +205,17 @@ public sealed class BrowserFetcher : IBrowserFetcher, IAsyncDisposable
                 await Task.Delay(200, ct);
             }
 
-            return await page.GetContentAsync();
+            string content = await page.GetContentAsync();
+
+            // Друга лінія: якщо перевірку не розпізнав скрипт у браузері, сторінка перевірки не має піти парсеру
+            // як «порожній список» (у лозі це виглядало як «сайт змінив розмітку»)
+            if (BotCheckPage.Is(Html.Load(content).DocumentNode))
+            {
+                _warmedHosts.Remove(host);
+                throw new TimeoutException($"Cloudflare не пропустив {url}: браузер отримав сторінку перевірки.");
+            }
+
+            return content;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -221,4 +221,20 @@ public sealed class RobotaUaParserTests
     {
         Assert.False(BotCheckPage.Is(Html.Load(RealJobPage).DocumentNode));
     }
+
+    [Fact]
+    public void BotCheckPage_RecognizesTitlelessCheckWithMarkerInsideNoscript()
+    {
+        // Перевірка Work.ua (грудень 2026): без <title>, єдиний challenge-елемент — у <noscript>.
+        // Раніше браузер вважав її пройденою, і пошук писав «сайт змінив розмітку»
+        const string workUaCheck = """
+            <!DOCTYPE html><html lang="uk"><head><meta charset="UTF-8"></head><body>
+            <div class="main-content"><noscript><div class="h2"><span id="challenge-error-text">Enable JavaScript and cookies to continue</span></div></noscript>
+            <p>Перевірка надійності підключення до сайту.</p></div>
+            <script>window._cf_chl_opt = { cType: 'managed' };</script></body></html>
+            """;
+
+        Assert.True(BotCheckPage.Is(Html.Load(workUaCheck).DocumentNode));
+        Assert.Contains("id=\"challenge-error-text\"", BotCheckPage.PassedScript, StringComparison.Ordinal);
+    }
 }
