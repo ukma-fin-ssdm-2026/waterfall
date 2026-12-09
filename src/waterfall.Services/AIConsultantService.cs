@@ -187,10 +187,17 @@ public sealed class AIConsultantService : IAIConsultantService
 
     private readonly IChatSessionRepository _chatRepository;
     private readonly IVacancyService _vacancyService;
+    /// <summary>Поріг ймовірності P(search) моделі рішень: нижче — репліка суто розмовна, пропускаємо Extract і Rerank.</summary>
+    private const double DecisionSearchIntentThreshold = 0.35;
+
+    /// <summary>Поріг оцінки (0..2) моделі рішень, починаючи з якого кандидат вважається доречним.</summary>
+    private const double DecisionRelevanceScoreThreshold = 1.0;
+
     private readonly ILlmClientProvider _llmClientProvider;
     private readonly IOptions<AiConsultantOptions> _options;
     private readonly ILogger<AIConsultantService> _logger;
     private readonly ILiveVacancySearch? _liveSearch;
+    private readonly IDecisionModelClient? _decisionClient;
 
     public AIConsultantService(
         IChatSessionRepository chatRepository,
@@ -198,7 +205,8 @@ public sealed class AIConsultantService : IAIConsultantService
         ILlmClientProvider llmClientProvider,
         IOptions<AiConsultantOptions> options,
         ILogger<AIConsultantService> logger,
-        ILiveVacancySearch? liveSearch = null)
+        ILiveVacancySearch? liveSearch = null,
+        IDecisionModelClient? decisionClient = null)
     {
         _chatRepository = chatRepository;
         _vacancyService = vacancyService;
@@ -206,6 +214,7 @@ public sealed class AIConsultantService : IAIConsultantService
         _options = options;
         _logger = logger;
         _liveSearch = liveSearch;
+        _decisionClient = decisionClient;
     }
 
     /// <inheritdoc />
@@ -238,10 +247,23 @@ public sealed class AIConsultantService : IAIConsultantService
             ? Array.Empty<ChatMessageDB>()
             : await _chatRepository.GetRecentMessagesAsync(session.Id, userId, ResolveHistoryLimit(), ct);
 
-        // Найризикованіший крок (зовнішній LLM) виконується до створення діалогу й до першого байта SSE:
-        // відмова провайдера дає клієнту звичайний 503, а не обірваний потік (REL-003)
-        (AppliedFilter filter, FilterExtractionResult? extraction) =
-            await ExtractFilterAsync(previousFilter, history, userText, ct);
+        // Швидкий класифікатор наміру на моделі рішень (liquid/d1.3-ultra, ~0.3 с, 0 вихідних токенів):
+        // для суто розмовних реплік («привіт», «дякую», «яка краща?») пропускаємо навіть Extract.
+        bool chatOnlyByDecisionModel = await TryClassifyChatOnlyAsync(previousFilter, userText, ct);
+
+        AppliedFilter filter;
+        FilterExtractionResult? extraction;
+        if (chatOnlyByDecisionModel)
+        {
+            filter = Sanitize(previousFilter.Clone());
+            extraction = null;
+        }
+        else
+        {
+            // Найризикованіший крок (зовнішній LLM) виконується до створення діалогу й до першого байта SSE:
+            // відмова провайдера дає клієнту звичайний 503, а не обірваний потік (REL-003)
+            (filter, extraction) = await ExtractFilterAsync(previousFilter, history, userText, ct);
+        }
 
         if (session is null)
         {
@@ -261,7 +283,7 @@ public sealed class AIConsultantService : IAIConsultantService
         // Шукаємо, лише коли є що шукати і репліка справді про пошук. Без жодного критерію («привіт», «що ти вмієш?»)
         // раніше показувалися п'ять найсвіжіших випадкових вакансій, а на «гарного вечора» чи «дякую» діалог
         // повторював останній пошук і відповідав «точних збігів не знайдено» (живий прогін 08.12.2026)
-        bool search = !filter.IsEmpty && !IsChatOnly(extraction, previousFilter, filter);
+        bool search = !chatOnlyByDecisionModel && !filter.IsEmpty && !IsChatOnly(extraction, previousFilter, filter);
 
         // Кандидати з бази: фільтр діалогу й кожен пошуковий запит-здогадка (дешево, без LLM)
         List<VacancyDto> candidates = search ? await CollectCandidatesAsync(filter, ct) : [];
@@ -1037,9 +1059,41 @@ public sealed class AIConsultantService : IAIConsultantService
         !string.IsNullOrEmpty(title)
         && terms.Any(words => words.All(word => title.Contains(word, StringComparison.OrdinalIgnoreCase)));
 
+    private async Task<bool> TryClassifyChatOnlyAsync(AppliedFilter previousFilter, string userText, CancellationToken ct)
+    {
+        if (_decisionClient is null)
+        {
+            return false;
+        }
+
+        string state = $"Active search filter in dialogue: {previousFilter.ToJson()}\nLatest user message: {SensitiveTextMasker.Mask(userText)}";
+        try
+        {
+            double? searchProb = await _decisionClient.ClassifySearchIntentProbabilityAsync(state, ct);
+            if (searchProb is double p)
+            {
+                _logger.LogInformation(
+                    "Decision model intent check: P(search)={SearchProbability:F3} (threshold={Threshold:F2})",
+                    p,
+                    DecisionSearchIntentThreshold);
+                return p < DecisionSearchIntentThreshold;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Decision model intent check failed; falling back to Extract");
+        }
+
+        return false;
+    }
+
     /// <summary>
-    /// Відбір моделлю (роль <see cref="LlmRole.Rerank"/>): читає короткі описи кандидатів і повертає найкращих
-    /// із причиною. <c>null</c> — відбір не вдався (немає ланцюжка, відмова провайдера, невалідна відповідь).
+    /// Відбір кандидатів: спочатку одним проходом моделі рішень (<see cref="IDecisionModelClient"/>,
+    /// наприклад <c>liquid/d1.3-ultra</c>), а за її відсутності/збою — генеративною моделлю (<see cref="LlmRole.Rerank"/>).
     /// </summary>
     private async Task<IReadOnlyList<(VacancyDto Vacancy, string? Reason)>?> RerankAsync(
         AppliedFilter filter,
@@ -1048,6 +1102,13 @@ public sealed class AIConsultantService : IAIConsultantService
         int take,
         CancellationToken ct)
     {
+        IReadOnlyList<(VacancyDto Vacancy, string? Reason)>? byDecision =
+            await TryRerankWithDecisionModelAsync(filter, userText, candidates, take, ct);
+        if (byDecision is not null)
+        {
+            return byDecision;
+        }
+
         List<ChatMessage> messages =
         [
             new ChatMessage(ChatRole.System, BuildRerankSystemPrompt(take)),
@@ -1098,6 +1159,67 @@ public sealed class AIConsultantService : IAIConsultantService
 
         // Модель щось обрала, але жодного валідного номера — не вважаємо це «нічого не підходить»
         return result.Picks.Length > 0 && picked.Count == 0 ? null : picked;
+    }
+
+    private async Task<IReadOnlyList<(VacancyDto Vacancy, string? Reason)>?> TryRerankWithDecisionModelAsync(
+        AppliedFilter filter,
+        string userText,
+        IReadOnlyList<VacancyDto> candidates,
+        int take,
+        CancellationToken ct)
+    {
+        if (_decisionClient is null || candidates.Count == 0)
+        {
+            return null;
+        }
+
+        string state = BuildRerankUserPrompt(filter, userText, candidates);
+        List<(string Key, string Instructions)> questions = new(candidates.Count);
+        Dictionary<string, int> indexByKey = new(candidates.Count, StringComparer.Ordinal);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            string key = $"c{i + 1}";
+            indexByKey[key] = i;
+            string title = UntrustedPromptText.Field(candidates[i].Title, PromptFieldLength, "—");
+            string company = UntrustedPromptText.Field(candidates[i].Company, PromptFieldLength, "—");
+            questions.Add((
+                key,
+                $"How well does candidate #{i + 1} ({title} at {company}) match the user's role, work format, location, experience, and salary requirements?"));
+        }
+
+        IReadOnlyList<DecisionScoreResult>? scores;
+        try
+        {
+            scores = await _decisionClient.ScoreCandidatesAsync(state, questions, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Decision model rerank failed; falling back to generative Rerank");
+            return null;
+        }
+
+        if (scores is null)
+        {
+            return null;
+        }
+
+        List<(VacancyDto Vacancy, string? Reason)> picked = scores
+            .Where(s => s.Score >= DecisionRelevanceScoreThreshold && indexByKey.ContainsKey(s.Key))
+            .OrderByDescending(s => s.Score)
+            .ThenByDescending(s => s.StrongProbability)
+            .Take(take)
+            .Select(s =>
+            {
+                int pct = (int)Math.Round(Math.Clamp(s.Score / 2.0, 0.0, 1.0) * 100);
+                return (candidates[indexByKey[s.Key]], (string?)$"Оцінка відповідності (decision model): {pct}%");
+            })
+            .ToList();
+
+        return picked;
     }
 
     private static string BuildRerankSystemPrompt(int take) =>

@@ -32,6 +32,7 @@ public static class LlmServiceCollectionExtensions
 
         services.AddSingleton<IValidateOptions<LlmOptions>, LlmOptionsValidator>();
         services.AddSingleton<ILlmClientProvider, LlmClientProvider>();
+        services.AddSingleton<IDecisionModelClient, OpenRouterDecisionModelClient>();
         services.AddHostedService<LlmConfigurationDiagnostics>();
 
         return services;
