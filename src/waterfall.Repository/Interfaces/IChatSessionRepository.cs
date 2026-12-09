@@ -70,6 +70,17 @@ public interface IChatSessionRepository
     Task<bool> UpdateContextFilterAsync(Guid sessionId, Guid userId, string contextFilterJson, CancellationToken ct = default);
 
     /// <summary>
+    /// Остання відповідь асистента з картками вакансій разом зі зв'язками (<see cref="ChatMessageDB.Vacancies"/>)
+    /// у порядку карток (<see cref="ChatMessageVacancyDB.Position"/>):
+    /// на «яка з них краща?» консультант відповідає за цими вакансіями, а не шукає заново.
+    /// </summary>
+    /// <param name="sessionId">Ідентифікатор діалогу.</param>
+    /// <param name="userId">Власник діалогу (береться з JWT).</param>
+    /// <param name="ct">Токен скасування операції.</param>
+    /// <returns>null, якщо діалог недоступний цьому користувачу або вакансій у ньому ще не показували.</returns>
+    Task<ChatMessageDB?> GetLastMessageWithVacanciesAsync(Guid sessionId, Guid userId, CancellationToken ct = default);
+
+    /// <summary>
     /// Видалити діалог разом з усіма повідомленнями та зв'язками з вакансіями.
     /// </summary>
     /// <param name="sessionId">Ідентифікатор діалогу.</param>

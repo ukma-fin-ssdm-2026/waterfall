@@ -53,6 +53,9 @@ namespace waterfall.Repository.Migrations
                     b.Property<Guid>("VacancyId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("MessageId", "VacancyId");
 
                     b.HasIndex("VacancyId");

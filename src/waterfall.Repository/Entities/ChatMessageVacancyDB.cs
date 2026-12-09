@@ -23,6 +23,11 @@ public class ChatMessageVacancyDB
     public Guid VacancyId { get; set; }
 
     /// <summary>
+    /// Місце картки у відповіді (з 0): складений ключ порядку не зберігає, а користувач питає «а що в другій?».
+    /// </summary>
+    public int Position { get; set; }
+
+    /// <summary>
     /// Навігаційна властивість на репліку.
     /// </summary>
     [ForeignKey(nameof(MessageId))]

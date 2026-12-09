@@ -18,6 +18,7 @@ public sealed class WaterfallMigrationsTests
     private const string WidenEncryptedAddressMigrationId = "20261207093216_WidenEncryptedAddress";
     private const string CreateUserSessionsMigrationId = "20261207094046_CreateUserSessions";
     private const string AddSystemSettingsMigrationId = "20261207120244_AddSystemSettings";
+    private const string AddChatMessageVacancyPositionMigrationId = "20261209120000_AddChatMessageVacancyPosition";
 
     [Fact]
     public async Task MigrateAsync_OnEmptySqliteDatabase_CreatesSchemaAndRecordsInitialMigrationHistory()
@@ -37,7 +38,7 @@ public sealed class WaterfallMigrationsTests
         // Assert
         List<string> applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         List<string> pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
-        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId, AddLoginLockoutMigrationId, WidenEncryptedAddressMigrationId, CreateUserSessionsMigrationId, AddSystemSettingsMigrationId], applied);
+        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId, AddLoginLockoutMigrationId, WidenEncryptedAddressMigrationId, CreateUserSessionsMigrationId, AddSystemSettingsMigrationId, AddChatMessageVacancyPositionMigrationId], applied);
         Assert.Empty(pending);
         Assert.Equal(0, await db.Vacancies.CountAsync());
         Assert.Equal(0, await db.SiteSearchCache.CountAsync());
@@ -187,7 +188,7 @@ public sealed class WaterfallMigrationsTests
         Assert.Equal(WorkFormat.None, preserved.WorkFormat);
         Assert.Equal(0, await db.SiteSearchCache.CountAsync());
         Assert.Equal(0, await db.ChatSessions.CountAsync());
-        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId, AddLoginLockoutMigrationId, WidenEncryptedAddressMigrationId, CreateUserSessionsMigrationId, AddSystemSettingsMigrationId], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal([InitialMigrationId, SavedIntegrityMigrationId, IndexVacanciesMigrationId, ClearAddressSentinelMigrationId, DropSearchTextMigrationId, AddLoginLockoutMigrationId, WidenEncryptedAddressMigrationId, CreateUserSessionsMigrationId, AddSystemSettingsMigrationId, AddChatMessageVacancyPositionMigrationId], await db.Database.GetAppliedMigrationsAsync());
     }
 
     [Fact]
