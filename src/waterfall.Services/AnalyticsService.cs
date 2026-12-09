@@ -157,9 +157,9 @@ public class AnalyticsService : IAnalyticsService
 
         (string Label, Func<VacancyDB, bool> Predicate)[] grades =
         [
-            ("Junior (<1 р.)", v => v.ExperienceMonths is >= 0 and < 12),
-            ("Middle (1–3 р.)", v => v.ExperienceMonths is >= 12 and < 36),
-            ("Senior (3+ р.)", v => v.ExperienceMonths is >= 36)
+            ("Junior", v => v.ExperienceMonths is >= 0 and < 12),
+            ("Middle", v => v.ExperienceMonths is >= 12 and < 36),
+            ("Senior", v => v.ExperienceMonths is >= 36)
         ];
 
         List<GradeSalaryDto> result = [];

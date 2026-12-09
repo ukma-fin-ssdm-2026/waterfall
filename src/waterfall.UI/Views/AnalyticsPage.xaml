@@ -235,10 +235,10 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- 2. Топ-5 технологій за ЗП -->
+                    <!-- 2. Топ-5 вимог за ЗП -->
                     <Border Style="{StaticResource VacancyCard}" Margin="0" IsVisible="{Binding HasEnoughData}">
                         <VerticalStackLayout Spacing="12">
-                            <Label Text="Топ-5 технологій за ЗП"
+                            <Label Text="Топ-5 вимог за ЗП"
                                    FontFamily="OpenSansSemibold"
                                    FontSize="15"
                                    TextColor="{DynamicResource White}" />
@@ -248,10 +248,10 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- 2b. Топ-5 технологій за попитом -->
+                    <!-- 2b. Топ-5 вимог за попитом -->
                     <Border Style="{StaticResource VacancyCard}" Margin="0" IsVisible="{Binding HasEnoughData}">
                         <VerticalStackLayout Spacing="12">
-                            <Label Text="Топ-5 технологій за попитом"
+                            <Label Text="Топ-5 вимог за попитом"
                                    FontFamily="OpenSansSemibold"
                                    FontSize="15"
                                    TextColor="{DynamicResource White}" />
