@@ -52,7 +52,29 @@ All costs and token counts below are **actual OpenRouter-billed `usage` fields**
   - **`liquid/d1.3-ultra`:** **`1.31s`** · `9,402 in / 0 out` · **`$0.000395`**
   - Highest score across all 25 candidates was **`0.480`** (`P(strong)=0.024`) — every distractor cleanly fell below `score >= 1.0`, returning 0 relevant picks and triggering live site search with zero false positives.
 
-### 3. End-to-End Cost & Latency Comparison
+### 3. Parallel Fan-Out (`1×40` vs `4×10` vs `8×5`) on `liquid/d1.3-ultra`
+
+Because `type: "score"` scores each candidate against an absolute rubric (`0..2`), splitting 40 candidates into parallel batches cuts prefill latency significantly while keeping the exact same top-5 finalists for the main `Chat` LLM to compare and advise on:
+
+| Batching | Wall Time | Per-Batch Latency | Input Tokens | Cost | Top-5 Finalists | Calibration Note |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`1×40` serial** | `2.21 s` | `[2.21s]` | `14,894` | `$0.000626` | `#1, #2, #40, #31, #15` | Full pool visible: adjacent roles (`#31` Data Analyst, `#15` AppSec) pulled down to `0.91–1.19` vs `1.83–2.00` for pure Python devs |
+| **`4×10` parallel** *(implemented)* | **`1.49 s`** *(1.5× faster)* | `[1.04–1.48s]` | `13,125` | **`$0.000551`** | **`#1, #2, #40, #31, #15`** *(exact same order!)* | Clean `>1.0` cliff between `#5` (`1.83`) and `#6` (`0.87`); adjacent roles score higher (`1.83–1.86`) when pure Python devs are in another batch, so `Chat` handles the final tie-break nuance |
+| **`8×5` parallel** | **`1.11 s`** *(2.0× faster)* | `[0.38–1.11s]` *(median `0.46s`)* | `13,401` | `$0.000563` | `#1, #40, #2, #15, #31` *(same top-5 set)* | Same `>1.0` cliff (`1.92` vs `0.83`); slightly looser cross-batch ordering inside the top 5 |
+
+### 4. Bonus: `meta/muse-ember-1.1:free` (`20261208`) Evaluation
+
+Tested `meta/muse-ember-1.1:free` (released 2026-12-08, currently the only `1.1` slug on OpenRouter) on both the 17-point `--hard` BYOK suite and the `#267` pipeline steps:
+
+- **17-point `--hard` BYOK Agentic Suite (7-turn chat + 3-vacancy analysis):**
+  - `medium`: **`17/17`** in **`31.2 s`** (`2.08 s` avg TTFT, **`91%` late KV cache**, `$0.00` live / `~$4.66/1k` at `1.0` pricing) — fastest `17/17` model tested (nearly 2× faster than `muse-ember 1.0`'s `59.1 s`, faster than `claude-haiku-5.5`'s `40.6 s`).
+  - `low`: **`16/17`** (`t1_ground_fail`) in **`25.0 s`** (`1.51 s` avg TTFT, `90%` KV cache).
+- **Inside `#267` pipeline (`low`):**
+  - `Extract`: **`1.91 s`** (`67 in / 568 out`)
+  - 40-candidate generative `Rerank`: **`2.61 s`** (`6,171 in / 676 out`, **`2.15×` denser Ukrainian tokenization** than `claude-haiku-5.5`'s `13,274 in` and **2× faster** than `5.33 s`, `~$0.00096` at `1.0` pricing)
+  - `Chat` T1: **`2.42 s`** · `Chat` T2 follow-up: **`4.18 s`**
+
+### 5. End-to-End Cost & Latency Comparison
 
 Scaled to **1,000 × 8-step sessions** (3 search turns + 4 follow-up turns + 1 analysis pass; excludes Chromium live-scrape wall time):
 
@@ -60,10 +82,11 @@ Scaled to **1,000 × 8-step sessions** (3 search turns + 4 follow-up turns + 1 a
 | :--- | :---: | :---: | :---: | :--- |
 | Server pipeline (`#267` before `90cc2cd`) | `~$16.50` | `~75 s` | `$0.00244` · `10.9s` | Re-ran 40-cand `Rerank` on follow-ups |
 | Server pipeline (`main` @ `90cc2cd`, `intent` in `Extract`) | `~$9.30` | `~54 s` | `$0.00051` · `5.3s` | Skips `Rerank` on chat turns, still runs `Extract` |
-| **Server pipeline + `liquid/d1.3-ultra` (this branch)** | **`~$4.78`** | **`~34 s`** | **`$0.00026` · `2.45s`** | **Skips `Extract` + `Rerank` on chat; 3× cheaper Rerank** |
+| **Server pipeline + `liquid/d1.3-ultra` `4×10` (this branch)** | **`~$4.56`** | **`~32 s`** | **`$0.00026` · `2.45s`** | **Skips `Extract`+`Rerank` on chat; `1.49s` parallel Rerank** |
 | Offline BYOK agent (`#259`, `claude-haiku-5.5` low) | `$7.82` | `40.6 s` | `$0.00051` · `3.9s` | 17/17 on `--hard` (`0%` KV cache on OpenRouter) |
-| Offline BYOK agent (`#259`, `meta/muse-ember` med) | `$4.22` | `59.1 s` | — | 17/17 on `--hard` (`89%` KV cache) |
-| Offline BYOK agent (`#259`, `openai/gpt-6-luna` low) | `$2.04` | `35.2 s` *(med)* | `$0.00015` · `1.7s` | 16/17 on `--hard` (`91%` KV cache) |
+| Offline BYOK agent (`#259`, `meta/muse-ember-1.1:free` med) | `$0.00` *(~$4.66)* | **`31.2 s`** | — | **17/17** on `--hard` (`91%` KV cache) |
+| Offline BYOK agent (`#259`, `meta/muse-ember` 1.0 med) | `$4.22` | `59.1 s` | — | 17/17 on `--hard` (`89%` KV cache) |
+| Offline BYOK agent (`#259`, `openai/gpt-6-luna` low/med) | `$2.04–$2.31` | `35.2–57.8 s` | `$0.00015` · `1.7s` | 16/17 on `--hard` (`91–92%` KV cache) |
 
 ### Verification
-- `dotnet test tests/waterfall.Services.Tests/waterfall.Services.Tests.csproj -c Release`: **284 passed, 0 failed, 1 skipped** (including 3 new tests in [`DecisionModelRoutingTests.cs`](../../tests/waterfall.Services.Tests/DecisionModelRoutingTests.cs)).
+- `dotnet test tests/waterfall.Services.Tests/waterfall.Services.Tests.csproj -c Release`: **285 passed, 0 failed, 1 skipped** (including 4 tests in [`DecisionModelRoutingTests.cs`](../../tests/waterfall.Services.Tests/DecisionModelRoutingTests.cs), covering parallel fan-out batch merging).

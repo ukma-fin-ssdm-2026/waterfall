@@ -138,6 +138,56 @@ public sealed class DecisionModelRoutingTests
         Assert.Equal(match.Id, turn.Vacancies[0].Id);
     }
 
+    [Fact]
+    public async Task PrepareAsync_WhenCandidatesExceedBatchSize_FansOutInParallelAndMergesGlobally()
+    {
+        List<VacancyDto> pool = [];
+        for (int i = 1; i <= 15; i++)
+        {
+            pool.Add(CreateVacancy($"Python Role #{i}", WorkFormat.Remote, 12, 1200, 1600));
+        }
+
+        _catalog.Vacancies.AddRange(pool);
+        _llm.Extract.Respond("""{"skills":["Python"],"intent":"search"}""");
+        _llm.Chat.Stream("Готово.");
+
+        StubDecisionModelClient decision = new()
+        {
+            SearchProbability = 0.99,
+            ScoreResolver = questions =>
+                questions.Select(q =>
+                {
+                    if (q.Instructions.Contains("Role #14", StringComparison.Ordinal))
+                    {
+                        return new DecisionScoreResult(q.Key, 1.99, 0.99);
+                    }
+
+                    if (q.Instructions.Contains("Role #3", StringComparison.Ordinal))
+                    {
+                        return new DecisionScoreResult(q.Key, 1.85, 0.85);
+                    }
+
+                    return new DecisionScoreResult(q.Key, 0.40, 0.01);
+                }).ToList()
+        };
+
+        AIConsultantService service = new(
+            _chatRepository,
+            _catalog,
+            _llm,
+            Options.Create(new AiConsultantOptions()),
+            _logger,
+            decisionClient: decision);
+
+        AIConsultantTurn turn = await service.PrepareAsync(_userId, null, "Python remote");
+
+        Assert.Equal(2, decision.ScoreCallCount);
+        Assert.Equal(0, _llm.Rerank.CallCount);
+        Assert.Equal(2, turn.Vacancies.Count);
+        Assert.Equal("Python Role #14", turn.Vacancies[0].Title);
+        Assert.Equal("Python Role #3", turn.Vacancies[1].Title);
+    }
+
     private static VacancyDto CreateVacancy(string title, WorkFormat format, int exp, decimal min, decimal max) =>
         new()
         {

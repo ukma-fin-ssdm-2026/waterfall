@@ -22,9 +22,9 @@ public sealed class OpenRouterDecisionModelClient : IDecisionModelClient, IDispo
 
     private static readonly string[] ScoreCriteria =
     [
-        "0: Wrong role or explicitly violates hard user constraints (wrong format/city/experience/salary)",
-        "1: Partially relevant role or adjacent match, or missing explicit confirmation of a constraint",
-        "2: Strong match that satisfies the user's role and all stated constraints"
+        "No match or violates hard constraints",
+        "Partial or adjacent match",
+        "Strong match satisfying all constraints"
     ];
 
     private readonly HttpClient _http;

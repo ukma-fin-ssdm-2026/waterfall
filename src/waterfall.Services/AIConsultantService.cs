@@ -193,6 +193,9 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>Поріг оцінки (0..2) моделі рішень, починаючи з якого кандидат вважається доречним.</summary>
     private const double DecisionRelevanceScoreThreshold = 1.0;
 
+    /// <summary>Розмір паралельного батчу для моделі рішень: 4×10 працює ~1.5× швидше за 1×40 зі збереженням топ-5.</summary>
+    private const int DecisionRerankBatchSize = 10;
+
     private readonly ILlmClientProvider _llmClientProvider;
     private readonly IOptions<AiConsultantOptions> _options;
     private readonly ILogger<AIConsultantService> _logger;
@@ -1173,24 +1176,26 @@ public sealed class AIConsultantService : IAIConsultantService
             return null;
         }
 
-        string state = BuildRerankUserPrompt(filter, userText, candidates);
-        List<(string Key, string Instructions)> questions = new(candidates.Count);
-        Dictionary<string, int> indexByKey = new(candidates.Count, StringComparer.Ordinal);
-        for (int i = 0; i < candidates.Count; i++)
+        // Паралельний fan-out батчами по DecisionRerankBatchSize (наприклад, 4×10):
+        // оцінки за шкалою 0..2 калібровані абсолютно, тому батчі можна об'єднувати напряму,
+        // а фінальні 5 кандидатів додатково порівнює й пояснює головна модель ролі Chat.
+        List<Task<IReadOnlyList<(VacancyDto Vacancy, DecisionScoreResult Score)>?>> batchTasks = [];
+        for (int offset = 0; offset < candidates.Count; offset += DecisionRerankBatchSize)
         {
-            string key = $"c{i + 1}";
-            indexByKey[key] = i;
-            string title = UntrustedPromptText.Field(candidates[i].Title, PromptFieldLength, "—");
-            string company = UntrustedPromptText.Field(candidates[i].Company, PromptFieldLength, "—");
-            questions.Add((
-                key,
-                $"How well does candidate #{i + 1} ({title} at {company}) match the user's role, work format, location, experience, and salary requirements?"));
+            int count = Math.Min(DecisionRerankBatchSize, candidates.Count - offset);
+            List<VacancyDto> slice = new(count);
+            for (int i = 0; i < count; i++)
+            {
+                slice.Add(candidates[offset + i]);
+            }
+
+            batchTasks.Add(ScoreDecisionBatchAsync(filter, userText, slice, ct));
         }
 
-        IReadOnlyList<DecisionScoreResult>? scores;
+        IReadOnlyList<(VacancyDto Vacancy, DecisionScoreResult Score)>?[] batchResults;
         try
         {
-            scores = await _decisionClient.ScoreCandidatesAsync(state, questions, ct);
+            batchResults = await Task.WhenAll(batchTasks);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -1202,24 +1207,63 @@ public sealed class AIConsultantService : IAIConsultantService
             return null;
         }
 
+        if (batchResults.Any(batch => batch is null))
+        {
+            return null;
+        }
+
+        List<(VacancyDto Vacancy, string? Reason)> picked = batchResults
+            .SelectMany(batch => batch!)
+            .Where(item => item.Score.Score >= DecisionRelevanceScoreThreshold)
+            .OrderByDescending(item => item.Score.Score)
+            .ThenByDescending(item => item.Score.StrongProbability)
+            .Take(take)
+            .Select(item =>
+            {
+                int pct = (int)Math.Round(Math.Clamp(item.Score.Score / 2.0, 0.0, 1.0) * 100);
+                return (item.Vacancy, (string?)$"Оцінка відповідності (decision model): {pct}%");
+            })
+            .ToList();
+
+        return picked;
+    }
+
+    private async Task<IReadOnlyList<(VacancyDto Vacancy, DecisionScoreResult Score)>?> ScoreDecisionBatchAsync(
+        AppliedFilter filter,
+        string userText,
+        IReadOnlyList<VacancyDto> batch,
+        CancellationToken ct)
+    {
+        string state = BuildRerankUserPrompt(filter, userText, batch);
+        List<(string Key, string Instructions)> questions = new(batch.Count);
+        Dictionary<string, int> indexByKey = new(batch.Count, StringComparer.Ordinal);
+        for (int i = 0; i < batch.Count; i++)
+        {
+            string key = $"c{i + 1}";
+            indexByKey[key] = i;
+            string title = UntrustedPromptText.Field(batch[i].Title, PromptFieldLength, "—");
+            string company = UntrustedPromptText.Field(batch[i].Company, PromptFieldLength, "—");
+            questions.Add((
+                key,
+                $"Fit of candidate #{i + 1} ({title} at {company}) for the user's request & constraints?"));
+        }
+
+        IReadOnlyList<DecisionScoreResult>? scores = await _decisionClient!.ScoreCandidatesAsync(state, questions, ct);
         if (scores is null)
         {
             return null;
         }
 
-        List<(VacancyDto Vacancy, string? Reason)> picked = scores
-            .Where(s => s.Score >= DecisionRelevanceScoreThreshold && indexByKey.ContainsKey(s.Key))
-            .OrderByDescending(s => s.Score)
-            .ThenByDescending(s => s.StrongProbability)
-            .Take(take)
-            .Select(s =>
+        List<(VacancyDto Vacancy, DecisionScoreResult Score)> mapped = new(scores.Count);
+        foreach (DecisionScoreResult score in scores)
+        {
+            if (indexByKey.TryGetValue(score.Key, out int idx))
             {
-                int pct = (int)Math.Round(Math.Clamp(s.Score / 2.0, 0.0, 1.0) * 100);
-                return (candidates[indexByKey[s.Key]], (string?)$"Оцінка відповідності (decision model): {pct}%");
-            })
-            .ToList();
+                mapped.Add((batch[idx], score));
+            }
+        }
 
-        return picked;
+        return mapped;
     }
 
     private static string BuildRerankSystemPrompt(int take) =>
