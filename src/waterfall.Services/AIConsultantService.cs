@@ -76,6 +76,9 @@ public sealed class AIConsultantService : IAIConsultantService
     /// <summary>Скільки символів опису вакансії потрапляє в промпт (короткий опис, не весь текст).</summary>
     private const int PromptDescriptionLength = 300;
 
+    /// <summary>Стеля карток в одній відповіді (і раніше показаних у промпті розмовної репліки).</summary>
+    private const int MaxShownCount = 20;
+
     /// <summary>Скільки символів інших текстових полів вакансії (назва, компанія, локація, досвід) потрапляє в промпт.</summary>
     private const int PromptFieldLength = 150;
 
@@ -172,7 +175,7 @@ public sealed class AIConsultantService : IAIConsultantService
         Ти — ШІ-консультант платформи пошуку роботи Waterfall. Відповідай українською мовою, коротко й по суті.
 
         Правила:
-        1. Використовуй ЛИШЕ вакансії зі списку, доданого до запиту користувача. Не вигадуй вакансій, компаній, зарплат чи посилань і не згадуй вакансії, яких немає у списку.
+        1. Використовуй ЛИШЕ вакансії зі списку, доданого до запиту користувача (знайдені зараз або раніше показані). Не вигадуй вакансій, компаній, зарплат чи посилань і не згадуй вакансії, яких немає у списку.
         2. Не перелічуй усі вакансії поспіль: 2–4 речення про те, що знайдено і чим воно підходить під запит.
         3. Якщо пошук був, а список порожній — скажи, що збігів немає, і запропонуй, який критерій послабити. Якщо в запиті сказано, що пошуку не було, — не кажи, що нічого не знайдено.
         4. Якщо в запиті є попередження про наближені результати — обов'язково згадай, що вакансії відповідають запиту не на 100%.
@@ -268,7 +271,12 @@ public sealed class AIConsultantService : IAIConsultantService
 
         // Чи йти на сайти, вирішує кількість саме доречних вакансій, а не знайдених за словами:
         // п'ять випадкових збігів на «водій у Львові» — не привід не шукати далі. Тож спершу відбір моделлю
-        SearchOutcome? outcome = search ? null : SearchOutcome.NotSearched;
+        SearchOutcome? outcome = search
+            ? null
+            : SearchOutcome.NotSearched with
+            {
+                Shown = history.Count == 0 ? [] : await LoadShownVacanciesAsync(session.Id, userId, ct)
+            };
         int relevantCount = candidates.Count;
         if (search && CanSearchLive(filter) && candidates.Count > 0)
         {
@@ -548,6 +556,28 @@ public sealed class AIConsultantService : IAIConsultantService
     /// Чи змінилася суть пошуку: нові пошуковий рядок чи запити-здогадки не мають жодного спільного слова з попередніми
     /// («збиральник дронів» → «автомеханік»). Уточнення тієї самої посади («кухар» → «кухар у ресторан») — не нова тема.
     /// </summary>
+    /// <summary>Вакансії з останньої відповіді з картками, у порядку карток.</summary>
+    private async Task<IReadOnlyList<VacancyDto>> LoadShownVacanciesAsync(Guid sessionId, Guid userId, CancellationToken ct)
+    {
+        ChatMessageDB? message = await _chatRepository.GetLastMessageWithVacanciesAsync(sessionId, userId, ct);
+        if (message is null)
+        {
+            return [];
+        }
+
+        List<VacancyDto> shown = [];
+        foreach (ChatMessageVacancyDB link in message.Vacancies.Take(MaxShownCount))
+        {
+            // Вакансію могли видалити з каталогу після показу: тоді про неї просто не розповідаємо
+            if (await _vacancyService.GetByIdAsync(link.VacancyId, ct, userId) is VacancyDto vacancy)
+            {
+                shown.Add(vacancy);
+            }
+        }
+
+        return shown;
+    }
+
     private static bool IsNewTopic(AppliedFilter previous, FilterExtractionResult extraction)
     {
         HashSet<string> before = TopicWords([previous.Search, .. previous.Queries ?? []]);
@@ -804,7 +834,7 @@ public sealed class AIConsultantService : IAIConsultantService
         return slug is not null && CitySlugPattern.IsMatch(slug) ? slug : null;
     }
 
-    private int ResolveShownCount() => Math.Clamp(_options.Value.MaxVacancies, 1, 20);
+    private int ResolveShownCount() => Math.Clamp(_options.Value.MaxVacancies, 1, MaxShownCount);
 
     private int ResolveCandidateLimit() => Math.Clamp(_options.Value.CandidateLimit, ResolveShownCount(), MaxCandidateLimit);
 
@@ -1422,12 +1452,35 @@ public sealed class AIConsultantService : IAIConsultantService
         if (!outcome.Searched)
         {
             // Не «нічого не знайдено»: пошуку не було, бо користувач не сказав, що шукає, або репліка не про пошук
-            builder.AppendLine(filter.IsEmpty
-                ? "Вакансії з каталогу: не шукали — користувач ще не сказав, яку роботу шукає. "
-                    + "Відповідай на його репліку коротко й спитай про посаду чи сферу, місто або формат роботи, досвід і зарплату."
-                : "Вакансії з каталогу: нового пошуку не було — репліка користувача не просить шукати (подяка, прощання, "
-                    + "емоція, питання про тебе чи про вже показані вакансії). Відповідай на неї коротко й по суті; не перелічуй "
-                    + "вакансії заново і не кажи, що нічого не знайдено. Про раніше показані вакансії відповідай з історії діалогу.");
+            IReadOnlyList<VacancyDto> shown = outcome.Shown ?? [];
+            if (filter.IsEmpty && shown.Count == 0)
+            {
+                builder.AppendLine("Вакансії з каталогу: не шукали — користувач ще не сказав, яку роботу шукає. "
+                    + "Відповідай на його репліку коротко й спитай про посаду чи сферу, місто або формат роботи, досвід і зарплату.");
+                return builder.ToString();
+            }
+
+            builder.AppendLine("Вакансії з каталогу: нового пошуку не було — репліка користувача не просить шукати (подяка, прощання, "
+                + "емоція, питання про тебе чи про вже показані вакансії). Відповідай на неї коротко й по суті; не перелічуй "
+                + "вакансії заново і не кажи, що нічого не знайдено.");
+            if (shown.Count == 0)
+            {
+                builder.AppendLine("Про раніше показані вакансії відповідай лише з історії діалогу; чого там немає, не вигадуй.");
+                return builder.ToString();
+            }
+
+            // «Яка з них краща?», «а що в другій за вимоги?» — відповідь за даними карток, а не з пам'яті про текст
+            builder.AppendLine($"Раніше показані вакансії — картки з твоєї останньої відповіді з вакансіями ({shown.Count}). "
+                + "Про них відповідай лише за цим списком. Нумерація та сама, що й у картках, які користувач бачить "
+                + "у застосунку («друга» — це номер 2), навіть якщо у своїй відповіді ти згадував їх в іншому порядку:");
+            StringBuilder shownList = new();
+            int shownIndex = 1;
+            foreach (VacancyDto vacancy in shown)
+            {
+                shownList.AppendLine(DescribeVacancy(shownIndex++, vacancy, includeId: false, PromptDescriptionLength, reason: null));
+            }
+
+            builder.AppendLine(UntrustedPromptText.Wrap(shownList.ToString()));
             return builder.ToString();
         }
 
@@ -1649,6 +1702,9 @@ public sealed class AIConsultantService : IAIConsultantService
     /// null — усі показані (точний результат).
     /// </param>
     /// <param name="Searched">false — пошуку не було: немає критеріїв або репліка не про пошук (див. IsChatOnly).</param>
+    /// <param name="Shown">
+    /// Лише без пошуку: картки з останньої відповіді з вакансіями, щоб «яка з них краща?» мало дані, а не лише текст історії.
+    /// </param>
     private sealed record SearchOutcome(
         IReadOnlyList<VacancyDto> Vacancies,
         bool Exact,
@@ -1656,7 +1712,8 @@ public sealed class AIConsultantService : IAIConsultantService
         string? Disclaimer,
         IReadOnlyDictionary<Guid, string>? Reasons = null,
         int? RelevantCount = null,
-        bool Searched = true)
+        bool Searched = true,
+        IReadOnlyList<VacancyDto>? Shown = null)
     {
         /// <summary>Репліка без пошуку: вакансій немає, але це не «нічого не знайдено».</summary>
         public static SearchOutcome NotSearched { get; } =

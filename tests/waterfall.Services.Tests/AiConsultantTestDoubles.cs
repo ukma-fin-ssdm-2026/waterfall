@@ -120,12 +120,44 @@ public sealed class FakeChatSessionRepository : IChatSessionRepository
 
         session.LastActivityAt = message.CreatedAt;
         _messages.Add(message);
+        int position = 0;
         foreach (Guid vacancyId in vacancyIds.Distinct())
         {
-            _links.Add(new ChatMessageVacancyDB { MessageId = message.Id, VacancyId = vacancyId });
+            _links.Add(new ChatMessageVacancyDB { MessageId = message.Id, VacancyId = vacancyId, Position = position++ });
         }
 
         return Task.FromResult<long?>(message.Id);
+    }
+
+    public Task<ChatMessageDB?> GetLastMessageWithVacanciesAsync(Guid sessionId, Guid userId, CancellationToken ct = default)
+    {
+        ChatSessionDB? session = _sessions.GetValueOrDefault(sessionId);
+        if (session is null || session.UserId != userId)
+        {
+            return Task.FromResult<ChatMessageDB?>(null);
+        }
+
+        ChatMessageDB? message = _messages
+            .Where(m => m.SessionId == sessionId && m.Author == ChatMessageAuthor.Assistant)
+            .Where(m => _links.Any(link => link.MessageId == m.Id))
+            .LastOrDefault();
+
+        if (message is null)
+        {
+            return Task.FromResult<ChatMessageDB?>(null);
+        }
+
+        ChatMessageDB copy = new()
+        {
+            Id = message.Id,
+            SessionId = message.SessionId,
+            Author = message.Author,
+            Content = message.Content,
+            CreatedAt = message.CreatedAt,
+            Vacancies = _links.Where(link => link.MessageId == message.Id).OrderBy(link => link.Position).ToList()
+        };
+
+        return Task.FromResult<ChatMessageDB?>(copy);
     }
 
     public Task<bool> UpdateContextFilterAsync(

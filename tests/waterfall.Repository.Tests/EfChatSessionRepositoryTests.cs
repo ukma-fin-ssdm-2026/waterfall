@@ -228,6 +228,53 @@ public sealed class EfChatSessionRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task GetLastMessageWithVacanciesAsync_SkipsLaterAnswersWithoutCards_AndHidesForeignSessions()
+    {
+        // Arrange: дві відповіді з картками, потім розмовна без карток
+        (Guid ownerId, Guid strangerId, Guid sessionId) = await SeedSessionAsync();
+        await using WaterfallDbContext db = _fixture.CreateContext();
+        EfChatSessionRepository repository = new(db);
+        VacancyDB older = CreateVacancy("Older");
+        // Ідентифікатори задано так, щоб порядок складеного ключа (first, second) був протилежним порядку карток
+        VacancyDB first = CreateVacancy("First");
+        first.Id = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        VacancyDB second = CreateVacancy("Second");
+        second.Id = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        db.Vacancies.AddRange(older, first, second);
+        await db.SaveChangesAsync();
+        await repository.AddAssistantMessageAsync(sessionId, ownerId, "Стара відповідь", [older.Id]);
+        long? latest = await repository.AddAssistantMessageAsync(sessionId, ownerId, "Ось дві вакансії", [second.Id, first.Id]);
+        await repository.AddUserMessageAsync(sessionId, ownerId, "дякую");
+        await repository.AddAssistantMessageAsync(sessionId, ownerId, "Будь ласка!", []);
+
+        // Act
+        await using WaterfallDbContext reader = _fixture.CreateContext();
+        EfChatSessionRepository readRepository = new(reader);
+        ChatMessageDB? own = await readRepository.GetLastMessageWithVacanciesAsync(sessionId, ownerId);
+        ChatMessageDB? foreign = await readRepository.GetLastMessageWithVacanciesAsync(sessionId, strangerId);
+
+        // Assert
+        Assert.NotNull(own);
+        Assert.Equal(latest, own.Id);
+        Assert.Equal("Ось дві вакансії", own.Content);
+        // Порядок карток, а не складеного ключа: «друга» має лишитися другою
+        Assert.Equal(new[] { second.Id, first.Id }, own.Vacancies.Select(link => link.VacancyId));
+        Assert.Null(foreign);
+    }
+
+    [Fact]
+    public async Task GetLastMessageWithVacanciesAsync_NoCardsYet_ReturnsNull()
+    {
+        (Guid ownerId, _, Guid sessionId) = await SeedSessionAsync();
+        await using WaterfallDbContext db = _fixture.CreateContext();
+        EfChatSessionRepository repository = new(db);
+        await repository.AddUserMessageAsync(sessionId, ownerId, "привіт");
+        await repository.AddAssistantMessageAsync(sessionId, ownerId, "Яку роботу шукаєте?", []);
+
+        Assert.Null(await repository.GetLastMessageWithVacanciesAsync(sessionId, ownerId));
+    }
+
+    [Fact]
     public async Task AddAssistantMessageAsync_UnknownVacancy_ViolatesForeignKeyAndPersistsNothing()
     {
         // Arrange

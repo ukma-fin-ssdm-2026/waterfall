@@ -124,12 +124,14 @@ public class EfChatSessionRepository : IChatSessionRepository
 
         // Зв'язки з вакансіями, які реально пішли клієнту: FK на Vacancies унеможливлює
         // посилання на вигадану вакансію (FUNC-001, data-model.md інваріант 6)
+        int position = 0;
         foreach (Guid vacancyId in vacancyIds.Distinct())
         {
             _context.ChatMessageVacancies.Add(new ChatMessageVacancyDB
             {
                 MessageId = message.Id,
-                VacancyId = vacancyId
+                VacancyId = vacancyId,
+                Position = position++
             });
         }
 
@@ -138,6 +140,24 @@ public class EfChatSessionRepository : IChatSessionRepository
         await transaction.CommitAsync(ct);
 
         return message.Id;
+    }
+
+    public async Task<ChatMessageDB?> GetLastMessageWithVacanciesAsync(
+        Guid sessionId,
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        return await (
+                from message in _context.ChatMessages.AsNoTracking()
+                    .Include(message => message.Vacancies.OrderBy(link => link.Position))
+                join session in _context.ChatSessions on message.SessionId equals session.Id
+                where message.SessionId == sessionId
+                    && session.UserId == userId
+                    && message.Author == ChatMessageAuthor.Assistant
+                    && message.Vacancies.Any()
+                orderby message.Id descending
+                select message)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<bool> UpdateContextFilterAsync(

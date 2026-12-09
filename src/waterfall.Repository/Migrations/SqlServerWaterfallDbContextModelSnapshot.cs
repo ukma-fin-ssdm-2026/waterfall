@@ -60,6 +60,9 @@ namespace waterfall.Repository.Migrations
                     b.Property<Guid>("VacancyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
                     b.HasKey("MessageId", "VacancyId");
 
                     b.HasIndex("VacancyId");

@@ -301,6 +301,58 @@ public sealed class AIConsultantServiceTests
     }
 
     [Fact]
+    public async Task PrepareAsync_QuestionAboutShownVacancies_GivesTheModelTheirData_WithoutANewSearch()
+    {
+        // Розбір команди 09.12.2026: на «яка з них краща?» модель бачила лише текст своїх відповідей, а не дані карток
+        VacancyDto junior = CreateVacancy("Python Developer", salaryMin: 1000, salaryMax: 1500) with { Company = "Alpha Soft" };
+        VacancyDto lead = CreateVacancy("Python Team Lead", salaryMin: 4000, salaryMax: 5000) with { Company = "Beta Systems" };
+        _catalog.Vacancies.AddRange([junior, lead]);
+        _llm.Extract.Respond("{\"search\":\"python\",\"intent\":\"search\"}");
+        _llm.Extract.Respond("{\"intent\":\"chat\"}");
+        _llm.Chat.Stream("Найвища зарплата в Beta Systems, а Python Developer в Alpha Soft підійде для старту.");
+        _llm.Chat.Stream("Для старту краща перша з карток.");
+        AIConsultantService service = CreateService();
+
+        AIConsultantTurn first = await service.PrepareAsync(_userId, null, "шукаю python");
+        await ConsumeAnswerAsync(service, first);
+        int queriesAfterSearch = _catalog.Queries.Count;
+        AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "яка з них краща?");
+        await ConsumeAnswerAsync(service, second);
+
+        Assert.Equal(2, first.Vacancies.Count);
+        Assert.Empty(second.Vacancies);
+        Assert.Equal(queriesAfterSearch, _catalog.Queries.Count);
+        string prompt = MessageText(_llm.Chat.Calls[1].Messages[^1]);
+        Assert.Contains("Раніше показані вакансії", prompt, StringComparison.Ordinal);
+        // Нумерація — як у картках, які бачив користувач («а що в другій?»), а не як у тексті відповіді
+        Assert.Contains($"1. назва: {first.Vacancies[0].Title};", prompt, StringComparison.Ordinal);
+        Assert.Contains($"2. назва: {first.Vacancies[1].Title};", prompt, StringComparison.Ordinal);
+        Assert.Contains("4000", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain(lead.Id.ToString(), prompt, StringComparison.OrdinalIgnoreCase);
+        // Розмовна відповідь не прив'язує карток: наступне «а друга?» знову бере ту саму відповідь із пошуку
+        Assert.Equal(2, _chatRepository.Links.Count);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_ChatTurnBeforeAnyCards_SaysToAnswerOnlyFromHistory()
+    {
+        _llm.Extract.Respond("{\"search\":\"python\"}");
+        _llm.Extract.Respond("{\"intent\":\"chat\"}");
+        _llm.Chat.Stream("Збігів немає.");
+        _llm.Chat.Stream("Будь ласка!");
+        AIConsultantService service = CreateService();
+
+        AIConsultantTurn first = await service.PrepareAsync(_userId, null, "шукаю python");
+        await ConsumeAnswerAsync(service, first);
+        AIConsultantTurn second = await service.PrepareAsync(_userId, first.SessionId, "дякую");
+        await ConsumeAnswerAsync(service, second);
+
+        string prompt = MessageText(_llm.Chat.Calls[1].Messages[^1]);
+        Assert.DoesNotContain("Раніше показані вакансії", prompt, StringComparison.Ordinal);
+        Assert.Contains("відповідай лише з історії діалогу", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task PrepareAsync_ChatIntentThatChangesTheFilter_StillSearches()
     {
         _catalog.Vacancies.Add(CreateVacancy("Python Developer"));
